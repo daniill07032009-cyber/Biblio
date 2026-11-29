@@ -4282,3 +4282,7 @@ body.chess-home-mode { background:#0d1511; color:#f1eee5; }
   .photographer-photo-card > img { aspect-ratio:5/4; }
   .photographers-create-card { padding:15px; }
 }
+
+.photographer-photo-album { display:flex; gap:7px; margin-top:12px; }
+.photographer-photo-album select { min-width:0; flex:1; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fbfaf6; font:11px var(--sans); }
+.photographer-photo-album .button { min-height:32px; padding:0 9px; font-size:10px; }
