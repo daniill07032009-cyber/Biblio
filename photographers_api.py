@@ -27,12 +27,14 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             rows=many("photographer_photos",{"user_id":uid,"status":"published"},"",sort=[("created_at",-1)])
             for x in rows:
                 x.pop("_id",None)
-                if not images: x.pop("image_data",None)
+                x.pop("image_data",None)
+                x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"
             return rows
         rows=many("photographer_photos",{},"SELECT * FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
         for x in rows:
             x["tags"]=json.loads(x.pop("tags_json") or "[]")
-            if not images: x.pop("image_data",None)
+            x.pop("image_data",None)
+            x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"
         return rows
     def counts(uid):
         if mongo: return db.photographer_photos.count_documents({"user_id":uid,"status":"published"}),db.photographer_follows.count_documents({"target_user_id":uid})
@@ -57,6 +59,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for photo in rows:
                 photo.pop("_id",None)
+                photo.pop("image_data",None)
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
                 author=person(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
                 photo["avatar_url"]=author.get("avatar_url","")
@@ -71,6 +75,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for row in rows:
                 photo=dict(row)
+                photo.pop("image_data",None)
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
                 photo["specialty"]=(profile(photo["user_id"]) or {}).get("specialty","")
                 photo["is_liked"]=bool(user and db.execute("SELECT 1 FROM photographer_likes WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
