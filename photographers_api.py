@@ -24,16 +24,16 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         return one("users",{"id":uid},"SELECT id,display_name,avatar_url FROM users WHERE id=?",(uid,))
     def photos(uid, images=True):
         if mongo:
-            rows=many("photographer_photos",{"user_id":uid,"status":"published"},"",sort=[("created_at",-1)])
+            rows=list(db.photographer_photos.find(
+                {"user_id":uid,"status":"published"}, {"image_data":0}
+            ).sort("created_at",-1).limit(60))
             for x in rows:
                 x.pop("_id",None)
-                x.pop("image_data",None)
                 x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
             return rows
-        rows=many("photographer_photos",{},"SELECT * FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
+        rows=many("photographer_photos",{},"SELECT id,user_id,album_id,title,description,category,tags_json,status,created_at,updated_at FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
         for x in rows:
             x["tags"]=json.loads(x.pop("tags_json") or "[]")
-            x.pop("image_data",None)
             x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
         return rows
     def counts(uid):
