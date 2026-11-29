@@ -2145,3 +2145,22 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   color: #c6e27a;
 }
 .game-catalog-card__cover[data-theme="bunker"] .game-catalog-card__cover-title { color: #e8eee7; }
+
+
+/* Photographers landing page */
+.photographers-page { padding-top: clamp(28px, 5vw, 64px); padding-bottom: clamp(48px, 7vw, 88px); }
+.photographers-hero { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(220px,.65fr); gap:28px; align-items:center; padding:clamp(28px,5vw,64px); border-radius:28px; background:linear-gradient(125deg,#1f4535 0%,#315b48 58%,#8b9b76 100%); color:#fff; overflow:hidden; }
+.photographers-hero h1 { margin:12px 0; font-family:var(--font-display,Georgia,serif); font-size:clamp(42px,7vw,76px); line-height:1.02; }
+.photographers-hero p { max-width:620px; color:rgba(255,255,255,.82); font-size:clamp(16px,2vw,19px); line-height:1.7; }
+.photographers-hero .eyebrow { color:#d7e5d8; }
+.photographers-hero__art { min-height:210px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; border:1px solid rgba(255,255,255,.28); border-radius:22px; background:rgba(255,255,255,.09); transform:rotate(2deg); }
+.photographers-hero__art span { font-size:64px; line-height:1; }
+.photographers-hero__art b { font-size:12px; letter-spacing:.2em; text-align:center; line-height:1.8; }
+.photographers-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.8fr); gap:28px; align-items:center; padding:clamp(28px,5vw,56px) 0; }
+.photographers-intro h2 { margin:10px 0; font-family:var(--font-display,Georgia,serif); font-size:clamp(28px,4vw,42px); }
+.photographers-intro p { color:var(--muted,#777); line-height:1.7; }
+.photographers-empty { padding:30px; border:1px solid var(--line,#deded7); border-radius:22px; background:var(--surface,#fff); text-align:center; }
+.photographers-empty__icon { display:grid; place-items:center; width:58px; height:58px; margin:0 auto 16px; border-radius:18px; background:rgba(48,91,69,.1); color:#315b48; font-size:30px; }
+.photographers-empty strong { display:block; font-size:18px; }
+.photographers-empty .button { margin-top:12px; }
+@media (max-width:760px) { .photographers-hero,.photographers-intro { grid-template-columns:1fr; } .photographers-hero__art { min-height:150px; } .photographers-empty { padding:24px 18px; } }
