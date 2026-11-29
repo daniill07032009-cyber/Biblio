@@ -4185,7 +4185,7 @@ async function showPhotographerComments(card, photoId) {
     form.addEventListener("submit",async(e)=>{e.preventDefault();try{await api("/api/photographers/photos/"+photoId+"/comments",{method:"POST",body:JSON.stringify({body:input.value})});input.value="";await load();}catch(err){showToast(err.message);}});
     panel.append(form);
   }
-  card.querySelector(".photographer-photo-card__body").append(panel);
+  const commentHost=card.querySelector(".photographer-photo-card__body, .photographer-feed-card__body");\n  if(commentHost) commentHost.append(panel);
   async function load(){const r=await api("/api/photographers/photos/"+photoId+"/comments");list.replaceChildren();if(!r.comments.length)list.append(photographerNode("small","","Пока нет комментариев."));r.comments.forEach(x=>{const item=photographerNode("p","",x.display_name+": "+x.body);list.append(item);});}
   await load();
 }
