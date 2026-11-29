@@ -5,6 +5,7 @@ import base64
 import datetime
 import gzip
 import hashlib
+import io
 import hmac
 import json
 import os
@@ -26,6 +27,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from PIL import Image, ImageOps
 
 from bunker_cards import BUNKER_CARD_POOLS, BUNKER_CARD_COUNTS, EXPECTED_CARD_COUNTS, bunker_random_age
 from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
@@ -100,6 +102,24 @@ GAME_CATALOG_PRESENCE_SECONDS = 45
 _MONGO_CLIENTS = {}
 _MONGO_CLIENTS_LOCK = threading.Lock()
 
+
+@lru_cache(maxsize=32)
+def _cached_photographer_thumbnail(photo_id, image_data):
+    """Build a compact JPEG preview once per photo per worker process."""
+    if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
+        raise ValueError("Invalid photographer image data")
+    _, encoded = image_data.split(",", 1)
+    raw = base64.b64decode(encoded, validate=True)
+    with Image.open(io.BytesIO(raw)) as source:
+        if source.width * source.height > 40_000_000:
+            raise ValueError("Photographer image dimensions are too large")
+        image = ImageOps.exif_transpose(source)
+        image.thumbnail((640, 640), Image.Resampling.LANCZOS)
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        output = io.BytesIO()
+        image.save(output, format="JPEG", quality=80, optimize=True, progressive=True)
+        return output.getvalue()
 
 @lru_cache(maxsize=64)
 def _cached_static_body(path, modified_ns):
@@ -1319,11 +1339,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
         finally:
             del self._head_request
 
-    def serve_photographer_image(self, photo_id):
+    def serve_photographer_image(self, photo_id, thumbnail=False):
         try:
             if MONGODB_URI:
                 db = get_mongo_database()
-                photo = db.photographer_photos.find_one({"id": photo_id, "status": "published"}, {"image_data": 1})
+                photo = db.photographer_photos.find_one(
+                    {"id": photo_id, "status": "published"}, {"image_data": 1}
+                )
             else:
                 with connect_db() as db:
                     photo = db.execute(
@@ -1334,9 +1356,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not image_data or not image_data.startswith("data:image/"):
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
                 return
-            header, encoded = image_data.split(",", 1)
-            content_type = header[5:].split(";", 1)[0]
-            body = base64.b64decode(encoded)
+            if thumbnail:
+                body = _cached_photographer_thumbnail(photo_id, image_data)
+                content_type = "image/jpeg"
+            else:
+                header, encoded = image_data.split(",", 1)
+                content_type = header[5:].split(";", 1)[0]
+                body = base64.b64decode(encoded, validate=True)
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -1355,7 +1381,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
-            self.serve_photographer_image(int(image_match.group(1)))
+            image_query = parse_qs(urlsplit(self.path).query)
+            thumbnail = (image_query.get("size") or [""])[0] == "thumb"
+            self.serve_photographer_image(int(image_match.group(1)), thumbnail=thumbnail)
         elif path == "/health":
             self.send_json(HTTPStatus.OK, {"status": "ok"})
         elif path.startswith("/api/"):
