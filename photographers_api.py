@@ -159,10 +159,10 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             else: db.execute("INSERT INTO photographer_profiles(user_id,bio,specialty,location,website,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(u["id"],"","","","",p["created_at"],p["updated_at"]))
         t=now(); pid=next_id(db,"photographer_photos") if mongo else None
         if mongo:
-            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"album_id":None,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None)
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"album_id":None,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None); item.pop("image_data",None); item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"; item["thumbnail_url"]=item["image_url"]+"?size=thumb"
         else:
             pid=db.execute("INSERT INTO photographer_photos(user_id,title,description,category,tags_json,image_data,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'published',?,?)",(u["id"],title,desc,cat,json.dumps(tags,ensure_ascii=False),image,t,t)).lastrowid
-            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"created_at":t}
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"created_at":t,"image_url":"/api/photographers/photos/"+str(pid)+"/image","thumbnail_url":"/api/photographers/photos/"+str(pid)+"/image?size=thumb"}
         return {"photo":item},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)",path)
     if m and method=="DELETE":
