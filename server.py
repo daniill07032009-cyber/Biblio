@@ -1558,7 +1558,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                                 "rating_count": {"$size": "$_catalog_ratings"},
                             }
                         },
-                        },
                         {"$sort": dict(sort_spec)},
                         {"$skip": skip},
                         {"$limit": limit},
