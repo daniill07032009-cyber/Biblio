@@ -55,32 +55,69 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
     if path==root+"/feed" and method=="GET":
         limit=min(60,max(1,int((query.get("limit") or ["24"])[0])))
         if mongo:
-            rows=list(db.photographer_photos.find({"status":"published"}).sort("created_at",-1).limit(limit))
+            rows=list(db.photographer_photos.find(
+                {"status":"published"}, {"image_data":0}
+            ).sort("created_at",-1).limit(limit))
+            photo_ids=[photo["id"] for photo in rows]
+            user_ids=list({photo["user_id"] for photo in rows})
+            authors={
+                item["id"]:item for item in db.users.find(
+                    {"id":{"$in":user_ids}},
+                    {"id":1,"display_name":1,"avatar_url":1}
+                )
+            } if user_ids else {}
+            profiles={
+                item["user_id"]:item for item in db.photographer_profiles.find(
+                    {"user_id":{"$in":user_ids}},
+                    {"user_id":1,"specialty":1}
+                )
+            } if user_ids else {}
+            like_counts={}
+            favorite_counts={}
+            liked=set()
+            favorited=set()
+            if photo_ids:
+                for item in db.photographer_likes.find({"photo_id":{"$in":photo_ids}},{"photo_id":1,"user_id":1}):
+                    pid=item["photo_id"]
+                    like_counts[pid]=like_counts.get(pid,0)+1
+                    if user and item.get("user_id")==user["id"]: liked.add(pid)
+                for item in db.photographer_favorites.find({"photo_id":{"$in":photo_ids}},{"photo_id":1,"user_id":1}):
+                    pid=item["photo_id"]
+                    favorite_counts[pid]=favorite_counts.get(pid,0)+1
+                    if user and item.get("user_id")==user["id"]: favorited.add(pid)
             result=[]
             for photo in rows:
                 photo.pop("_id",None)
-                photo.pop("image_data",None)
                 photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
-                author=person(photo["user_id"]) or {}
+                author=authors.get(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
                 photo["avatar_url"]=author.get("avatar_url","")
-                photo["specialty"]=(profile(photo["user_id"]) or {}).get("specialty","")
-                photo["like_count"]=db.photographer_likes.count_documents({"photo_id":photo["id"]})
-                photo["favorite_count"]=db.photographer_favorites.count_documents({"photo_id":photo["id"]})
-                photo["is_liked"]=bool(user and db.photographer_likes.find_one({"user_id":user["id"],"photo_id":photo["id"]}))
-                photo["is_favorite"]=bool(user and db.photographer_favorites.find_one({"user_id":user["id"],"photo_id":photo["id"]}))
+                photo["specialty"]=(profiles.get(photo["user_id"]) or {}).get("specialty","")
+                photo["like_count"]=like_counts.get(photo["id"],0)
+                photo["favorite_count"]=favorite_counts.get(photo["id"],0)
+                photo["is_liked"]=photo["id"] in liked
+                photo["is_favorite"]=photo["id"] in favorited
                 result.append(photo)
         else:
-            rows=db.execute("SELECT p.*,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM photographer_likes l WHERE l.photo_id=p.id) like_count,(SELECT COUNT(*) FROM photographer_favorites f WHERE f.photo_id=p.id) favorite_count FROM photographer_photos p JOIN users u ON u.id=p.user_id WHERE p.status='published' ORDER BY p.created_at DESC LIMIT ?",(limit,)).fetchall()
+            rows=db.execute(
+                "SELECT p.id,p.user_id,p.album_id,p.title,p.description,p.category,p.tags_json,p.status,p.created_at,p.updated_at,"
+                "u.display_name,u.avatar_url,COALESCE(pr.specialty,'') specialty,"
+                "(SELECT COUNT(*) FROM photographer_likes l WHERE l.photo_id=p.id) like_count,"
+                "(SELECT COUNT(*) FROM photographer_favorites f WHERE f.photo_id=p.id) favorite_count,"
+                "EXISTS(SELECT 1 FROM photographer_likes l WHERE l.user_id=? AND l.photo_id=p.id) is_liked,"
+                "EXISTS(SELECT 1 FROM photographer_favorites f WHERE f.user_id=? AND f.photo_id=p.id) is_favorite "
+                "FROM photographer_photos p JOIN users u ON u.id=p.user_id "
+                "LEFT JOIN photographer_profiles pr ON pr.user_id=p.user_id "
+                "WHERE p.status='published' ORDER BY p.created_at DESC LIMIT ?",
+                (user["id"] if user else 0,user["id"] if user else 0,limit)
+            ).fetchall()
             result=[]
             for row in rows:
                 photo=dict(row)
-                photo.pop("image_data",None)
                 photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
-                photo["specialty"]=(profile(photo["user_id"]) or {}).get("specialty","")
-                photo["is_liked"]=bool(user and db.execute("SELECT 1 FROM photographer_likes WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
-                photo["is_favorite"]=bool(user and db.execute("SELECT 1 FROM photographer_favorites WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
+                photo["is_liked"]=bool(photo["is_liked"])
+                photo["is_favorite"]=bool(photo["is_favorite"])
                 result.append(photo)
         return {"photos":result},HTTPStatus.OK,[]
     if path==root and method=="GET":
