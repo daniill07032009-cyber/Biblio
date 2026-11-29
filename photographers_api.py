@@ -42,6 +42,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         if mongo:return bool(db.photographer_follows.find_one({"user_id":user["id"],"target_user_id":uid}))
         return bool(db.execute("SELECT 1 FROM photographer_follows WHERE user_id=? AND target_user_id=?",(user["id"],uid)).fetchone())
     def public(p,u):
+        u = dict(u)
         pc,fc=counts(u["id"])
         return {"user_id":u["id"],"display_name":u.get("display_name",""),"avatar_url":u.get("avatar_url",""),"bio":p.get("bio",""),"specialty":p.get("specialty",""),"location":p.get("location",""),"website":p.get("website",""),"photo_count":pc,"follower_count":fc,"is_following":following(u["id"])}
     def clean(v,label,n,required=False):
@@ -172,5 +173,5 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             body=clean(h.read_json().get("body"),"Комментарий",1000,True); t=now(); cid=next_id(db,"photographer_comments") if mongo else None
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
-            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":u.get("avatar_url",""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
+            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
     raise error(HTTPStatus.NOT_FOUND,"Маршрут фотографов не найден.")
