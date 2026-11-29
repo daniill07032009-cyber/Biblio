@@ -3992,6 +3992,27 @@ function scheduleHomeFeedLoad() {
   }
 }
 
+function scheduleHomeAuthorsLoad() {
+  const section = document.querySelector("#authors");
+  if (!section) return;
+  let loaded = false;
+  const load = () => {
+    if (loaded) return;
+    loaded = true;
+    observer?.disconnect();
+    refreshPublishedAuthors();
+  };
+  let observer = null;
+  if ("IntersectionObserver" in window) {
+    observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) load();
+    }, { rootMargin: "600px 0px" });
+    observer.observe(section);
+  } else {
+    load();
+  }
+}
+
 async function refreshHomeContent() {
   if (document.body.dataset.page !== "home" || document.hidden) return;
   if (homeRefreshPromise) return homeRefreshPromise;
@@ -4352,12 +4373,30 @@ async function refreshPhotographerFeed() {
   }
 }
 
+function loadPageSpecificAssets(page) {
+  if (page !== "games") return;
+  const path = location.pathname;
+  if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
+    const theme = document.createElement("link");
+    theme.rel = "stylesheet";
+    theme.href = "/dnd-theme.css?v=8";
+    document.head.append(theme);
+  }
+  if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
+    const chess = document.createElement("script");
+    chess.src = "/chess.js?v=11";
+    chess.async = true;
+    document.head.append(chess);
+  }
+}
+
 async function initialize() {
   resetBookForm();
   readAppearance();
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
   applyPageLayout();
   const page = document.body.dataset.page;
+  loadPageSpecificAssets(page);
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   updateFavoriteButtons();
 
@@ -4366,7 +4405,7 @@ async function initialize() {
   if (page === "home") {
     loadRegisteredAccountCount();
     scheduleHomeFeedLoad();
-    refreshPublishedAuthors();
+    scheduleHomeAuthorsLoad();
     homeBooksPromise = refreshPublishedBooks().catch((error) => {
       showToast(error.message || "Не удалось загрузить книги.");
     });

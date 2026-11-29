@@ -3,6 +3,7 @@
 
 import base64
 import datetime
+import gzip
 import hashlib
 import hmac
 import json
@@ -15,6 +16,7 @@ import time
 import urllib.request
 import urllib.error
 from contextlib import contextmanager
+from functools import lru_cache
 from http.cookies import CookieError
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -97,6 +99,16 @@ GAME_CATALOG_PRESENCE_SECONDS = 45
 
 _MONGO_CLIENTS = {}
 _MONGO_CLIENTS_LOCK = threading.Lock()
+
+
+@lru_cache(maxsize=64)
+def _cached_static_body(path, modified_ns):
+    return Path(path).read_bytes()
+
+
+@lru_cache(maxsize=64)
+def _cached_gzip_static_body(path, modified_ns):
+    return gzip.compress(_cached_static_body(path, modified_ns), compresslevel=6, mtime=0)
 
 
 @contextmanager
@@ -3702,13 +3714,34 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ".js": "text/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
         }.get(candidate.suffix, "application/octet-stream")
-        body = candidate.read_bytes()
+        stat = candidate.stat()
+        cache_key = (str(candidate), stat.st_mtime_ns)
+        body = _cached_static_body(*cache_key)
         request_query = urlsplit(request_path).query
         is_versioned_asset = candidate.suffix in {".css", ".js", ".svg"} and bool(
             re.search(r"(?:^|&)v=[A-Za-z0-9._-]+(?:&|$)", request_query)
         )
+        compressible = candidate.suffix in {".html", ".css", ".js", ".svg"}
+        content_encoding = ""
+        if compressible:
+            self.send_header("Vary", "Accept-Encoding")
+            accepted = False
+            for item in self.headers.get("Accept-Encoding", "").lower().split(","):
+                parts = [part.strip() for part in item.split(";")]
+                if parts[0] == "gzip":
+                    quality = next((part[2:] for part in parts[1:] if part.startswith("q=")), "1")
+                    try:
+                        accepted = float(quality) > 0
+                    except ValueError:
+                        accepted = False
+                    break
+            if accepted and len(body) >= 1024:
+                body = _cached_gzip_static_body(*cache_key)
+                content_encoding = "gzip"
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
+        if content_encoding:
+            self.send_header("Content-Encoding", content_encoding)
         self.send_header("Content-Length", str(len(body)))
         self.send_header(
             "Cache-Control",
