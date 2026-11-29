@@ -4312,7 +4312,12 @@ async function initialize() {
     currentUser = result.user;
     await syncReaderLibraryState();
     updateAccountUI();
-    if (page === "photographers") {\n      await refreshPhotographers();\n      const profileHash=location.hash.match(/^#photographer\\/(\\d+)$/);\n      if(profileHash) await openPhotographer(Number(profileHash[1]));\n    }\n    if (page === "home") await refreshPhotographerFeed();
+    if (page === "photographers") {
+      await refreshPhotographers();
+      const profileHash=location.hash.match(/^#photographer\/(\d+)$/);
+      if(profileHash) await openPhotographer(Number(profileHash[1]));
+    }
+    if (page === "home") await refreshPhotographerFeed();
     if (["home", "catalog", "authors"].includes(page)) {
       await refreshPublishedBooks();
     }
