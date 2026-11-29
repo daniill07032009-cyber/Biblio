@@ -3966,6 +3966,15 @@ async function loadRegisteredAccountCount() {
   }
 }
 
+function scheduleAccountCountLoad() {
+  const load = () => loadRegisteredAccountCount();
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(load, { timeout: 2500 });
+  } else {
+    window.setTimeout(load, 350);
+  }
+}
+
 // Refresh homepage data in the background instead of reloading the whole document.
 let lastHomeRefreshAt = 0;
 let homeFeedLoaded = false;
@@ -4404,7 +4413,7 @@ async function initialize() {
   // Start public homepage requests immediately; they do not depend on login state.
   let homeBooksPromise = null;
   if (page === "home") {
-    loadRegisteredAccountCount();
+    scheduleAccountCountLoad();
     scheduleHomeFeedLoad();
     scheduleHomeAuthorsLoad();
     homeBooksPromise = refreshPublishedBooks().catch((error) => {
