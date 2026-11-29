@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small application server for Biblio with SQLite and MongoDB storage."""
 
+import base64
 import datetime
 import hashlib
 import hmac
