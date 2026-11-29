@@ -181,7 +181,10 @@
         return;
       }
       list.innerHTML = result.rooms.map(function (room) {
-        return '<article class="chess-home__room"><div class="chess-home__room-avatar">♙</div><div class="chess-home__room-info"><strong>' + escapeHtml(room.name) + '</strong><span>Создатель: ' + escapeHtml(room.white_name) + '</span></div><div class="chess-home__room-code"><small>КОД КОМНАТЫ</small><b>' + escapeHtml(room.code) + '</b></div><button class="chess-home__room-button" type="button" data-chess-room="' + escapeHtml(room.code) + '">' + (room.is_owner ? "Открыть" : "Присоединиться") + ' <span>→</span></button></article>';
+        var roomAvatar = room.white_avatar_url
+          ? '<img src="' + escapeHtml(room.white_avatar_url) + '" alt="" loading="lazy">'
+          : '<span>' + escapeHtml(String(room.white_name || "И").trim().slice(0, 1).toUpperCase() || "И") + '</span>';
+        return '<article class="chess-home__room"><div class="chess-home__room-avatar">' + roomAvatar + '</div><div class="chess-home__room-info"><strong>' + escapeHtml(room.name) + '</strong><span>Создатель: ' + escapeHtml(room.white_name) + '</span></div><div class="chess-home__room-code"><small>КОД КОМНАТЫ</small><b>' + escapeHtml(room.code) + '</b></div><button class="chess-home__room-button" type="button" data-chess-room="' + escapeHtml(room.code) + '">' + (room.is_owner ? "Открыть" : "Присоединиться") + ' <span>→</span></button></article>';
       }).join("");
       list.querySelectorAll("[data-chess-room]").forEach(function (button) {
         button.addEventListener("click", async function () {
