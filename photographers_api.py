@@ -59,7 +59,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 photo.pop("_id",None)
                 author=person(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
-                photo["avatar_url"]=author.get("avatar_url","")
+                photo["avatar_url"]=author.get("avatar_url","")\n                photo["specialty"]=(profile(photo["user_id"]) or {}).get("specialty","")
                 photo["like_count"]=db.photographer_likes.count_documents({"photo_id":photo["id"]})
                 photo["favorite_count"]=db.photographer_favorites.count_documents({"photo_id":photo["id"]})
                 photo["is_liked"]=bool(user and db.photographer_likes.find_one({"user_id":user["id"],"photo_id":photo["id"]}))
@@ -71,7 +71,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             for row in rows:
                 photo=dict(row)
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
-                photo["is_liked"]=bool(user and db.execute("SELECT 1 FROM photographer_likes WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
+                photo["specialty"]=(profile(photo["user_id"]) or {}).get("specialty","")\n                photo["is_liked"]=bool(user and db.execute("SELECT 1 FROM photographer_likes WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
                 photo["is_favorite"]=bool(user and db.execute("SELECT 1 FROM photographer_favorites WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
                 result.append(photo)
         return {"photos":result},HTTPStatus.OK,[]
