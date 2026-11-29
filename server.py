@@ -3724,7 +3724,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
         compressible = candidate.suffix in {".html", ".css", ".js", ".svg"}
         content_encoding = ""
         if compressible:
-            self.send_header("Vary", "Accept-Encoding")
             accepted = False
             for item in self.headers.get("Accept-Encoding", "").lower().split(","):
                 parts = [part.strip() for part in item.split(";")]
@@ -3740,6 +3739,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 content_encoding = "gzip"
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
+        if compressible:
+            self.send_header("Vary", "Accept-Encoding")
         if content_encoding:
             self.send_header("Content-Encoding", content_encoding)
         self.send_header("Content-Length", str(len(body)))
