@@ -419,14 +419,51 @@
           <div class="photographers-hero__copy">
             <span class="eyebrow">Творческое сообщество Biblio</span>
             <h1>Фотографы</h1>
-            <p>Открывай мир через объектив: знакомься с авторами, находи вдохновение и готовь своё портфолио.</p>
+            <p>Публикуй свои кадры, собирай портфолио, открывай авторов и вдохновляйся работами сообщества.</p>
+            <button class="button button--light" id="photographers-edit-toggle" type="button">Моё портфолио <span>↗</span></button>
           </div>
           <div class="photographers-hero__art" aria-hidden="true"><span>✳</span><b>ВИДЕТЬ<br>ПО-НОВОМУ</b></div>
         </div>
-        <div class="photographers-intro">
-          <div><span class="eyebrow">Галерея сообщества</span><h2>Каждый кадр рассказывает историю</h2><p>Здесь будет пространство для фотографий, авторских портфолио и новых открытий.</p></div>
-          <div class="photographers-empty"><span class="photographers-empty__icon" aria-hidden="true">▧</span><strong>Фотогалерея готовится к открытию</strong><p>Следующий этап — профили фотографов, публикация снимков, альбомы, подписки и реакции сообщества.</p><a class="button button--primary" href="/settings">Настройки аккаунта <span aria-hidden="true">↗</span></a></div>
-        </div>
+        <section class="photographers-workspace" id="photographers-workspace" hidden>
+          <div class="photographers-workspace__heading"><div><span class="eyebrow">Твой профиль</span><h2>Настроить портфолио</h2></div><span class="photographers-note">Профиль связан с аккаунтом Biblio</span></div>
+          <form class="photographers-profile-form" id="photographers-profile-form">
+            <label>О себе<textarea name="bio" maxlength="500" rows="3" placeholder="Расскажи о себе и своём подходе к фотографии"></textarea></label>
+            <div class="photographers-form-grid">
+              <label>Специализация<input name="specialty" maxlength="80" placeholder="Портрет, пейзаж, репортаж…"></label>
+              <label>Город<input name="location" maxlength="80" placeholder="Например, Кишинёв"></label>
+              <label>Сайт или портфолио<input name="website" maxlength="180" type="url" placeholder="https://…"></label>
+            </div>
+            <button class="button button--primary" type="submit">Сохранить профиль</button>
+            <p class="photographers-form-message" id="photographers-profile-message" aria-live="polite"></p>
+          </form>
+          <div class="photographers-create-grid">
+            <form class="photographers-create-card" id="photographers-photo-form">
+              <h3>Новая публикация</h3>
+              <label>Фотография<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+              <label>Название<input name="title" maxlength="100" required placeholder="Название кадра"></label>
+              <label>Описание<textarea name="description" maxlength="1200" rows="2" placeholder="История снимка"></textarea></label>
+              <label>Категория<select name="category"><option>Пейзаж</option><option>Портрет</option><option>Город</option><option>Архитектура</option><option>Природа</option><option>Макро</option><option>Репортаж</option><option>Другое</option></select></label>
+              <label>Теги<input name="tags" maxlength="240" placeholder="природа, закат, путешествие"></label>
+              <button class="button button--primary" type="submit">Опубликовать снимок</button>
+              <p class="photographers-form-message" id="photographers-photo-message" aria-live="polite"></p>
+            </form>
+            <form class="photographers-create-card" id="photographers-album-form">
+              <h3>Новый альбом</h3>
+              <label>Название<input name="title" maxlength="80" required placeholder="Например, Горы и путешествия"></label>
+              <label>Описание<textarea name="description" maxlength="500" rows="3" placeholder="О чём эта подборка"></textarea></label>
+              <button class="button button--secondary" type="submit">Создать альбом</button>
+              <div id="photographers-albums" class="photographers-albums"></div>
+            </form>
+          </div>
+        </section>
+        <section class="photographers-community">
+          <div class="photographers-section-heading"><div><span class="eyebrow">Сообщество Biblio</span><h2>Знакомься с фотографами</h2></div><span id="photographers-count" class="photographers-count"></span></div>
+          <div class="photographers-people" id="photographers-people" aria-live="polite"><p>Загружаем фотографов…</p></div>
+        </section>
+        <section class="photographers-gallery" id="photographers-gallery" hidden>
+          <div class="photographers-section-heading"><div><span class="eyebrow">Портфолио</span><h2 id="photographers-gallery-title">Фотографии</h2><p id="photographers-gallery-meta"></p></div><button type="button" class="button button--secondary" id="photographers-gallery-back">← Все фотографы</button></div>
+          <div class="photographers-photo-grid" id="photographers-photo-grid"></div>
+        </section>
       </section>
 
       <section class="games-page section-wrap" id="games-page" hidden>
