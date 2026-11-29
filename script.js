@@ -1205,17 +1205,17 @@ function setGenre(genre) {
   refreshPublishedBooks(1).catch((error) => showToast(error.message));
 }
 
-function renderPublishedAuthors() {
+function renderPublishedAuthors(authorRows = null) {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
-  const authors = new Map();
-  allBooks.forEach((book) => {
-    const name = String(book.author || "").trim();
-    if (name) authors.set(name, (authors.get(name) || 0) + 1);
-  });
-  const sortedAuthors = [...authors.entries()].sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"),
-  );
+  const sortedAuthors = authorRows
+    ? authorRows.map((author) => [author.name, Number(author.book_count) || 0])
+    : [...allBooks.reduce((map, book) => {
+        const name = String(book.author || "").trim();
+        if (name) map.set(name, (map.get(name) || 0) + 1);
+        return map;
+      }, new Map()).entries()];
+  sortedAuthors.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"));
   container.replaceChildren();
   if (!sortedAuthors.length) {
     container.append(createElement(
@@ -1240,6 +1240,18 @@ function renderPublishedAuthors() {
     card.append(avatar, details, createElement("span", "author-arrow", "↗"));
     container.append(card);
   });
+}
+
+async function refreshPublishedAuthors() {
+  const container = document.querySelector("#published-author-list");
+  if (!container) return;
+  try {
+    const result = await api("/api/authors");
+    renderPublishedAuthors(result.authors || []);
+  } catch (error) {
+    console.warn("Не удалось загрузить список авторов:", error);
+    renderPublishedAuthors();
+  }
 }
 
 let publishedBooksRequestId = 0;
@@ -4182,7 +4194,7 @@ async function openPhotographer(userId) {
 
 function renderPhotographerPhoto(photo, owner) {
   const card=photographerNode("article","photographer-photo-card");
-  const img=document.createElement("img"); img.src=photo.image_data; img.alt=photo.title || "Фотография"; img.loading="lazy";
+  const img=document.createElement("img"); img.src=photo.image_url; img.alt=photo.title || "Фотография"; img.loading="lazy"; img.decoding="async";
   const body=photographerNode("div","photographer-photo-card__body");
   body.append(photographerNode("span","photographer-photo-card__category",photo.category || "Фотография"));
   body.append(photographerNode("h3","",photo.title || "Без названия"));
@@ -4299,7 +4311,7 @@ async function refreshPhotographerFeed() {
       author.append(avatar,authorText);card.append(author);
       const imageLink=photographerNode("a","photographer-feed-card__image-link");
       imageLink.href="/photographers#photographer/"+photo.user_id;
-      const image=document.createElement("img");image.src=photo.image_data;image.alt=photo.title||"Фотография участника";image.loading="lazy";
+      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
       imageLink.append(image);card.append(imageLink);
       const body=photographerNode("div","photographer-feed-card__body");
       body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"));
@@ -4354,6 +4366,7 @@ async function initialize() {
   if (page === "home") {
     loadRegisteredAccountCount();
     scheduleHomeFeedLoad();
+    refreshPublishedAuthors();
     homeBooksPromise = refreshPublishedBooks().catch((error) => {
       showToast(error.message || "Не удалось загрузить книги.");
     });
@@ -4373,6 +4386,7 @@ async function initialize() {
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
     if (page === "catalog" || page === "authors") await refreshPublishedBooks();
+    if (page === "authors") await refreshPublishedAuthors();
     if (page === "games") {
       await refreshGameCatalog();
       const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
