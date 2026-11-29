@@ -17,9 +17,9 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=31" />
+    <link rel="stylesheet" href="/styles.css?v=32" />
     <link rel="stylesheet" href="/dnd-theme.css?v=7" />
-    <script src="/script.js?v=29" defer></script>
+    <script src="/script.js?v=30" defer></script>
     <script src="/chess.js?v=10" defer></script>
   </head>
   <body>
@@ -392,6 +392,16 @@
               <button class="button button--danger" type="button" id="open-delete-account">Удалить аккаунт</button>
             </div>
           </section>
+        </div>
+      </section>
+
+      <section class="photographers-feed-section section-wrap" id="photographers-feed">
+        <div class="section-heading photographers-feed-heading">
+          <div><span class="eyebrow">Кадры сообщества</span><h2>Фотолента Biblio <span class="heading-sparkle">✳</span></h2><p>Снимки участников, новые истории и вдохновение в каждом кадре.</p></div>
+          <a class="text-link" href="/photographers">Все фотографы <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="photographers-home-feed" id="photographers-home-feed" aria-live="polite">
+          <p class="photographers-feed-loading">Загружаем фотографии сообщества…</p>
         </div>
       </section>
 
