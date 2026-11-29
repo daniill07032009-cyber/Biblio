@@ -1547,15 +1547,34 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         {
                             "$lookup": {
                                 "from": "book_ratings",
-                                "localField": "id",
-                                "foreignField": "book_id",
-                                "as": "_catalog_ratings",
+                                "let": {"catalog_book_id": "$id"},
+                                "pipeline": [
+                                    {"$match": {"$expr": {"$eq": ["$book_id", "$catalog_book_id"]}}},
+                                    {
+                                        "$group": {
+                                            "_id": None,
+                                            "rating": {"$avg": "$rating"},
+                                            "rating_count": {"$sum": 1},
+                                        }
+                                    },
+                                ],
+                                "as": "_catalog_rating_summary",
                             }
                         },
                         {
                             "$set": {
-                                "rating": {"$ifNull": [{"$avg": "$_catalog_ratings.rating"}, 0]},
-                                "rating_count": {"$size": "$_catalog_ratings"},
+                                "rating": {
+                                    "$ifNull": [
+                                        {"$arrayElemAt": ["$_catalog_rating_summary.rating", 0]},
+                                        0,
+                                    ]
+                                },
+                                "rating_count": {
+                                    "$ifNull": [
+                                        {"$arrayElemAt": ["$_catalog_rating_summary.rating_count", 0]},
+                                        0,
+                                    ]
+                                },
                             }
                         },
                         {"$sort": dict(sort_spec)},
@@ -1569,25 +1588,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     ]
                 )
             )
-            rating_stats = {}
-            book_ids = [book["id"] for book in books]
-            if book_ids:
-                for item in db.book_ratings.aggregate(
-                    [
-                        {"$match": {"book_id": {"$in": book_ids}}},
-                        {
-                            "$group": {
-                                "_id": "$book_id",
-                                "rating": {"$avg": "$rating"},
-                                "rating_count": {"$sum": 1},
-                            }
-                        },
-                    ]
-                ):
-                    rating_stats[item["_id"]] = {
-                        "rating": round(item["rating"], 1),
-                        "rating_count": item["rating_count"],
-                    }
+            rating_stats = {
+                book["id"]: {
+                    "rating": round(float(book.get("rating") or 0), 1),
+                    "rating_count": int(book.get("rating_count") or 0),
+                }
+                for book in books
+            }
             return {
                 "books": [
                     mongo_book_record(
