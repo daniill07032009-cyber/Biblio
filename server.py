@@ -27,6 +27,7 @@ from pymongo.errors import DuplicateKeyError
 from bunker_cards import BUNKER_CARD_POOLS, BUNKER_CARD_COUNTS, EXPECTED_CARD_COUNTS, bunker_random_age
 from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
 from chess_online_api import dispatch_chess_api
+from photographers_api import dispatch_photographers_api
 from bunker_online_api import (
     BUNKER_DIFFICULTIES, BUNKER_EVENTS, BUNKER_PRESENCE_WRITE_INTERVAL_SECONDS,
     BUNKER_SCENARIOS, bunker_make_cards, bunker_presence_refresh_due,
@@ -173,6 +174,14 @@ def initialize_db():
             [("game_slug", ASCENDING), ("viewer_token", ASCENDING)], unique=True
         )
         db.game_catalog_presence.create_index([("expires_at", ASCENDING)])
+        db.photographer_profiles.create_index([("user_id", ASCENDING)], unique=True)
+        db.photographer_photos.create_index([("id", ASCENDING)], unique=True)
+        db.photographer_photos.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_albums.create_index([("id", ASCENDING)], unique=True)
+        db.photographer_follows.create_index([("user_id", ASCENDING), ("target_user_id", ASCENDING)], unique=True)
+        db.photographer_likes.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_favorites.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_comments.create_index([("photo_id", ASCENDING), ("created_at", ASCENDING)])
         for game in GAME_CATALOG_SEED:
             db.game_catalog.update_one(
                 {"slug": game["slug"]},
@@ -396,6 +405,42 @@ def initialize_db():
             ON game_sessions(game_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS xp_history_game_user_idx
             ON xp_history(game_id, user_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS photographer_profiles (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                bio TEXT NOT NULL DEFAULT '', specialty TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '', website TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS photographer_photos (
+                id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                album_id INTEGER, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'Другое', tags_json TEXT NOT NULL DEFAULT '[]',
+                image_data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'published',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS photographer_albums (
+                id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS photographer_follows (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL, PRIMARY KEY(user_id,target_user_id)
+            );
+            CREATE TABLE IF NOT EXISTS photographer_likes (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL, PRIMARY KEY(user_id,photo_id)
+            );
+            CREATE TABLE IF NOT EXISTS photographer_favorites (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL, PRIMARY KEY(user_id,photo_id)
+            );
+            CREATE TABLE IF NOT EXISTS photographer_comments (
+                id INTEGER PRIMARY KEY, photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at TEXT NOT NULL
+            );
             """
         )
         db.executemany(
@@ -1377,6 +1422,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_chess_api(self, db, method, path, APIError, True)
         if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, True)
+        if path.startswith("/api/photographers"):
+            return dispatch_photographers_api(self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp)
         if method == "GET" and path == "/api/me":
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
@@ -2389,6 +2436,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
+        if path.startswith("/api/photographers"):
+            return dispatch_photographers_api(self, db, method, path, query, APIError, False, lambda database, collection: None, utc_timestamp)
 
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
