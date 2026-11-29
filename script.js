@@ -4224,7 +4224,7 @@ async function openPhotographer(userId) {
 
 function renderPhotographerPhoto(photo, owner) {
   const card=photographerNode("article","photographer-photo-card");
-  const img=document.createElement("img"); img.src=photo.image_url; img.alt=photo.title || "Фотография"; img.loading="lazy"; img.decoding="async";
+  const img=document.createElement("img"); img.src=photo.thumbnail_url || photo.image_url; img.alt=photo.title || "Фотография"; img.loading="lazy"; img.decoding="async";
   const body=photographerNode("div","photographer-photo-card__body");
   body.append(photographerNode("span","photographer-photo-card__category",photo.category || "Фотография"));
   body.append(photographerNode("h3","",photo.title || "Без названия"));
