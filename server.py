@@ -1306,9 +1306,44 @@ class BiblioHandler(BaseHTTPRequestHandler):
         finally:
             del self._head_request
 
+    def serve_photographer_image(self, photo_id):
+        try:
+            if MONGODB_URI:
+                db = get_mongo_database()
+                photo = db.photographer_photos.find_one({"id": photo_id, "status": "published"}, {"image_data": 1})
+            else:
+                with connect_db() as db:
+                    photo = db.execute(
+                        "SELECT image_data FROM photographer_photos WHERE id=? AND status='published'",
+                        (photo_id,),
+                    ).fetchone()
+            image_data = photo["image_data"] if photo else ""
+            if not image_data or not image_data.startswith("data:image/"):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
+                return
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0]
+            body = base64.b64decode(encoded)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not getattr(self, "_head_request", False):
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"Photographer image error for {photo_id}: {exc}")
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
+
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path == "/health":
+        image_match = re.fullmatch(r"/api/photographers/photos/(\\d+)/image", path)
+        if image_match:
+            self.serve_photographer_image(int(image_match.group(1)))
+        elif path == "/health":
             self.send_json(HTTPStatus.OK, {"status": "ok"})
         elif path.startswith("/api/"):
             self.handle_api("GET", path)
@@ -1343,7 +1378,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     result, status, headers = self.dispatch_api(db, method, path, parsed_query)
             cache_control = (
                 "public, max-age=20, stale-while-revalidate=60"
-                if method == "GET" and path == "/api/books"
+                if method == "GET" and path in ("/api/books", "/api/authors")
                 else "no-store"
             )
             self.send_json(status, result, headers, cache_control=cache_control)
@@ -1447,6 +1482,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
                 return {"ok": True}, HTTPStatus.OK, []
             raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+
+        if method == "GET" and path == "/api/authors":
+            authors = list(db.books.aggregate([
+                {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
+                {"$group": {"_id": "$author", "book_count": {"$sum": 1}}},
+                {"$sort": {"book_count": -1, "_id": 1}},
+                {"$limit": 100},
+            ]))
+            return {"authors": [{"name": item["_id"], "book_count": item["book_count"]} for item in authors]}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             return {"registered_accounts": db.users.count_documents({})}, HTTPStatus.OK, []
@@ -2471,6 +2515,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
                 return {"ok": True}, HTTPStatus.OK, []
             raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+
+        if method == "GET" and path == "/api/authors":
+            authors = db.execute(
+                "SELECT author AS name, COUNT(*) AS book_count FROM books WHERE status='published' AND TRIM(author)<>'' GROUP BY author ORDER BY book_count DESC, author COLLATE NOCASE ASC LIMIT 100"
+            ).fetchall()
+            return {"authors": [dict(item) for item in authors]}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             count = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
