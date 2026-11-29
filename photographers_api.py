@@ -28,13 +28,13 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             for x in rows:
                 x.pop("_id",None)
                 x.pop("image_data",None)
-                x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"
+                x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
             return rows
         rows=many("photographer_photos",{},"SELECT * FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
         for x in rows:
             x["tags"]=json.loads(x.pop("tags_json") or "[]")
             x.pop("image_data",None)
-            x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"
+            x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
         return rows
     def counts(uid):
         if mongo: return db.photographer_photos.count_documents({"user_id":uid,"status":"published"}),db.photographer_follows.count_documents({"target_user_id":uid})
@@ -88,7 +88,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for photo in rows:
                 photo.pop("_id",None)
-                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
                 author=authors.get(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
                 photo["avatar_url"]=author.get("avatar_url","")
@@ -114,7 +114,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for row in rows:
                 photo=dict(row)
-                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
                 photo["is_liked"]=bool(photo["is_liked"])
                 photo["is_favorite"]=bool(photo["is_favorite"])
