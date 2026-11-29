@@ -1770,7 +1770,8 @@ html[data-reader-theme="dark"] .reader-dialog { --surface: #20231f; }
 .critical-dnd__brand{padding:5px 8px 24px;color:var(--cd-gold);font:700 16px/1.3 Georgia,serif;letter-spacing:1.1px}
 .critical-dnd__brand small{display:block;margin-top:6px;color:#95899b;font:700 8px var(--sans);letter-spacing:2px}
 .critical-dnd__profile{display:flex;align-items:center;gap:10px;margin-bottom:25px;padding:12px 10px;border:1px solid var(--cd-line);border-radius:11px;background:var(--cd-panel);font-size:11px;font-weight:700;overflow-wrap:anywhere}
-.critical-dnd__avatar{display:grid;width:36px;height:36px;flex:0 0 auto;place-items:center;border-radius:50%;background:linear-gradient(135deg,#755a40,#382942);color:var(--cd-gold-light);font-size:18px}
+.critical-dnd__avatar{display:grid;width:36px;height:36px;flex:0 0 auto;place-items:center;overflow:hidden;border-radius:50%;background:linear-gradient(135deg,#755a40,#382942);color:var(--cd-gold-light);font-size:18px}
+.critical-dnd__avatar img{width:100%;height:100%;object-fit:cover}
 .critical-dnd__nav-label,.critical-dnd__eyebrow{color:var(--cd-gold);font-size:9px;font-weight:800;letter-spacing:2px}
 .critical-dnd__nav-label{padding:0 10px 8px;color:#897d8d}
 .critical-dnd__nav{display:grid;gap:4px}
@@ -2786,7 +2787,8 @@ body[data-game-site="true"] .game-room-create__field textarea {border-color:#4b5
 .dnd-gm-shortcuts a:hover { text-decoration: underline; }
 .dnd-gm-roster { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .dnd-gm-roster__item { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 9px; padding: 8px; border-radius: 9px; background: #f7f6f0; }
-.dnd-gm-roster__avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e7e8dc; color: #56624c; font: 600 15px var(--serif); }
+.dnd-gm-roster__avatar { display: grid; place-items: center; width: 34px; height: 34px; overflow: hidden; border-radius: 50%; background: #e7e8dc; color: #56624c; font: 600 15px var(--serif); }
+.dnd-gm-roster__avatar img { width: 100%; height: 100%; object-fit: cover; }
 .dnd-gm-roster__identity { display: grid; gap: 3px; min-width: 0; }
 .dnd-gm-roster__identity strong { overflow: hidden; color: #34372f; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .dnd-gm-roster__identity small,
@@ -3439,7 +3441,8 @@ body.chess-home-mode { background:#f1f2f3; color:#262522; }
 .chess-home__room-list { overflow:hidden; border:1px solid #e1e3e0; border-radius:9px; background:#fff; }
 .chess-home__room { display:flex; align-items:center; gap:13px; min-height:76px; padding:12px 17px; border-bottom:1px solid #eef0ed; }
 .chess-home__room:last-child { border-bottom:0; }
-.chess-home__room-avatar { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border-radius:50%; background:#edf2e8; color:#648b48; font-size:23px; }
+.chess-home__room-avatar { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; overflow:hidden; border-radius:50%; background:#edf2e8; color:#648b48; font-size:18px; font-weight:800; }
+.chess-home__room-avatar img { width:100%; height:100%; object-fit:cover; }
 .chess-home__room-info { display:grid; min-width:0; flex:1; gap:5px; }
 .chess-home__room-info strong { overflow:hidden; color:#343832; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
 .chess-home__room-info span { color:#8a8d87; font-size:10px; }
