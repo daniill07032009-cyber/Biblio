@@ -3578,6 +3578,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             path.rstrip("/") in {
                 "/catalog",
                 "/authors",
+                "/photographers",
                 "/club",
                 "/games",
                 "/library",
