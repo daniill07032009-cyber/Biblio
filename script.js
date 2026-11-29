@@ -3954,11 +3954,53 @@ async function loadRegisteredAccountCount() {
   }
 }
 
-// Automatically reload the page once every hour.
-const HOURLY_PAGE_RELOAD_MS = 60 * 60 * 1000;
-window.setInterval(() => {
-  window.location.reload();
-}, HOURLY_PAGE_RELOAD_MS);
+// Refresh homepage data in the background instead of reloading the whole document.
+let lastHomeRefreshAt = 0;
+let homeFeedLoaded = false;
+let homeFeedObserver = null;
+let homeRefreshPromise = null;
+
+function scheduleHomeFeedLoad() {
+  const section = document.querySelector("#photographers-feed");
+  if (!section || homeFeedLoaded) return;
+  const load = () => {
+    if (homeFeedLoaded) return;
+    homeFeedLoaded = true;
+    homeFeedObserver?.disconnect();
+    homeFeedObserver = null;
+    refreshPhotographerFeed().catch((error) => console.warn("Не удалось обновить фотоленту:", error));
+  };
+  if ("IntersectionObserver" in window) {
+    homeFeedObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) load();
+    }, { rootMargin: "700px 0px" });
+    homeFeedObserver.observe(section);
+  } else {
+    load();
+  }
+}
+
+async function refreshHomeContent() {
+  if (document.body.dataset.page !== "home" || document.hidden) return;
+  if (homeRefreshPromise) return homeRefreshPromise;
+  homeRefreshPromise = (async () => {
+    const tasks = [refreshPublishedBooks(), loadRegisteredAccountCount()];
+    if (homeFeedLoaded) tasks.push(refreshPhotographerFeed());
+    const results = await Promise.allSettled(tasks);
+    results.forEach((result) => {
+      if (result.status === "rejected") console.warn("Не удалось обновить данные главной страницы:", result.reason);
+    });
+    lastHomeRefreshAt = Date.now();
+  })().finally(() => { homeRefreshPromise = null; });
+  return homeRefreshPromise;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && document.body.dataset.page === "home" &&
+      Date.now() - lastHomeRefreshAt >= 5 * 60 * 1000) {
+    refreshHomeContent();
+  }
+});
 
 async function refreshMyHeroes() {
   const section = document.querySelector("#my-heroes-section");
@@ -4304,42 +4346,54 @@ async function initialize() {
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
   applyPageLayout();
   const page = document.body.dataset.page;
-  if (page === "home") loadRegisteredAccountCount();
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   updateFavoriteButtons();
+
+  // Start public homepage requests immediately; they do not depend on login state.
+  let homeBooksPromise = null;
+  if (page === "home") {
+    loadRegisteredAccountCount();
+    scheduleHomeFeedLoad();
+    homeBooksPromise = refreshPublishedBooks().catch((error) => {
+      showToast(error.message || "Не удалось загрузить книги.");
+    });
+  }
+
   try {
     const result = await api("/api/me");
     currentUser = result.user;
-    await syncReaderLibraryState();
     updateAccountUI();
+
+    // Syncing reading progress is useful, but must not delay the first screen.
+    if (currentUser) void syncReaderLibraryState();
+
     if (page === "photographers") {
       await refreshPhotographers();
-      const profileHash=location.hash.match(/^#photographer\/(\d+)$/);
-      if(profileHash) await openPhotographer(Number(profileHash[1]));
+      const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
+      if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
-    if (page === "home") await refreshPhotographerFeed();
-    if (["home", "catalog", "authors"].includes(page)) {
-      await refreshPublishedBooks();
-    }
+    if (page === "catalog" || page === "authors") await refreshPublishedBooks();
     if (page === "games") {
       await refreshGameCatalog();
       const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
       if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     }
     if (page === "library" && currentUser) await refreshMyBooks();
+
     const readerRoute = location.hash.match(/^#read\/([^/]+)$/);
     const bookRoute = location.hash.match(/^#book\/([^/]+)$/);
-    if (readerRoute) {
-      await openBookById(decodeURIComponent(readerRoute[1]));
-    } else if (bookRoute) {
-      await showBookDetails(decodeURIComponent(bookRoute[1]), false);
-    }
+    if (readerRoute) await openBookById(decodeURIComponent(readerRoute[1]));
+    else if (bookRoute) await showBookDetails(decodeURIComponent(bookRoute[1]), false);
   } catch (error) {
     showToast(error.message || "Не удалось связаться с сервером. Проверь соединение и попробуй ещё раз.");
     applyPageLayout();
     if (page === "library") renderReadingLibrary();
   }
-}
 
+  if (homeBooksPromise) {
+    await homeBooksPromise;
+    lastHomeRefreshAt = Date.now();
+  }
+}
 initialize();
 
