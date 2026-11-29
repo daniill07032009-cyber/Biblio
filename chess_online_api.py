@@ -205,7 +205,9 @@ def dispatch_chess_api(handler, db, method, path, api_error, mongodb_enabled):
             ).fetchall()]
         return {"rooms": [{
             "code": room["code"], "name": room["name"],
-            "white_name": room["white_name"], "white_id": room["white_id"], "is_owner": int(room["white_id"]) == int(user["id"]), "created_at": room["created_at"],
+            "white_name": room["white_name"], "white_id": room["white_id"],
+            "white_avatar_url": _user_avatar(db, room["white_id"], mongodb_enabled),
+            "is_owner": int(room["white_id"]) == int(user["id"]), "created_at": room["created_at"],
         } for room in rooms]}, HTTPStatus.OK, []
 
     if method == "POST" and path == "/api/chess/rooms":
