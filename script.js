@@ -3139,7 +3139,7 @@ function applyPageLayout() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
   const page = routes[path] || (/^\/games\/[a-z0-9-]+(?:\/play)?$/.test(path) ? "games" : "home");
   const visibleSections = {
-    home: [".hero", ".benefits", "#genres", "#popular", "#club", "#authors", ".newsletter"],
+    home: [".hero", ".benefits", "#genres", "#popular", "#photographers-feed", "#club", "#authors", ".newsletter"],
     catalog: ["#genres", "#popular"],
     authors: ["#authors"],
     photographers: ["#photographers-page"],
@@ -4227,6 +4227,77 @@ document.querySelector("#photographers-album-form")?.addEventListener("submit",a
   e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));try{await api("/api/photographers/albums",{method:"POST",body:JSON.stringify(data)});form.reset();await renderPhotographerAlbums();}catch(err){showToast(err.message);}
 });
 
+
+async function refreshPhotographerFeed() {
+  const feed = document.querySelector("#photographers-home-feed");
+  if (!feed) return;
+  feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…"));
+  try {
+    const result = await api("/api/photographers/feed?limit=8");
+    const photos = result.photos || [];
+    feed.replaceChildren();
+    if (!photos.length) {
+      const empty = photographerNode("div","photographers-feed-empty");
+      empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));
+      empty.append(photographerNode("p","","Создай портфолио и поделись своим первым кадром с сообществом Biblio."));
+      const link = photographerNode("a","button button--primary","Опубликовать фотографию ↗");
+      link.href="/photographers"; empty.append(link); feed.append(empty); return;
+    }
+    photos.forEach((photo) => {
+      const card = photographerNode("article","photographer-feed-card");
+      const author = photographerNode("div","photographer-feed-card__author");
+      const avatar = photographerNode("span","photographer-feed-card__avatar");
+      if (photo.avatar_url) {
+        const img=document.createElement("img");img.src=photo.avatar_url;img.alt="";avatar.append(img);
+      } else avatar.textContent=(photo.display_name||"Ф").slice(0,1).toUpperCase();
+      const authorLink=photographerNode("a","photographer-feed-card__author-name",photo.display_name||"Фотограф");
+      authorLink.href="/photographers#photographer/"+photo.user_id;
+      const authorMeta=photographerNode("span","photographer-feed-card__author-meta",photo.specialty||"Фотограф Biblio");
+      const authorText=photographerNode("span","photographer-feed-card__author-text");authorText.append(authorLink,authorMeta);
+      author.append(avatar,authorText);card.append(author);
+      const imageLink=photographerNode("a","photographer-feed-card__image-link");
+      imageLink.href="/photographers#photographer/"+photo.user_id;
+      const image=document.createElement("img");image.src=photo.image_data;image.alt=photo.title||"Фотография участника";image.loading="lazy";
+      imageLink.append(image);card.append(imageLink);
+      const body=photographerNode("div","photographer-feed-card__body");
+      body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"));
+      body.append(photographerNode("h3","",photo.title||"Без названия"));
+      if(photo.description) body.append(photographerNode("p","",photo.description));
+      if(Array.isArray(photo.tags)&&photo.tags.length) body.append(photographerNode("small","photographer-feed-card__tags",photo.tags.map(x=>"#"+x).join(" ")));
+      const actions=photographerNode("div","photographer-feed-card__actions");
+      const like=photographerNode("button","photographer-feed-action",((photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0)));like.type="button";
+      like.setAttribute("aria-pressed",String(Boolean(photo.is_liked)));
+      like.addEventListener("click",async()=>{
+        if(!currentUser){openDialog("auth-dialog");return;}
+        like.disabled=true;
+        try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;like.setAttribute("aria-pressed",String(r.active));}
+        catch(e){showToast(e.message);}finally{like.disabled=false;}
+      });
+      actions.append(like);
+      const favorite=photographerNode("button","photographer-feed-action",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
+      favorite.setAttribute("aria-pressed",String(Boolean(photo.is_favorite)));
+      favorite.addEventListener("click",async()=>{
+        if(!currentUser){openDialog("auth-dialog");return;}
+        favorite.disabled=true;
+        try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";favorite.setAttribute("aria-pressed",String(r.active));}
+        catch(e){showToast(e.message);}finally{favorite.disabled=false;}
+      });
+      actions.append(favorite);
+      const profile=photographerNode("a","photographer-feed-profile-link","Портфолио автора ↗");
+      profile.href="/photographers#photographer/"+photo.user_id;actions.append(profile);
+      body.append(actions);
+      if(currentUser){
+        const comments=photographerNode("button","photographer-feed-comments","Комментарии");comments.type="button";
+        comments.addEventListener("click",()=>showPhotographerComments(card,photo.id));
+        body.append(comments);
+      }
+      card.append(body);feed.append(card);
+    });
+  } catch(error) {
+    feed.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."));
+  }
+}
+
 async function initialize() {
   resetBookForm();
   readAppearance();
@@ -4241,7 +4312,7 @@ async function initialize() {
     currentUser = result.user;
     await syncReaderLibraryState();
     updateAccountUI();
-    if (page === "photographers") await refreshPhotographers();
+    if (page === "photographers") {\n      await refreshPhotographers();\n      const profileHash=location.hash.match(/^#photographer\\/(\\d+)$/);\n      if(profileHash) await openPhotographer(Number(profileHash[1]));\n    }\n    if (page === "home") await refreshPhotographerFeed();
     if (["home", "catalog", "authors"].includes(page)) {
       await refreshPublishedBooks();
     }
