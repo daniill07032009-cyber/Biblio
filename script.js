@@ -4064,6 +4064,7 @@ async function refreshMyHeroes() {
 
 
 let activePhotographerId = null;
+let photographerAlbumsCache = [];
 
 function photographerNode(tag, className, value) {
   const node = document.createElement(tag);
@@ -4156,6 +4157,13 @@ function renderPhotographerPhoto(photo, owner) {
     comments.addEventListener("click",()=>showPhotographerComments(card,photo.id)); actions.append(comments);
   }
   if(currentUser && Number(currentUser.id)===Number(photo.user_id)) {
+    const albumRow=photographerNode("div","photographer-photo-album");
+    const select=document.createElement("select");select.setAttribute("aria-label","Альбом фотографии");
+    const none=document.createElement("option");none.value="";none.textContent="Без альбома";select.append(none);
+    photographerAlbumsCache.forEach(a=>{const option=document.createElement("option");option.value=a.id;option.textContent=a.title;option.selected=Number(photo.album_id)===Number(a.id);select.append(option);});
+    const assign=photographerNode("button","button button--secondary","В альбом");assign.type="button";
+    assign.addEventListener("click",async()=>{try{await api("/api/photographers/photos/"+photo.id+"/album",{method:"POST",body:JSON.stringify({album_id:select.value?Number(select.value):null})});showToast("Альбом обновлён.");await renderPhotographerAlbums();}catch(e){showToast(e.message);}});
+    albumRow.append(select,assign);body.append(albumRow);
     const remove=photographerNode("button","photographer-delete-button","Удалить"); remove.type="button";
     remove.addEventListener("click",async()=>{if(!await askForConfirmation("Удалить эту фотографию?","Удаление публикации","Удалить"))return;try{await api("/api/photographers/photos/"+photo.id,{method:"DELETE"});await openPhotographer(photo.user_id);await refreshPhotographers();}catch(e){showToast(e.message);}});
     actions.append(remove);
@@ -4184,7 +4192,7 @@ async function showPhotographerComments(card, photoId) {
 
 async function renderPhotographerAlbums() {
   const target=document.querySelector("#photographers-albums"); if(!target||!currentUser)return;
-  try{const r=await api("/api/photographers/albums");target.replaceChildren();if(!r.albums.length){target.append(photographerNode("small","","Альбомов пока нет."));return;}
+  try{const r=await api("/api/photographers/albums");photographerAlbumsCache=r.albums||[];target.replaceChildren();if(!r.albums.length){target.append(photographerNode("small","","Альбомов пока нет."));return;}
     r.albums.forEach(a=>{const row=photographerNode("div","photographers-album-row");row.append(photographerNode("span","",a.title+" · "+a.photo_count));const del=photographerNode("button","photographer-delete-button","Удалить");del.type="button";del.addEventListener("click",async()=>{if(!await askForConfirmation("Удалить альбом? Фотографии останутся в портфолио.","Удаление альбома","Удалить"))return;try{await api("/api/photographers/albums/"+a.id,{method:"DELETE"});renderPhotographerAlbums();}catch(e){showToast(e.message);}});row.append(del);target.append(row);});
   }catch(e){target.textContent=e.message;}
 }
