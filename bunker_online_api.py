@@ -96,6 +96,9 @@ def bunker_public_room(room, user_id):
             chat_member = member_by_id.get(int(clean.get("user_id") or 0))
         except (TypeError, ValueError):
             chat_member = None
+        if chat_member is None and clean.get("name") and not clean.get("system"):
+            matching_members = [member for member in members if member.get("name") == clean.get("name")]
+            chat_member = matching_members[0] if len(matching_members) == 1 else None
         if chat_member and not clean.get("system"):
             clean["avatar_url"] = chat_member.get("avatar_url", "")
             clean["name"] = clean.get("name") or chat_member.get("name", "Игрок")
