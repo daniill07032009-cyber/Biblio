@@ -4325,3 +4325,27 @@ body.chess-home-mode { background:#0d1511; color:#f1eee5; }
   .photographers-feed-heading { align-items:flex-start; flex-direction:column; }
   .photographer-feed-card__image-link img { aspect-ratio:5/4; }
 }
+
+/* Keep below-the-fold homepage sections out of the initial rendering work. */
+body[data-page="home"] main > .benefits {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+body[data-page="home"] main > #genres {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 250px;
+}
+body[data-page="home"] main > #popular {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+body[data-page="home"] main > #reading-library,
+body[data-page="home"] main > #club,
+body[data-page="home"] main > #authors {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+}
+body[data-page="home"] main > #photographers-feed {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
+}
