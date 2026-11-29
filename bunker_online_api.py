@@ -86,7 +86,22 @@ def bunker_public_room(room, user_id):
             clean = dict(item)
             clean.pop("is_bot", None)
             revealed_cards.append(clean)
-    chat = [dict(item) for item in room.get("chat", []) if isinstance(item, dict) and not item.get("is_bot")]
+    member_by_id = {int(member["user_id"]): member for member in members}
+    chat = []
+    for item in room.get("chat", []):
+        if not isinstance(item, dict) or item.get("is_bot"):
+            continue
+        clean = dict(item)
+        try:
+            chat_member = member_by_id.get(int(clean.get("user_id") or 0))
+        except (TypeError, ValueError):
+            chat_member = None
+        if chat_member and not clean.get("system"):
+            clean["avatar_url"] = chat_member.get("avatar_url", "")
+            clean["name"] = clean.get("name") or chat_member.get("name", "Игрок")
+        else:
+            clean.setdefault("avatar_url", "")
+        chat.append(clean)
     survivors = [dict(item) for item in room.get("survivors", []) if belongs_to_human(item)]
     return {
         "code": room["code"], "status": room.get("status", "lobby"),
@@ -300,7 +315,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             if not message or len(message) > 500:
                 raise api_error(HTTPStatus.BAD_REQUEST, "Сообщение должно содержать от 1 до 500 символов.")
             db.bunker_rooms.update_one({"code": code}, {"$push": {"chat": {"$each": [
-                {"name": name, "text": message, "at": now}], "$slice": -60}}, "$set": {"updated_at": now}})
+                {"user_id": user_id, "name": name, "avatar_url": avatar, "text": message, "at": now}], "$slice": -60}}, "$set": {"updated_at": now}})
         elif kind == "reveal":
             category = str(data.get("category") or "")
             if not any(int(p["user_id"]) == user_id and p.get("alive", True) for p in room.get("players", [])):
