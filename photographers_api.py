@@ -50,6 +50,31 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         if required and not v: raise error(HTTPStatus.BAD_REQUEST,"Укажи "+label.lower()+".")
         if len(v)>n: raise error(HTTPStatus.BAD_REQUEST,label+": максимум "+str(n)+" символов.")
         return v
+    if path==root+"/feed" and method=="GET":
+        limit=min(60,max(1,int((query.get("limit") or ["24"])[0])))
+        if mongo:
+            rows=list(db.photographer_photos.find({"status":"published"}).sort("created_at",-1).limit(limit))
+            result=[]
+            for photo in rows:
+                photo.pop("_id",None)
+                author=person(photo["user_id"]) or {}
+                photo["display_name"]=author.get("display_name","Участник")
+                photo["avatar_url"]=author.get("avatar_url","")
+                photo["like_count"]=db.photographer_likes.count_documents({"photo_id":photo["id"]})
+                photo["favorite_count"]=db.photographer_favorites.count_documents({"photo_id":photo["id"]})
+                photo["is_liked"]=bool(user and db.photographer_likes.find_one({"user_id":user["id"],"photo_id":photo["id"]}))
+                photo["is_favorite"]=bool(user and db.photographer_favorites.find_one({"user_id":user["id"],"photo_id":photo["id"]}))
+                result.append(photo)
+        else:
+            rows=db.execute("SELECT p.*,u.display_name,u.avatar_url,(SELECT COUNT(*) FROM photographer_likes l WHERE l.photo_id=p.id) like_count,(SELECT COUNT(*) FROM photographer_favorites f WHERE f.photo_id=p.id) favorite_count FROM photographer_photos p JOIN users u ON u.id=p.user_id WHERE p.status='published' ORDER BY p.created_at DESC LIMIT ?",(limit,)).fetchall()
+            result=[]
+            for row in rows:
+                photo=dict(row)
+                photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
+                photo["is_liked"]=bool(user and db.execute("SELECT 1 FROM photographer_likes WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
+                photo["is_favorite"]=bool(user and db.execute("SELECT 1 FROM photographer_favorites WHERE user_id=? AND photo_id=?",(user["id"],photo["id"])).fetchone())
+                result.append(photo)
+        return {"photos":result},HTTPStatus.OK,[]
     if path==root and method=="GET":
         limit=min(60,max(1,int((query.get("limit") or ["30"])[0])))
         ps=many("photographer_profiles",{},"SELECT * FROM photographer_profiles ORDER BY updated_at DESC LIMIT ?",(limit,),[("updated_at",-1)],limit)
