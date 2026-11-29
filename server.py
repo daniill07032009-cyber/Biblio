@@ -1545,6 +1545,27 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     [
                         {"$match": match},
                         {
+                            "$project": {
+                                "_id": 0,
+                                "id": 1,
+                                "owner_id": 1,
+                                "title": 1,
+                                "author": 1,
+                                "genre": 1,
+                                "age_rating": 1,
+                                "description": 1,
+                                "language": 1,
+                                "tags": 1,
+                                "page_count": 1,
+                                "status": 1,
+                                "created_at": 1,
+                                "updated_at": 1,
+                                "chapter_count": {
+                                    "$size": {"$ifNull": ["$chapters", []]}
+                                },
+                            }
+                        },
+                        {
                             "$lookup": {
                                 "from": "book_ratings",
                                 "localField": "id",
@@ -1561,11 +1582,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         {"$sort": dict(sort_spec)},
                         {"$skip": skip},
                         {"$limit": limit},
-                        {
-                            "$set": {
-                                "chapter_count": {"$size": {"$ifNull": ["$chapters", []]}},
-                            }
-                        },
                     ]
                 )
             )
