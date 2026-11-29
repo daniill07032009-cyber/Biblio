@@ -174,4 +174,17 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
             return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
+    m=re.fullmatch(root+r"/photos/(\\d+)/album",path)
+    if m and method=="POST":
+        u=auth(); pid=int(m.group(1)); d=h.read_json(); aid=d.get("album_id")
+        if aid is not None:
+            try: aid=int(aid)
+            except (TypeError,ValueError): raise error(HTTPStatus.BAD_REQUEST,"Некорректный альбом.")
+        p=one("photographer_photos",{"id":pid,"user_id":u["id"]},"SELECT * FROM photographer_photos WHERE id=? AND user_id=?",(pid,u["id"]))
+        if not p: raise error(HTTPStatus.NOT_FOUND,"Публикация не найдена.")
+        if aid is not None and not one("photographer_albums",{"id":aid,"user_id":u["id"]},"SELECT * FROM photographer_albums WHERE id=? AND user_id=?",(aid,u["id"])):
+            raise error(HTTPStatus.NOT_FOUND,"Альбом не найден.")
+        if mongo: db.photographer_photos.update_one({"id":pid},{"$set":{"album_id":aid,"updated_at":now()}})
+        else: db.execute("UPDATE photographer_photos SET album_id=?,updated_at=? WHERE id=?",(aid,now(),pid))
+        return {"ok":True},HTTPStatus.OK,[]
     raise error(HTTPStatus.NOT_FOUND,"Маршрут фотографов не найден.")
