@@ -1,0 +1,176 @@
+"""Persistent photographer community endpoints for Biblio."""
+import base64, json, re
+from http import HTTPStatus
+
+def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id, now):
+    root="/api/photographers"
+    if path != root and not path.startswith(root+"/"): return None
+    user = h.current_user_mongo(db) if mongo else h.current_user(db)
+    def auth():
+        return h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
+    def one(table, filt, sql, args=()):
+        if mongo: return db[table].find_one(filt)
+        row=db.execute(sql,args).fetchone()
+        return dict(row) if row else None
+    def many(table, filt, sql, args=(), sort=None, limit=60):
+        if mongo:
+            cur=db[table].find(filt)
+            if sort: cur=cur.sort(sort)
+            return list(cur.limit(limit))
+        return [dict(x) for x in db.execute(sql,args).fetchall()]
+    def profile(uid):
+        return one("photographer_profiles",{"user_id":uid},"SELECT * FROM photographer_profiles WHERE user_id=?",(uid,))
+    def person(uid):
+        return one("users",{"id":uid},"SELECT id,display_name,avatar_url FROM users WHERE id=?",(uid,))
+    def photos(uid, images=True):
+        if mongo:
+            rows=many("photographer_photos",{"user_id":uid,"status":"published"},"",sort=[("created_at",-1)])
+            for x in rows:
+                x.pop("_id",None)
+                if not images: x.pop("image_data",None)
+            return rows
+        rows=many("photographer_photos",{},"SELECT * FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
+        for x in rows:
+            x["tags"]=json.loads(x.pop("tags_json") or "[]")
+            if not images: x.pop("image_data",None)
+        return rows
+    def counts(uid):
+        if mongo: return db.photographer_photos.count_documents({"user_id":uid,"status":"published"}),db.photographer_follows.count_documents({"target_user_id":uid})
+        return db.execute("SELECT COUNT(*) n FROM photographer_photos WHERE user_id=? AND status='published'",(uid,)).fetchone()["n"],db.execute("SELECT COUNT(*) n FROM photographer_follows WHERE target_user_id=?",(uid,)).fetchone()["n"]
+    def following(uid):
+        if not user:return False
+        if mongo:return bool(db.photographer_follows.find_one({"user_id":user["id"],"target_user_id":uid}))
+        return bool(db.execute("SELECT 1 FROM photographer_follows WHERE user_id=? AND target_user_id=?",(user["id"],uid)).fetchone())
+    def public(p,u):
+        pc,fc=counts(u["id"])
+        return {"user_id":u["id"],"display_name":u.get("display_name",""),"avatar_url":u.get("avatar_url",""),"bio":p.get("bio",""),"specialty":p.get("specialty",""),"location":p.get("location",""),"website":p.get("website",""),"photo_count":pc,"follower_count":fc,"is_following":following(u["id"])}
+    def clean(v,label,n,required=False):
+        v=v.strip() if isinstance(v,str) else ""
+        if required and not v: raise error(HTTPStatus.BAD_REQUEST,"Укажи "+label.lower()+".")
+        if len(v)>n: raise error(HTTPStatus.BAD_REQUEST,label+": максимум "+str(n)+" символов.")
+        return v
+    if path==root and method=="GET":
+        limit=min(60,max(1,int((query.get("limit") or ["30"])[0])))
+        ps=many("photographer_profiles",{},"SELECT * FROM photographer_profiles ORDER BY updated_at DESC LIMIT ?",(limit,),[("updated_at",-1)],limit)
+        result=[]
+        for p in ps:
+            u=person(p["user_id"])
+            if u: result.append(public(p,u))
+        return {"photographers":result},HTTPStatus.OK,[]
+    if path==root+"/me" and method=="GET":
+        u=auth(); p=profile(u["id"]) or {}
+        return {"profile":public(p,u),"photos":photos(u["id"])},HTTPStatus.OK,[]
+    if path==root+"/profile" and method in ("POST","PATCH","PUT"):
+        u=auth(); d=h.read_json(); t=now()
+        p={"user_id":u["id"],"bio":clean(d.get("bio",""),"Описание",500),"specialty":clean(d.get("specialty",""),"Специализация",80),"location":clean(d.get("location",""),"Город",80),"website":clean(d.get("website",""),"Сайт",180),"updated_at":t}
+        if mongo: db.photographer_profiles.update_one({"user_id":u["id"]},{"$set":p,"$setOnInsert":{"created_at":t}},upsert=True)
+        else: db.execute("INSERT INTO photographer_profiles(user_id,bio,specialty,location,website,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio,specialty=excluded.specialty,location=excluded.location,website=excluded.website,updated_at=excluded.updated_at",(u["id"],p["bio"],p["specialty"],p["location"],p["website"],t,t))
+        return {"profile":public(p,u)},HTTPStatus.OK,[]
+    m=re.fullmatch(root+r"/(\d+)",path)
+    if m and method=="GET":
+        uid=int(m.group(1)); p=profile(uid); u=person(uid)
+        if not p or not u: raise error(HTTPStatus.NOT_FOUND,"Профиль фотографа не найден.")
+        return {"profile":public(p,u),"photos":photos(uid)},HTTPStatus.OK,[]
+    if path==root+"/photos" and method=="POST":
+        u=auth(); d=h.read_json()
+        title=clean(d.get("title"),"Название",100,True); desc=clean(d.get("description",""),"Описание",1200); cat=clean(d.get("category","Другое"),"Категория",40) or "Другое"
+        image=d.get("image_data")
+        if not isinstance(image,str) or len(image)>560000 or not re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}",image): raise error(HTTPStatus.BAD_REQUEST,"Поддерживаются PNG, JPG и WebP размером до 400 КБ.")
+        try: raw=base64.b64decode(image.split(",",1)[1],validate=True)
+        except Exception: raise error(HTTPStatus.BAD_REQUEST,"Файл изображения повреждён.")
+        if not raw or len(raw)>410000: raise error(HTTPStatus.BAD_REQUEST,"Размер фотографии не должен превышать 400 КБ.")
+        tags=d.get("tags",[])
+        if not isinstance(tags,list) or len(tags)>12: raise error(HTTPStatus.BAD_REQUEST,"Можно добавить не более 12 тегов.")
+        tags=[clean(x,"Тег",24,True) for x in tags]
+        if not profile(u["id"]):
+            p={"user_id":u["id"],"bio":"","specialty":"","location":"","website":"","created_at":now(),"updated_at":now()}
+            if mongo: db.photographer_profiles.insert_one(p)
+            else: db.execute("INSERT INTO photographer_profiles(user_id,bio,specialty,location,website,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(u["id"],"","","","",p["created_at"],p["updated_at"]))
+        t=now(); pid=next_id(db,"photographer_photos") if mongo else None
+        if mongo:
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"album_id":None,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item)
+        else:
+            pid=db.execute("INSERT INTO photographer_photos(user_id,title,description,category,tags_json,image_data,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'published',?,?)",(u["id"],title,desc,cat,json.dumps(tags,ensure_ascii=False),image,t,t)).lastrowid
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"created_at":t}
+        return {"photo":item},HTTPStatus.CREATED,[]
+    m=re.fullmatch(root+r"/photos/(\d+)",path)
+    if m and method=="DELETE":
+        u=auth(); pid=int(m.group(1)); p=one("photographer_photos",{"id":pid},"SELECT * FROM photographer_photos WHERE id=?",(pid,))
+        if not p: raise error(HTTPStatus.NOT_FOUND,"Публикация не найдена.")
+        if p["user_id"]!=u["id"]: raise error(HTTPStatus.FORBIDDEN,"Удалить публикацию может только её автор.")
+        if mongo:
+            db.photographer_photos.delete_one({"id":pid})
+            for c in ("photographer_likes","photographer_favorites","photographer_comments"): db[c].delete_many({"photo_id":pid})
+        else:
+            for c in ("photographer_likes","photographer_favorites","photographer_comments"): db.execute("DELETE FROM "+c+" WHERE photo_id=?",(pid,))
+            db.execute("DELETE FROM photographer_photos WHERE id=?",(pid,))
+        return {"ok":True},HTTPStatus.OK,[]
+    if path==root+"/albums" and method=="GET":
+        uid=int((query.get("user_id") or [user["id"] if user else "0"])[0])
+        if mongo:
+            items=list(db.photographer_albums.find({"user_id":uid}).sort("updated_at",-1))
+            for a in items: a.pop("_id",None); a["photo_count"]=db.photographer_photos.count_documents({"album_id":a["id"],"status":"published"})
+        else: items=[dict(x) for x in db.execute("SELECT a.*,(SELECT COUNT(*) FROM photographer_photos p WHERE p.album_id=a.id) photo_count FROM photographer_albums a WHERE user_id=? ORDER BY updated_at DESC",(uid,)).fetchall()]
+        return {"albums":items},HTTPStatus.OK,[]
+    if path==root+"/albums" and method=="POST":
+        u=auth(); d=h.read_json(); title=clean(d.get("title"),"Название альбома",80,True); desc=clean(d.get("description",""),"Описание",500); t=now(); aid=next_id(db,"photographer_albums") if mongo else None
+        if mongo: db.photographer_albums.insert_one({"id":aid,"user_id":u["id"],"title":title,"description":desc,"created_at":t,"updated_at":t})
+        else: aid=db.execute("INSERT INTO photographer_albums(user_id,title,description,created_at,updated_at) VALUES(?,?,?,?,?)",(u["id"],title,desc,t,t)).lastrowid
+        return {"album":{"id":aid,"title":title,"description":desc,"photo_count":0}},HTTPStatus.CREATED,[]
+    m=re.fullmatch(root+r"/albums/(\d+)",path)
+    if m and method in ("PATCH","DELETE"):
+        u=auth(); aid=int(m.group(1)); a=one("photographer_albums",{"id":aid},"SELECT * FROM photographer_albums WHERE id=?",(aid,))
+        if not a: raise error(HTTPStatus.NOT_FOUND,"Альбом не найден.")
+        if a["user_id"]!=u["id"]: raise error(HTTPStatus.FORBIDDEN,"Это не твой альбом.")
+        if method=="DELETE":
+            if mongo: db.photographer_photos.update_many({"album_id":aid},{"$set":{"album_id":None}}); db.photographer_albums.delete_one({"id":aid})
+            else: db.execute("UPDATE photographer_photos SET album_id=NULL WHERE album_id=?",(aid,)); db.execute("DELETE FROM photographer_albums WHERE id=?",(aid,))
+            return {"ok":True},HTTPStatus.OK,[]
+        d=h.read_json(); title=clean(d.get("title"),"Название альбома",80,True); desc=clean(d.get("description",""),"Описание",500)
+        if mongo: db.photographer_albums.update_one({"id":aid},{"$set":{"title":title,"description":desc,"updated_at":now()}})
+        else: db.execute("UPDATE photographer_albums SET title=?,description=?,updated_at=? WHERE id=?",(title,desc,now(),aid))
+        return {"ok":True},HTTPStatus.OK,[]
+    m=re.fullmatch(root+r"/(\d+)/follow",path)
+    if m and method=="POST":
+        u=auth(); target=int(m.group(1))
+        if target==u["id"] or not profile(target): raise error(HTTPStatus.BAD_REQUEST,"Нельзя подписаться на этот профиль.")
+        key={"user_id":u["id"],"target_user_id":target}
+        if mongo:
+            found=db.photographer_follows.find_one(key)
+            if found: db.photographer_follows.delete_one(key); active=False
+            else: db.photographer_follows.insert_one({**key,"created_at":now()}); active=True
+        else:
+            found=db.execute("SELECT 1 FROM photographer_follows WHERE user_id=? AND target_user_id=?",(u["id"],target)).fetchone()
+            if found: db.execute("DELETE FROM photographer_follows WHERE user_id=? AND target_user_id=?",(u["id"],target)); active=False
+            else: db.execute("INSERT INTO photographer_follows(user_id,target_user_id,created_at) VALUES(?,?,?)",(u["id"],target,now())); active=True
+        return {"is_following":active},HTTPStatus.OK,[]
+    m=re.fullmatch(root+r"/photos/(\d+)/(like|favorite|comments)",path)
+    if m:
+        u=auth(); pid=int(m.group(1)); action=m.group(2)
+        p=one("photographer_photos",{"id":pid,"status":"published"},"SELECT * FROM photographer_photos WHERE id=? AND status='published'",(pid,))
+        if not p: raise error(HTTPStatus.NOT_FOUND,"Публикация не найдена.")
+        if action in ("like","favorite") and method=="POST":
+            table="photographer_likes" if action=="like" else "photographer_favorites"; key={"user_id":u["id"],"photo_id":pid}
+            if mongo:
+                c=db[table]; found=c.find_one(key)
+                if found:c.delete_one(key);active=False
+                else:c.insert_one({**key,"created_at":now()});active=True
+                count=c.count_documents({"photo_id":pid})
+            else:
+                found=db.execute("SELECT 1 FROM "+table+" WHERE user_id=? AND photo_id=?",(u["id"],pid)).fetchone()
+                if found:db.execute("DELETE FROM "+table+" WHERE user_id=? AND photo_id=?",(u["id"],pid));active=False
+                else:db.execute("INSERT INTO "+table+"(user_id,photo_id,created_at) VALUES(?,?,?)",(u["id"],pid,now()));active=True
+                count=db.execute("SELECT COUNT(*) n FROM "+table+" WHERE photo_id=?",(pid,)).fetchone()["n"]
+            return {"active":active,"count":count},HTTPStatus.OK,[]
+        if action=="comments" and method=="GET":
+            if mongo:
+                items=list(db.photographer_comments.find({"photo_id":pid}).sort("created_at",1).limit(100))
+                for x in items:x.pop("_id",None);u2=person(x["user_id"]) or {};x["display_name"]=u2.get("display_name","Участник");x["avatar_url"]=u2.get("avatar_url","")
+            else:items=[dict(x) for x in db.execute("SELECT c.*,u.display_name,u.avatar_url FROM photographer_comments c JOIN users u ON u.id=c.user_id WHERE photo_id=? ORDER BY created_at LIMIT 100",(pid,)).fetchall()]
+            return {"comments":items},HTTPStatus.OK,[]
+        if action=="comments" and method=="POST":
+            body=clean(h.read_json().get("body"),"Комментарий",1000,True); t=now(); cid=next_id(db,"photographer_comments") if mongo else None
+            if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
+            else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
+            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":u.get("avatar_url",""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
+    raise error(HTTPStatus.NOT_FOUND,"Маршрут фотографов не найден.")
