@@ -174,7 +174,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
             return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
-    m=re.fullmatch(root+r"/photos/(\\d+)/album",path)
+    m=re.fullmatch(root+r"/photos/(\d+)/album",path)
     if m and method=="POST":
         u=auth(); pid=int(m.group(1)); d=h.read_json(); aid=d.get("album_id")
         if aid is not None:
