@@ -1547,35 +1547,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         {
                             "$lookup": {
                                 "from": "book_ratings",
-                                "let": {"catalog_book_id": "$id"},
-                                "pipeline": [
-                                    {"$match": {"$expr": {"$eq": ["$book_id", "$catalog_book_id"]}}},
-                                    {
-                                        "$group": {
-                                            "_id": None,
-                                            "rating": {"$avg": "$rating"},
-                                            "rating_count": {"$sum": 1},
-                                        }
-                                    },
-                                ],
-                                "as": "_catalog_rating_summary",
+                                "localField": "id",
+                                "foreignField": "book_id",
+                                "as": "_catalog_ratings",
                             }
                         },
                         {
                             "$set": {
-                                "rating": {
-                                    "$ifNull": [
-                                        {"$arrayElemAt": ["$_catalog_rating_summary.rating", 0]},
-                                        0,
-                                    ]
-                                },
-                                "rating_count": {
-                                    "$ifNull": [
-                                        {"$arrayElemAt": ["$_catalog_rating_summary.rating_count", 0]},
-                                        0,
-                                    ]
-                                },
+                                "rating": {"$ifNull": [{"$avg": "$_catalog_ratings.rating"}, 0]},
+                                "rating_count": {"$size": "$_catalog_ratings"},
                             }
+                        },
                         },
                         {"$sort": dict(sort_spec)},
                         {"$skip": skip},
