@@ -1613,9 +1613,17 @@ function renderCatalogGameDetail(game) {
   brand.href = "/games/dnd";
   brand.append(createElement("small", "", "REALMS · ADVENTURES · LEGENDS"));
   const profile = createElement("div", "critical-dnd__profile");
+  const profileAvatar = createElement("span", "critical-dnd__avatar", currentUser && currentUser.avatar_url ? "" : "✦");
+  if (currentUser && currentUser.avatar_url) {
+    const profileImage = document.createElement("img");
+    profileImage.src = currentUser.avatar_url;
+    profileImage.alt = "";
+    profileImage.loading = "lazy";
+    profileAvatar.append(profileImage);
+  }
   profile.append(
-    createElement("span", "critical-dnd__avatar", "✦"),
-    createElement("span", "", currentUser ? (currentUser.username || currentUser.name || "Искатель приключений") : "Гость"),
+    profileAvatar,
+    createElement("span", "", currentUser ? (currentUser.display_name || currentUser.username || currentUser.name || "Искатель приключений") : "Гость"),
   );
   const navLabel = createElement("span", "critical-dnd__nav-label", "ИГРОВОЙ МИР");
   const nav = createElement("nav", "critical-dnd__nav");
@@ -2240,7 +2248,7 @@ function renderGameDetail(game) {
         .filter((member) => Number(member.user_id) !== Number(game.owner_id))
         .map((member) => {
           const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
-          const label = hero ? `${hero.name} (${hero.level} ур.)` : `Игрок #${member.user_id}`;
+          const label = hero ? `${hero.name} (${hero.level} ур.)` : (member.display_name || "Участник Biblio");
           return `<option value="${member.user_id}">${escapeHtml(label)}</option>`;
         })
         .join("")
@@ -2261,8 +2269,8 @@ function renderGameDetail(game) {
       const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
       const status = member.status === "active" ? "В комнате" : (member.status || "Участник");
       return `<li class="dnd-gm-roster__item">
-        <span class="dnd-gm-roster__avatar">${escapeHtml((hero?.name || "И").slice(0, 1).toUpperCase())}</span>
-        <span class="dnd-gm-roster__identity"><strong>${escapeHtml(hero?.name || ("Игрок #" + member.user_id))}</strong><small>${escapeHtml(hero ? [hero.class_name, hero.race].filter(Boolean).join(" · ") || "Класс не указан" : "Персонаж ещё не создан")} · ${escapeHtml(status)}</small></span>
+        <span class="dnd-gm-roster__avatar">${member.avatar_url ? `<img src="${escapeHtml(member.avatar_url)}" alt="" loading="lazy" />` : escapeHtml((member.display_name || hero?.name || "И").slice(0, 1).toUpperCase())}</span>
+        <span class="dnd-gm-roster__identity"><strong>${escapeHtml(hero?.name || member.display_name || "Участник Biblio")}</strong><small>${escapeHtml(hero ? [hero.class_name, hero.race].filter(Boolean).join(" · ") || "Класс не указан" : "Персонаж ещё не создан")} · ${escapeHtml(status)}</small></span>
         ${hero ? `<span class="dnd-gm-roster__vitals">${Number(hero.hp || 0)}/${Number(hero.max_hp || 10)} HP · ур. ${Number(hero.level || 1)}</span>` : "<span class=\"dnd-gm-roster__vitals\">Ожидает героя</span>"}
       </li>`;
     }).join("");
