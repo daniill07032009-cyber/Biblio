@@ -2155,6 +2155,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             members = list(db.game_participants.find({"game_id": game_id}).sort([("joined_at", DESCENDING), ("id", DESCENDING)]))
             characters = list(db.game_characters.find({"game_id": game_id}).sort([("level", DESCENDING), ("xp", DESCENDING), ("name", ASCENDING)]))
             sessions = list(db.game_sessions.find({"game_id": game_id}).sort([("created_at", DESCENDING), ("id", DESCENDING)]))
+            member_user_ids = list({int(member.get("user_id")) for member in members if member.get("user_id") is not None})
+            member_profiles = {
+                int(profile["id"]): {
+                    "display_name": profile.get("display_name") or "Участник Biblio",
+                    "avatar_url": profile.get("avatar_url") or "",
+                }
+                for profile in db.users.find(
+                    {"id": {"$in": member_user_ids}},
+                    {"id": 1, "display_name": 1, "avatar_url": 1},
+                )
+            }
             return {
                 "game": game_record_row({
                     "id": game["id"],
@@ -2180,6 +2191,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "id": member.get("id"),
                         "game_id": member.get("game_id"),
                         "user_id": member.get("user_id"),
+                        "display_name": member_profiles.get(int(member.get("user_id") or 0), {}).get("display_name", "Участник Biblio"),
+                        "avatar_url": member_profiles.get(int(member.get("user_id") or 0), {}).get("avatar_url", ""),
                         "role": member.get("role", "player"),
                         "status": member.get("status", "active"),
                         "joined_at": member.get("joined_at"),
@@ -2199,6 +2212,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "id": member.get("id"),
                     "game_id": member.get("game_id"),
                     "user_id": member.get("user_id"),
+                    "display_name": member_profiles.get(int(member.get("user_id") or 0), {}).get("display_name", "Участник Biblio"),
+                    "avatar_url": member_profiles.get(int(member.get("user_id") or 0), {}).get("avatar_url", ""),
                     "role": member.get("role", "player"),
                     "status": member.get("status", "active"),
                     "joined_at": member.get("joined_at"),
