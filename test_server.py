@@ -382,6 +382,38 @@ class BiblioServerTests(unittest.TestCase):
             client.close()
 
 
+    def test_mongodb_user_library_sync(self):
+        uri = "mongodb://biblio-library-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-library@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo library book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
+            self.assertEqual(status, 201)
+            book_id = result["book"]["id"]
+            status, result = self.request("PUT", f"/api/library/{book_id}", {
+                "status": "reading", "chapter": 0, "is_favorite": True
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", "/api/library")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["items"][0]["book_id"], book_id)
+            self.assertTrue(result["items"][0]["is_favorite"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_mongodb_social_graph_and_notifications(self):
         uri = "mongodb://biblio-social-test/"
         client = mongomock.MongoClient()
@@ -1056,6 +1088,74 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("GET", "/api/users?q=not-a-real-name")
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
+
+    def test_user_library_persists_progress_and_favorites(self):
+        user = self.register("library-sync@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Синхронизированная книга",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [
+                {"title": "Глава 1", "content": "Первый текст"},
+                {"title": "Глава 2", "content": "Второй текст"},
+            ],
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "reading", "chapter": 1, "is_favorite": True
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"][0]["book_id"], book_id)
+        self.assertEqual(result["items"][0]["chapter"], 1)
+        self.assertTrue(result["items"][0]["is_favorite"])
+
+        self.request("POST", "/api/logout", {})
+        self.register("library-sync-reader-two@example.com")
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"], [])
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "library-sync@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "completed", "chapter": 1, "is_favorite": False
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["item"]["status"], "completed")
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "none", "chapter": 0, "is_favorite": False
+        })
+        self.assertTrue(result["deleted"])
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(result["items"], [])
+
+    def test_user_library_rejects_invalid_values_and_private_books(self):
+        self.register("library-validation@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Черновик",
+            "author": "Автор",
+            "genre": "Романы",
+            "age_rating": "12+",
+            "status": "draft",
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "reading", "chapter": -1, "is_favorite": True
+        })
+        self.assertEqual(status, 404)
+        status, result = self.request("PUT", f"/api/library/999999", {
+            "status": "reading", "chapter": 0, "is_favorite": True
+        })
+        self.assertEqual(status, 404)
 
     def test_followed_author_publications_appear_in_activity_feed(self):
         author = self.register("feed-author@example.com")

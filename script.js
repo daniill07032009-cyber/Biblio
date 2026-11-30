@@ -630,7 +630,76 @@ function saveSearchQuery() {
 }
 
 function persistFavorites() {
+  try {
+    localStorage.setItem("biblio-favorites", JSON.stringify([...favoriteIds]));
+  } catch (error) {
+    console.warn("Не удалось сохранить избранное:", error);
+  }
+}
+
+async function persistLibraryItem(bookId) {
+  if (!currentUser) return;
+  const key = String(bookId);
+  const state = readingLibraryState[key];
+  const payload = {
+    status: state?.status || "none",
+    chapter: Number.isInteger(state?.chapter) ? state.chapter : 0,
+    is_favorite: favoriteIds.has(key),
+  };
+  try {
+    await api(`/api/library/${encodeURIComponent(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    console.warn("Не удалось синхронизировать личную библиотеку:", error);
+  }
+}
+
+async function loadLibraryFromServer() {
+  if (!currentUser) return;
+  const ownerKey = "biblio-library-owner-id";
+  const previousOwner = localStorage.getItem(ownerKey);
+  if (previousOwner && previousOwner !== String(currentUser.id)) {
+    favoriteIds = new Set();
+    readingLibraryState = {};
+    localStorage.setItem("biblio-favorites", "[]");
+    persistReadingLibraryState({});
+  }
+  localStorage.setItem(ownerKey, String(currentUser.id));
+  const result = await api("/api/library");
+  const remoteIds = new Set();
+  for (const item of result.items || []) {
+    const key = String(item.book_id);
+    remoteIds.add(key);
+    if (item.status === "reading" || item.status === "completed") {
+      readingLibraryState[key] = {
+        chapter: Number.isInteger(item.chapter) && item.chapter >= 0 ? item.chapter : 0,
+        status: item.status,
+        updatedAt: item.updated_at || "",
+      };
+    } else {
+      delete readingLibraryState[key];
+    }
+    if (item.is_favorite) favoriteIds.add(key);
+    else favoriteIds.delete(key);
+  }
+  const localIds = new Set([
+    ...Object.keys(readingLibraryState),
+    ...[...favoriteIds],
+  ]);
+  const progress = {};
+  Object.entries(readingLibraryState).forEach(([bookId, state]) => {
+    progress[bookId] = state.chapter;
+  });
+  persistReadingLibraryState(progress);
   persistFavorites();
+  for (const key of localIds) {
+    if (!remoteIds.has(key)) await persistLibraryItem(key);
+  }
+  updateFavoriteButtons();
+  renderReadingLibrary();
+  filterBooks();
 }
 
 function createElement(tag, className, text) {
@@ -824,6 +893,7 @@ function saveReadingPosition(book) {
   };
   persistReadingLibraryState(progress);
   renderReadingLibrary();
+  persistLibraryItem(bookId);
 }
 
 function setBookCompleted(book, completed, restart = false) {
@@ -844,6 +914,7 @@ function setBookCompleted(book, completed, restart = false) {
   const progress = readStoredObject("biblio-reading-progress");
   progress[bookId] = chapter;
   persistReadingLibraryState(progress);
+  persistLibraryItem(bookId);
   if (activeReaderBook && String(activeReaderBook.id) === bookId) {
     activeReaderChapter = chapter;
     renderReaderChapter();
@@ -3051,6 +3122,7 @@ bookGrid.addEventListener("click", (event) => {
   if (isFavorite) favoriteIds.add(favoriteBookId);
   else favoriteIds.delete(favoriteBookId);
   persistFavorites();
+  persistLibraryItem(favoriteBookId);
   updateFavoriteButtons();
   renderReadingLibrary();
   filterBooks();
@@ -3704,6 +3776,9 @@ async function initialize() {
     currentUser = result.user;
     updateAccountUI();
     await refreshPublishedBooks();
+    if (currentUser) {
+      await loadLibraryFromServer();
+    }
     await refreshGameCatalog();
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
