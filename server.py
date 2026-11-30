@@ -4553,6 +4553,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/settings",
                 "/community",
                 "/photographers",
+                "/search",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
             or re.fullmatch(r"/users/\d+/?", path)
