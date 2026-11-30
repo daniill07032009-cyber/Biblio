@@ -1195,7 +1195,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
-        social_match = re.fullmatch(r"/api/users/(\\d+)(?:/(followers|following|follow))?", path)
+        social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
         if social_match:
             target_id = int(social_match.group(1))
             action = social_match.group(2)
@@ -2278,7 +2278,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
-        social_match = re.fullmatch(r"/api/users/(\\d+)(?:/(followers|following|follow))?", path)
+        social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
         if social_match:
             target_id = int(social_match.group(1))
             action = social_match.group(2)
