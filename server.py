@@ -2880,7 +2880,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     }
                     db.game_characters.update_one({"game_id": game_id, "user_id": user["id"]}, {"$set": character}, upsert=True)
                     return {"character": game_character_record(character)}, HTTPStatus.CREATED, []
-if game_action_match.group(2) == "sessions":
+            if game_action_match.group(2) == "sessions":
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
@@ -4414,7 +4414,7 @@ if game_action_match.group(2) == "sessions":
                         )
                         character = db.execute("SELECT * FROM game_characters WHERE id = ?", (existing["id"],)).fetchone()
                     return {"character": game_character_record(dict(character))}, HTTPStatus.CREATED, []
-if action == "sessions":
+            if action == "sessions":
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
