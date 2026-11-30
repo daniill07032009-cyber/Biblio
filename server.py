@@ -75,7 +75,6 @@ GAME_CATALOG_SEED = (
         "cover_symbol": "☢",
         "cover_theme": "bunker",
     },
-)
     {
         "slug": "chess",
         "title": "Шахматы",
@@ -88,6 +87,7 @@ GAME_CATALOG_SEED = (
         "cover_symbol": "♟",
         "cover_theme": "chess",
     },
+)
 
 GAME_CATALOG_PRESENCE_SECONDS = 45
 
