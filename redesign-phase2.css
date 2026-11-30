@@ -139,3 +139,38 @@ dialog[open]{animation:dialog-enter .18s ease-out}
 .photographers-photo-grid{grid-template-columns:minmax(0,1fr)}
 .reader-navigation button{min-width:0;padding-inline:9px}
 }
+/* Chess hub and arena — preserve the dark board, unify surrounding controls. */
+.chess-panel,.chess-board-panel{border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-soft)}
+.chess-panel{background:var(--surface)}
+.chess-panel__eyebrow{color:var(--orange)}
+.chess-panel h2,.chess-hub__header h1,.chess-game__header h1{color:var(--green-deep)}
+.chess-panel input{border-color:var(--line-strong);border-radius:12px;background:#fffefa}
+.chess-panel .button,.chess-actions .button,.chess-draw-response .button{border-radius:999px}
+.chess-room-row{border-color:var(--line)}
+.chess-room-row .button{min-height:40px}
+.chess-arena__topbar{border-color:var(--line)}
+.chess-arena__mark{border-radius:13px;background:var(--green)}
+.chess-arena__back{color:var(--green)}
+.chess-play-area{border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 18px 44px rgba(23,35,28,.15)}
+.chess-side-card{border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow-soft)}
+.chess-side-tabs span.is-active{color:var(--green)}
+.chess-side-tabs span.is-active:after{background:var(--green)}
+.chess-side-actions{gap:9px}
+.chess-control{min-height:41px;border-radius:11px;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}
+.chess-control:hover{transform:translateY(-1px);box-shadow:0 5px 12px rgba(31,48,43,.08)}
+.chess-control:active{transform:scale(.985)}
+.chess-control--accent{border-color:var(--green);background:var(--green)}
+.chess-control--accent:hover{border-color:var(--green-deep);background:var(--green-deep)}
+.chess-tool-button{min-height:38px;border-radius:10px}
+.chess-tool-button:focus-visible,.chess-control:focus-visible{outline:3px solid rgba(201,121,90,.58);outline-offset:3px}
+.chess-arena .chess-invite{border-color:#d8e5d6;border-radius:14px;background:#edf3e9}
+@media(max-width:760px){
+  .chess-arena{width:calc(100% - 20px);margin:14px auto 42px}
+  .chess-arena__layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  .chess-arena__topbar{flex-wrap:wrap;gap:12px;padding-bottom:12px}
+  .chess-arena__brand{min-width:0}
+  .chess-arena__meta{flex-wrap:wrap;gap:8px}
+  .chess-play-area{padding:10px;border-radius:15px}
+  .chess-side-card{border-radius:15px}
+  .chess-side-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
