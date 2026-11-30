@@ -174,3 +174,26 @@ dialog[open]{animation:dialog-enter .18s ease-out}
   .chess-side-card{border-radius:15px}
   .chess-side-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Audit of dynamically-created controls: keep their behavior, normalize hit areas. */
+.catalog-tag{min-height:32px;padding:7px 11px;border-radius:999px;font-size:10px;font-weight:650;transition:background .16s,border-color .16s,color .16s}
+.catalog-tag:hover,.catalog-tag.is-active{border-color:var(--green);background:var(--green);color:#fff}
+.game-catalog-card{border-radius:18px;transition:transform .18s ease,filter .18s ease}
+.game-catalog-card:hover{transform:translateY(-3px);filter:drop-shadow(0 10px 16px rgba(31,48,43,.1))}
+.game-catalog-card:focus-visible{outline-offset:5px}
+.game-catalog-room__open{min-height:42px;border-radius:10px;transition:color .16s ease,background .16s ease}
+.game-catalog-room__open:hover{color:var(--green);background:rgba(228,238,231,.5)}
+.game-catalog-room__delete{min-height:36px;border-radius:999px;padding:7px 12px}
+.heart-button{width:36px;height:36px;border:1px solid rgba(255,255,255,.75);box-shadow:0 3px 12px rgba(0,0,0,.1);font-size:19px}
+.row-button{min-height:34px;padding:7px 12px;border-radius:999px;background:var(--surface);font-size:10px;font-weight:700;transition:background .16s,border-color .16s,color .16s}
+.row-button:hover{border-color:#a8bca9;background:var(--green-light);color:var(--green-deep)}
+.row-button--delete:hover{border-color:#d7a69a;background:#fff4f0;color:#a64c38}
+.search-history__item,.search-history__clear{min-height:32px;padding:7px 10px;border-radius:999px;font-size:10px;font-weight:600}
+.search-history__item:hover{background:var(--green-light);color:var(--green-deep)}
+.search-history__clear:hover{background:var(--orange-light);color:#9b533e;text-decoration:none}
+.similar-book{min-height:62px;padding:12px;border-radius:13px;background:var(--surface)}
+.similar-book:hover{border-color:#a8bca9;background:var(--green-light)}
+.book-details-author{color:var(--green);font-weight:700}
+.catalog-reset,.filter-open-button{min-height:40px;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--green);font-size:11px;font-weight:700}
+.catalog-reset:hover,.filter-open-button:hover{border-color:#9ab29d;background:var(--green-light)}
+.logout-button{min-height:40px;border-radius:999px}
