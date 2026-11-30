@@ -1340,10 +1340,12 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             if str(target.get("email") if mongo else target["email"]).strip().lower() == admin_email:
                 raise error(HTTPStatus.FORBIDDEN, "Нельзя удалить аккаунт владельца сайта из панели.")
             if mongo:
+                owned_book_ids = [x["id"] for x in db.books.find({"owner_id":item_id},{"id":1})]
+                owned_photo_ids = [x["id"] for x in db.photographer_photos.find({"user_id":item_id},{"id":1})]
                 db.sessions.delete_many({"user_id":item_id})
                 db.users.delete_one({"id":item_id})
                 for collection, field in [
-                    ("books","owner_id"),("photographer_profiles","user_id"),("photographer_photos","user_id"),
+                    ("photographer_profiles","user_id"),("photographer_photos","user_id"),
                     ("photographer_albums","user_id"),("photographer_follows","user_id"),("photographer_follows","target_user_id"),
                     ("photographer_likes","user_id"),("photographer_favorites","user_id"),("photographer_comments","user_id"),
                     ("follows","follower_id"),("follows","followed_id"),("notifications","recipient_id"),
@@ -1352,6 +1354,14 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 ]:
                     try: db[collection].delete_many({field:item_id})
                     except Exception: pass
+                if owned_book_ids:
+                    db.books.delete_many({"id":{"$in":owned_book_ids}})
+                    for collection in ("bookmarks","book_ratings","book_reviews","user_book_library"):
+                        db[collection].delete_many({"book_id":{"$in":owned_book_ids}})
+                if owned_photo_ids:
+                    for collection in ("photographer_likes","photographer_favorites","photographer_comments"):
+                        db[collection].delete_many({"photo_id":{"$in":owned_photo_ids}})
+                    db.photographer_photos.delete_many({"id":{"$in":owned_photo_ids}})
             else:
                 db.execute("DELETE FROM users WHERE id=?",(item_id,))
         elif kind == "books":
