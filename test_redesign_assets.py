@@ -41,9 +41,9 @@ class RedesignAssetRegressionTests(unittest.TestCase):
     def test_dnd_theme_is_scoped_only_to_dnd_routes(self):
         script = self.read("script.js")
         theme = self.read("dnd-theme.css")
-        self.assertRegex(
+        self.assertIn(
+            r'document.body.dataset.gameSite = /^\\/games\\/dnd(?:\\/play)?\\/?$/.test(path) ? "true" : "false";',
             script,
-            r'document\.body\.dataset\.gameSite\s*=\s*/\^\\/games\\/dnd\(\?:\\/play\)\?\\/\?\$/.test\(path\)\s*\?\s*"true"\s*:\s*"false"',
         )
         self.assertIn('body[data-game-site="true"]', theme)
         self.assertIn('document.body.dataset.page = page;', script)
