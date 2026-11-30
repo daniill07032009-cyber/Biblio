@@ -1,0 +1,967 @@
+/* Biblio D&D — unified graphite and antique-gold design system.
+   Loaded after styles.css so every D&D screen shares the same readable palette. */
+:root {
+  --dnd-bg: #111720;
+  --dnd-bg-deep: #0d131c;
+  --dnd-surface: #1a2330;
+  --dnd-surface-raised: #202b39;
+  --dnd-surface-soft: #17202b;
+  --dnd-line: #3a4656;
+  --dnd-line-strong: #596779;
+  --dnd-text: #f2f0e9;
+  --dnd-muted: #c0c7d1;
+  --dnd-subtle: #aab4c1;
+  --dnd-accent: #d8bd83;
+  --dnd-accent-strong: #ead3a2;
+  --dnd-accent-ink: #25221b;
+  --dnd-danger: #e0a29a;
+}
+body[data-game-site="true"] {
+  background: var(--dnd-bg);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .game-catalog-detail,
+body[data-game-site="true"] .game-detail-panel,
+body[data-game-site="true"] .dnd-workspace-panel {
+  background: var(--dnd-bg);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .critical-dnd {
+  --cd-bg: var(--dnd-bg);
+  --cd-panel: var(--dnd-surface);
+  --cd-panel2: var(--dnd-surface-raised);
+  --cd-line: var(--dnd-line);
+  --cd-gold: var(--dnd-accent);
+  --cd-gold-light: var(--dnd-accent-strong);
+  --cd-text: var(--dnd-text);
+  --cd-muted: var(--dnd-muted);
+  border-color: var(--dnd-line);
+  background: var(--dnd-bg);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__side,
+body[data-game-site="true"] .dnd-workspace__rail {
+  background: var(--dnd-bg-deep);
+  border-color: var(--dnd-line);
+}
+body[data-game-site="true"] .critical-dnd__brand,
+body[data-game-site="true"] .dnd-workspace__brand,
+body[data-game-site="true"] .critical-dnd__eyebrow,
+body[data-game-site="true"] .game-room-create__eyebrow {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__profile,
+body[data-game-site="true"] .dnd-workspace__profile {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .critical-dnd__avatar,
+body[data-game-site="true"] .dnd-workspace__brand-mark {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+  box-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__nav button,
+body[data-game-site="true"] .dnd-workspace__nav a {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .critical-dnd__nav button:hover,
+body[data-game-site="true"] .critical-dnd__nav button.is-active,
+body[data-game-site="true"] .dnd-workspace__nav a:hover,
+body[data-game-site="true"] .dnd-workspace__nav a.is-active {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+  box-shadow: inset 3px 0 var(--dnd-accent);
+}
+body[data-game-site="true"] .critical-dnd__nav-icon,
+body[data-game-site="true"] .dnd-workspace__nav-icon {
+  color: var(--dnd-accent);
+}
+body[data-game-site="true"] .critical-dnd__top,
+body[data-game-site="true"] .dnd-workspace__topbar {
+  border-color: var(--dnd-line);
+  background: var(--dnd-bg-deep);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body[data-game-site="true"] .critical-dnd__crumb,
+body[data-game-site="true"] .dnd-workspace__crumbs,
+body[data-game-site="true"] .critical-dnd__side-note,
+body[data-game-site="true"] .dnd-workspace__rail-bottom {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .critical-dnd__crumb strong,
+body[data-game-site="true"] .dnd-workspace__crumbs strong {
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .critical-dnd__crumb a,
+body[data-game-site="true"] .dnd-workspace__crumbs a,
+body[data-game-site="true"] .dnd-workspace__top-back {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__status,
+body[data-game-site="true"] .dnd-workspace__world-badge {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__hero {
+  border-color: var(--dnd-line-strong);
+  background:
+    radial-gradient(ellipse at 82% 20%, #d8bd8318, transparent 34%),
+    linear-gradient(125deg, #182230, #121a25 72%);
+  box-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__hero:before {
+  border-color: #d8bd8333;
+  background: repeating-conic-gradient(from 0deg, #d8bd8308 0 8deg, transparent 8deg 16deg);
+  box-shadow: 0 0 0 15px #d8bd8305, 0 0 0 34px #d8bd8303;
+}
+body[data-game-site="true"] .critical-dnd__hero:after {
+  color: #d8bd8317;
+  text-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__hero h1,
+body[data-game-site="true"] .critical-dnd__section-head h2,
+body[data-game-site="true"] .critical-dnd__page-title,
+body[data-game-site="true"] .critical-dnd__mode h3,
+body[data-game-site="true"] .critical-dnd__full-story h2 {
+  color: var(--dnd-text);
+  text-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__hero h1:after,
+body[data-game-site="true"] .critical-dnd__stat strong,
+body[data-game-site="true"] .critical-dnd__story-number {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__hero p,
+body[data-game-site="true"] .critical-dnd__section-head p,
+body[data-game-site="true"] .critical-dnd__lead,
+body[data-game-site="true"] .critical-dnd__mode p,
+body[data-game-site="true"] .critical-dnd__story p,
+body[data-game-site="true"] .critical-dnd__full-story p {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .critical-dnd__mode,
+body[data-game-site="true"] .critical-dnd__stat,
+body[data-game-site="true"] .critical-dnd__campaign-preview,
+body[data-game-site="true"] .critical-dnd__rating,
+body[data-game-site="true"] .critical-dnd__story,
+body[data-game-site="true"] .critical-dnd__full-story {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface);
+  box-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__mode:hover {
+  transform: translateY(-2px);
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  box-shadow: none;
+}
+body[data-game-site="true"] .critical-dnd__mode-icon,
+body[data-game-site="true"] .critical-dnd__mode:after {
+  color: var(--dnd-accent);
+}
+body[data-game-site="true"] .critical-dnd__text-link,
+body[data-game-site="true"] .critical-dnd__rating .game-catalog-detail__rating-message {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__rating>strong { color: var(--dnd-text); }
+body[data-game-site="true"] .critical-dnd__rating .game-catalog-rating-stars button { color: #8d96a3; }
+body[data-game-site="true"] .critical-dnd__rating .game-catalog-rating-stars button:hover,
+body[data-game-site="true"] .critical-dnd__rating .game-catalog-rating-stars button.is-selected { color: var(--dnd-accent-strong); }
+body[data-game-site="true"] .critical-dnd__story small { color: var(--dnd-accent); }
+body[data-game-site="true"] .critical-dnd__exit {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .critical-dnd__exit:hover { background: var(--dnd-surface-raised); border-color: var(--dnd-accent); }
+
+body[data-game-site="true"] .dnd-workspace {
+  --dw-gold: var(--dnd-accent);
+  --dw-line: var(--dnd-line);
+  --dw-panel: var(--dnd-surface);
+  --dw-muted: var(--dnd-muted);
+  background: var(--dnd-bg);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-workspace__rail-bottom,
+body[data-game-site="true"] .dnd-workspace__back { border-color: var(--dnd-line); color: var(--dnd-muted); }
+body[data-game-site="true"] .dnd-workspace__body > .game-detail__header { border-color: var(--dnd-line); }
+body[data-game-site="true"] .dnd-workspace__body > .game-detail__header .eyebrow { color: var(--dnd-accent); }
+body[data-game-site="true"] .dnd-workspace__body > .game-detail__header h3 { color: var(--dnd-text); }
+body[data-game-site="true"] .dnd-workspace__body > p,
+body[data-game-site="true"] .dnd-workspace__body .game-detail__section p,
+body[data-game-site="true"] .dnd-workspace__body .game-detail__section li { color: var(--dnd-muted); }
+body[data-game-site="true"] .dnd-workspace__body > .game-detail-list li,
+body[data-game-site="true"] .dnd-workspace__body .game-detail__section,
+body[data-game-site="true"] .dnd-workspace__body .game-hero-card,
+body[data-game-site="true"] .dnd-workspace__body .game-leaderboard li,
+body[data-game-site="true"] .game-catalog-room,
+body[data-game-site="true"] #game-room-create-form.game-room-create {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-workspace__body .game-detail__section > strong,
+body[data-game-site="true"] .dnd-workspace__body .game-combat__heading strong,
+body[data-game-site="true"] .game-catalog-rooms__heading h4,
+body[data-game-site="true"] .game-room-create__heading h4 {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-workspace__body .game-leaderboard li span,
+body[data-game-site="true"] .game-hero-card__vitals-heading strong,
+body[data-game-site="true"] .game-hero-card__heading span,
+body[data-game-site="true"] .game-spellbook__slot strong {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-workspace__body .game-leaderboard li strong,
+body[data-game-site="true"] .game-hero-card__heading strong,
+body[data-game-site="true"] .game-combat__fighter strong { color: var(--dnd-text); }
+body[data-game-site="true"] .dnd-workspace__body .game-leaderboard li em,
+body[data-game-site="true"] .game-hero-card__heading span,
+body[data-game-site="true"] .game-hero-card__vitals-heading,
+body[data-game-site="true"] .game-hero-card__loadout label,
+body[data-game-site="true"] .game-hero-card__loadout-preview p,
+body[data-game-site="true"] .game-combat__heading p,
+body[data-game-site="true"] .game-combat__fighter small,
+body[data-game-site="true"] .game-combat__log time,
+body[data-game-site="true"] .game-spellbook__heading span,
+body[data-game-site="true"] .game-dice__result { color: var(--dnd-muted); }
+body[data-game-site="true"] .game-hero-card__stats span,
+body[data-game-site="true"] .game-combat__initiative,
+body[data-game-site="true"] .game-spellbook__slot,
+body[data-game-site="true"] .game-combat__order li,
+body[data-game-site="true"] .game-combat__log,
+body[data-game-site="true"] .game-combat__attack,
+body[data-game-site="true"] .game-spellbook,
+body[data-game-site="true"] .game-hero-card__vitals,
+body[data-game-site="true"] .game-hero-card__loadout,
+body[data-game-site="true"] .game-hero-card__loadout-preview {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface-soft);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .game-combat__order li.is-current {
+  border-color: var(--dnd-accent);
+  background: var(--dnd-surface-raised);
+  box-shadow: inset 3px 0 var(--dnd-accent);
+}
+body[data-game-site="true"] .game-hero-card__hp-track { background: #303b49; }
+body[data-game-site="true"] .game-hero-card__hp-track span { background: var(--dnd-accent); }
+body[data-game-site="true"] .game-dice__face {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-dice__type,
+body[data-game-site="true"] .dnd-play-nav,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-play-card,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-play-summary {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-dice__type:hover,
+body[data-game-site="true"] .game-dice__type.is-selected,
+body[data-game-site="true"] .dnd-play-nav a:hover,
+body[data-game-site="true"] .dnd-play-nav a.is-active {
+  border-color: var(--dnd-accent);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-play-nav a { color: var(--dnd-muted); }
+body[data-game-site="true"] .dnd-play-nav__icon { color: var(--dnd-accent); }
+body[data-game-site="true"] .dnd-play-card > strong,
+body[data-game-site="true"] .dnd-play-card > .game-combat__heading { color: var(--dnd-accent-strong); }
+body[data-game-site="true"] .dnd-play-card > p,
+body[data-game-site="true"] .dnd-play-summary > p { color: var(--dnd-muted); }
+body[data-game-site="true"] .dnd-play-summary .game-detail-list li { border-color: var(--dnd-line); background: var(--dnd-surface-soft); color: var(--dnd-muted); }
+
+body[data-game-site="true"] .game-detail-panel input,
+body[data-game-site="true"] .game-detail-panel select,
+body[data-game-site="true"] .game-detail-panel textarea,
+body[data-game-site="true"] .dnd-workspace input,
+body[data-game-site="true"] .dnd-workspace select,
+body[data-game-site="true"] .dnd-workspace textarea,
+body[data-game-site="true"] .game-room-create__field input,
+body[data-game-site="true"] .game-room-create__field select,
+body[data-game-site="true"] .game-room-create__field textarea,
+body[data-game-site="true"] .game-dice__advanced-controls input,
+body[data-game-site="true"] .game-spellbook__cast input,
+body[data-game-site="true"] .game-spellbook__cast select,
+body[data-game-site="true"] .game-spellbook__config-grid input,
+body[data-game-site="true"] .game-combat__hp-controls input,
+body[data-game-site="true"] .game-combat__attack-fields input,
+body[data-game-site="true"] .game-combat__attack-fields select,
+body[data-game-site="true"] .game-hero-card__hp-form input,
+body[data-game-site="true"] .game-hero-card__loadout textarea {
+  border: 1px solid var(--dnd-line-strong);
+  border-radius: 9px;
+  background: var(--dnd-bg-deep);
+  color: var(--dnd-text);
+  caret-color: var(--dnd-accent);
+}
+body[data-game-site="true"] .game-detail-panel input::placeholder,
+body[data-game-site="true"] .game-detail-panel textarea::placeholder,
+body[data-game-site="true"] .dnd-workspace input::placeholder,
+body[data-game-site="true"] .dnd-workspace textarea::placeholder { color: #9ca7b5; opacity: 1; }
+body[data-game-site="true"] .game-detail-panel label,
+body[data-game-site="true"] .dnd-workspace .games-form label,
+body[data-game-site="true"] .game-room-create__field,
+body[data-game-site="true"] .game-dice__advanced-controls > label,
+body[data-game-site="true"] .game-spellbook__cast label,
+body[data-game-site="true"] .game-spellbook__config-grid label,
+body[data-game-site="true"] .game-combat__attack-fields label { color: var(--dnd-muted); }
+body[data-game-site="true"] .game-detail-panel input:focus,
+body[data-game-site="true"] .game-detail-panel select:focus,
+body[data-game-site="true"] .game-detail-panel textarea:focus,
+body[data-game-site="true"] .dnd-workspace input:focus,
+body[data-game-site="true"] .dnd-workspace select:focus,
+body[data-game-site="true"] .dnd-workspace textarea:focus {
+  border-color: var(--dnd-accent);
+  outline: 2px solid #d8bd8333;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-workspace .button--primary,
+body[data-game-site="true"] .game-room-create__submit,
+body[data-game-site="true"] .critical-dnd__button.button--primary {
+  border: 1px solid var(--dnd-accent-strong);
+  background: var(--dnd-accent);
+  color: var(--dnd-accent-ink);
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-workspace .button--primary:hover,
+body[data-game-site="true"] .game-room-create__submit:hover,
+body[data-game-site="true"] .critical-dnd__button.button--primary:hover {
+  background: var(--dnd-accent-strong);
+  box-shadow: none;
+  filter: none;
+}
+body[data-game-site="true"] .dnd-workspace .button--secondary,
+body[data-game-site="true"] .critical-dnd__button.button--secondary {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-workspace .button--secondary:hover,
+body[data-game-site="true"] .critical-dnd__button.button--secondary:hover { border-color: var(--dnd-accent); background: var(--dnd-surface); }
+body[data-game-site="true"] .game-catalog-room__open strong { color: var(--dnd-text); }
+body[data-game-site="true"] .game-catalog-room__open span,
+body[data-game-site="true"] .game-catalog-rooms__heading span,
+body[data-game-site="true"] .game-room-create__heading p,
+body[data-game-site="true"] .game-room-create__note,
+body[data-game-site="true"] .game-host-note { color: var(--dnd-muted); }
+body[data-game-site="true"] .game-catalog-room__delete { border-color: var(--dnd-line-strong); background: var(--dnd-surface-raised); color: var(--dnd-muted); }
+body[data-game-site="true"] .game-catalog-room__delete:hover { border-color: var(--dnd-danger); color: var(--dnd-danger); }
+body[data-game-site="true"] .dnd-workspace__body > .game-detail-list li { background: var(--dnd-surface); color: var(--dnd-muted); }
+body[data-game-site="true"] .game-leaderboard li span { color: var(--dnd-accent-strong); }
+body[data-game-site="true"] .game-badge,
+body[data-game-site="true"] .game-card__badge { border: 1px solid var(--dnd-line); background: var(--dnd-surface-raised); color: var(--dnd-accent-strong); }
+
+body[data-game-site="true"] :where(a,button,input,select,textarea,[tabindex]):focus-visible {
+  outline: 2px solid var(--dnd-accent-strong);
+  outline-offset: 3px;
+}
+body[data-game-site="true"] button:disabled,
+body[data-game-site="true"] input:disabled,
+body[data-game-site="true"] select:disabled { opacity: .58; cursor: not-allowed; }
+body[data-game-site="true"] .dnd-play-nav,
+body[data-game-site="true"] .dnd-workspace__topbar,
+body[data-game-site="true"] .critical-dnd__top { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body[data-game-site="true"] .critical-dnd__page.is-active,
+body[data-game-site="true"] .game-detail-panel:not([hidden]) { animation: none; }
+body[data-game-site="true"] .critical-dnd__mode,
+body[data-game-site="true"] .critical-dnd__button,
+body[data-game-site="true"] .dnd-workspace__nav a,
+body[data-game-site="true"] .dnd-play-nav a { transition-duration: .14s; }
+@media (max-width: 900px) {
+  body[data-game-site="true"] .dnd-workspace__body .game-heroes { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  body[data-game-site="true"] .dnd-workspace__body { padding: 14px; }
+  body[data-game-site="true"] .dnd-workspace__body .game-detail__section { padding: 15px; }
+  body[data-game-site="true"] .dnd-play-nav { top: 0; }
+  body[data-game-site="true"] .critical-dnd__top,
+  body[data-game-site="true"] .dnd-workspace__topbar { min-height: 50px; }
+  body[data-game-site="true"] .critical-dnd__hero { min-height: 330px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-game-site="true"] *,
+  body[data-game-site="true"] *::before,
+  body[data-game-site="true"] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* Dungeon Master console: remove the legacy ivory theme and match the unified D&D palette. */
+body[data-game-site="true"] .dnd-gm-dashboard {
+  border: 1px solid var(--dnd-line-strong);
+  background:
+    radial-gradient(ellipse at 95% 0%, #d8bd8310, transparent 34%),
+    linear-gradient(145deg, var(--dnd-surface), var(--dnd-bg-deep));
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-gm-dashboard__heading strong,
+body[data-game-site="true"] .dnd-gm-box__heading strong,
+body[data-game-site="true"] .dnd-gm-roster__identity strong,
+body[data-game-site="true"] .dnd-gm-encounter__current strong,
+body[data-game-site="true"] .dnd-gm-dashboard__stats strong {
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-gm-dashboard__heading .eyebrow,
+body[data-game-site="true"] .dnd-gm-box__heading a,
+body[data-game-site="true"] .dnd-gm-shortcuts a {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-gm-dashboard__heading p,
+body[data-game-site="true"] .dnd-gm-dashboard__stats span,
+body[data-game-site="true"] .dnd-gm-dashboard__stats small,
+body[data-game-site="true"] .dnd-gm-roster__identity small,
+body[data-game-site="true"] .dnd-gm-roster__vitals,
+body[data-game-site="true"] .dnd-gm-empty,
+body[data-game-site="true"] .dnd-gm-encounter__current span,
+body[data-game-site="true"] .dnd-gm-encounter__current small,
+body[data-game-site="true"] .dnd-gm-notes label,
+body[data-game-site="true"] .dnd-gm-reward__form label,
+body[data-game-site="true"] .dnd-gm-notes > small,
+body[data-game-site="true"] .dnd-gm-reward > small {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .dnd-gm-dashboard__role {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-gm-dashboard__stats > div,
+body[data-game-site="true"] .dnd-gm-box {
+  border-color: var(--dnd-line);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-gm-roster__item,
+body[data-game-site="true"] .dnd-gm-encounter__current {
+  border: 1px solid var(--dnd-line);
+  background: var(--dnd-surface-soft);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-gm-roster__avatar {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-bg);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-gm-encounter__current strong {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .dnd-gm-notes input,
+body[data-game-site="true"] .dnd-gm-notes textarea,
+body[data-game-site="true"] .dnd-gm-reward__form input,
+body[data-game-site="true"] .dnd-gm-reward__form select {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-bg-deep);
+  color: var(--dnd-text);
+  caret-color: var(--dnd-accent);
+}
+body[data-game-site="true"] .dnd-gm-notes input::placeholder,
+body[data-game-site="true"] .dnd-gm-notes textarea::placeholder,
+body[data-game-site="true"] .dnd-gm-reward__form input::placeholder {
+  color: var(--dnd-subtle);
+  opacity: 1;
+}
+body[data-game-site="true"] .dnd-gm-notes input:focus,
+body[data-game-site="true"] .dnd-gm-notes textarea:focus,
+body[data-game-site="true"] .dnd-gm-reward__form input:focus,
+body[data-game-site="true"] .dnd-gm-reward__form select:focus {
+  border-color: var(--dnd-accent);
+  outline: 2px solid #d8bd8333;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-gm-dashboard .button--secondary {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-gm-dashboard .button--secondary:hover {
+  border-color: var(--dnd-accent);
+  background: var(--dnd-surface-raised);
+}
+
+
+/* Final palette audit: unify remaining legacy D&D landing, catalog and world-card colors. */
+body[data-game-site="true"] .game-page__hero {
+  border-color: var(--dnd-line-strong);
+  background:
+    radial-gradient(ellipse at 78% 45%, #d8bd8318, transparent 34%),
+    linear-gradient(120deg, #1b2633, #111923 72%);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-page__hero:after {
+  border-color: #d8bd8328;
+}
+body[data-game-site="true"] .game-page__eyebrow,
+body[data-game-site="true"] .game-page__world-number,
+body[data-game-site="true"] .game-page__cover-mark {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-page__hero h2,
+body[data-game-site="true"] .game-page__world-card-copy h3,
+body[data-game-site="true"] .game-page__cover strong {
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .game-page__hero p,
+body[data-game-site="true"] .game-page__world-card-copy p,
+body[data-game-site="true"] .game-page__cover small {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .game-page__tags span {
+  border-color: var(--dnd-line-strong);
+  background: #0d131c88;
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-page__orbit {
+  border-color: #d8bd8330;
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-page__die {
+  background: linear-gradient(145deg, var(--dnd-accent-strong), #a98b58);
+  color: var(--dnd-accent-ink);
+  filter: none;
+}
+body[data-game-site="true"] .game-page__cover {
+  border: 1px solid var(--dnd-line);
+  background:
+    radial-gradient(circle at 50% 32%, #d8bd8318, transparent 42%),
+    linear-gradient(155deg, var(--dnd-surface-raised), var(--dnd-bg-deep) 75%);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-page__cover:before,
+body[data-game-site="true"] .game-page__cover:after {
+  border-color: #d8bd8328;
+}
+body[data-game-site="true"] .game-page__overview,
+body[data-game-site="true"] .game-page__feature {
+  border: 1px solid var(--dnd-line);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-page__overview h2,
+body[data-game-site="true"] .game-page__feature h3,
+body[data-game-site="true"] .game-page__cta h2 {
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .game-page__overview p,
+body[data-game-site="true"] .game-page__feature p,
+body[data-game-site="true"] .game-page__cta p {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .game-page__feature-icon {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-page__world-card {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .game-page__world-card:before {
+  background:
+    radial-gradient(ellipse at 75% 25%, #d8bd8320, transparent 28%),
+    linear-gradient(145deg, #263343, #111923 72%);
+}
+body[data-game-site="true"] .game-page__world-card--ruins:before,
+body[data-game-site="true"] .game-page__world-card--battle:before,
+body[data-game-site="true"] .game-page__world-card--arcane:before {
+  background:
+    radial-gradient(ellipse at 70% 28%, #d8bd8320, transparent 28%),
+    linear-gradient(145deg, #293545, #111923 72%);
+}
+body[data-game-site="true"] .game-page__world-card:after {
+  background:
+    linear-gradient(0deg, #0d131cf2, transparent 82%),
+    repeating-linear-gradient(135deg, transparent 0 25px, #ead3a20c 26px 27px);
+}
+body[data-game-site="true"] .game-page__cta {
+  border: 1px solid var(--dnd-line-strong);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 100% 0%, #d8bd8310, transparent 38%),
+    linear-gradient(115deg, var(--dnd-surface-raised), var(--dnd-bg-deep));
+}
+body[data-game-site="true"] .game-page__cta .button--primary {
+  border: 1px solid var(--dnd-accent-strong);
+  background: var(--dnd-accent);
+  color: var(--dnd-accent-ink);
+}
+body[data-game-site="true"] .game-page__cta .button--primary:hover {
+  background: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-page__back-link {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-catalog-card__cover,
+body[data-game-site="true"] .game-catalog-detail__cover {
+  border-color: var(--dnd-line-strong);
+  background:
+    radial-gradient(ellipse at 50% 42%, #d8bd8320, transparent 46%),
+    linear-gradient(155deg, #293545, #111923);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-catalog-card__cover:before {
+  border-color: #ead3a230;
+}
+body[data-game-site="true"] .game-catalog-card__cover[data-theme="fantasy"] {
+  background:
+    radial-gradient(ellipse at 50% 43%, #d8bd8320, transparent 46%),
+    linear-gradient(155deg, #293545, #111923);
+}
+body[data-game-site="true"] .game-catalog-card__cover-mark,
+body[data-game-site="true"] .game-catalog-detail__cover span {
+  border-color: #ead3a266;
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-catalog-card__rating,
+body[data-game-site="true"] .game-catalog-detail__stats > span:first-child {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-catalog-card__online-dot {
+  background: var(--dnd-accent);
+  box-shadow: 0 0 0 3px #d8bd8322;
+}
+body[data-game-site="true"] .game-cover-card,
+body[data-game-site="true"] .game-cover-card[data-cover-style="1"],
+body[data-game-site="true"] .game-cover-card[data-cover-style="2"],
+body[data-game-site="true"] .game-cover-card[data-cover-style="3"] {
+  border-color: var(--dnd-line-strong);
+  background:
+    radial-gradient(ellipse at 50% 40%, #d8bd8318, transparent 48%),
+    linear-gradient(155deg, #293545, #111923);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .game-cover-card:before,
+body[data-game-site="true"] .game-cover-card__action {
+  border-color: #ead3a230;
+}
+body[data-game-site="true"] .game-cover-card:after,
+body[data-game-site="true"] .game-cover-card__symbol,
+body[data-game-site="true"] .game-cover-card__action {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-cover-card__meta {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .game-cover-card__access {
+  border: 1px solid var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] .game-hero-card__hp-track {
+  background: var(--dnd-bg-deep);
+}
+body[data-game-site="true"] .game-hero-card__hp-track span {
+  background: var(--dnd-accent);
+}
+body[data-game-site="true"] .game-combat__hp-controls input,
+body[data-game-site="true"] .game-combat__attack-fields input,
+body[data-game-site="true"] .game-combat__attack-fields select,
+body[data-game-site="true"] .game-spellbook__cast input,
+body[data-game-site="true"] .game-spellbook__cast select,
+body[data-game-site="true"] .game-spellbook__config-grid input {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-bg-deep);
+  color: var(--dnd-text);
+}
+
+
+/* GM party panel: match the surrounding workspace panels and keep empty-state copy readable. */
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard {
+  border: 1px solid var(--dnd-line);
+  border-radius: 16px;
+  background: var(--dnd-surface);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-box {
+  border: 1px solid var(--dnd-line);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard__stats > div {
+  border: 1px solid var(--dnd-line);
+  background: var(--dnd-surface-soft);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-roster__item,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-encounter__current {
+  border: 1px solid var(--dnd-line);
+  background: var(--dnd-surface-soft);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-empty,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-roster > p,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-roster__empty,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-empty-state,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-box p {
+  color: var(--dnd-muted) !important;
+  opacity: 1;
+  font-size: 13px;
+  line-height: 1.65;
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard__heading p,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard__stats span,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard__stats small,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-roster__identity small,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-roster__vitals,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-empty {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] .dnd-workspace-panel .dnd-gm-dashboard :is(p, small, span, label) {
+  text-shadow: none;
+}
+
+
+/* Keep the full D&D workspace canvas in the same graphite tone as its panels. */
+body[data-game-site="true"] .dnd-workspace-panel,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-workspace,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-workspace__main,
+body[data-game-site="true"] .dnd-workspace-panel .dnd-workspace__body {
+  background: var(--dnd-surface) !important;
+}
+
+
+/* Unified D&D finish: visual-only normalization across every existing D&D screen.
+   Keep the DOM, component order, dimensions and interactions unchanged. */
+body[data-game-site="true"] :is(
+  .dnd-workspace-panel, .dnd-workspace__main, .dnd-workspace__body,
+  .game-detail-panel, .game-catalog-detail, .game-catalog-rooms,
+  .game-catalog-room, .game-room-create, .dnd-play-card, .dnd-play-summary,
+  .dnd-gm-dashboard, .dnd-gm-box, .game-detail__section,
+  .game-hero-card, .game-combat, .game-spellbook, .game-dice,
+  .game-leaderboard, .game-catalog-card, .game-page__overview,
+  .game-page__feature, .game-page__cta
+) {
+  color: var(--dnd-text);
+  border-color: var(--dnd-line);
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace-panel, .dnd-workspace__main, .dnd-workspace__body,
+  .game-detail-panel, .game-catalog-detail
+) {
+  background-color: var(--dnd-surface);
+}
+body[data-game-site="true"] :is(
+  .game-detail__section, .game-catalog-room, .game-room-create,
+  .dnd-play-card, .dnd-play-summary, .dnd-gm-dashboard,
+  .game-hero-card, .game-combat, .game-spellbook,
+  .game-leaderboard, .game-catalog-card, .game-page__overview,
+  .game-page__feature
+) {
+  border-radius: 14px;
+  border-color: var(--dnd-line);
+  box-shadow: none;
+}
+body[data-game-site="true"] :is(
+  .game-detail__section, .game-catalog-room, .game-room-create,
+  .dnd-play-card, .dnd-play-summary, .dnd-gm-dashboard,
+  .game-hero-card, .game-combat, .game-spellbook,
+  .game-leaderboard, .game-catalog-card, .game-page__overview,
+  .game-page__feature
+) {
+  background-color: var(--dnd-surface);
+  color: var(--dnd-text);
+}
+body[data-game-site="true"] :is(
+  .game-detail__section p, .game-detail__section li,
+  .game-catalog-room span, .game-catalog-detail p,
+  .game-room-create p, .dnd-play-card p, .dnd-play-summary p,
+  .game-hero-card small, .game-combat small, .game-spellbook small,
+  .game-page__feature p, .game-page__overview p
+) {
+  color: var(--dnd-muted);
+}
+body[data-game-site="true"] :is(
+  .game-detail__section h1, .game-detail__section h2,
+  .game-detail__section h3, .game-detail__section h4,
+  .game-catalog-detail h1, .game-catalog-detail h2,
+  .game-catalog-detail h3, .game-catalog-room strong,
+  .game-room-create h2, .game-room-create h3,
+  .dnd-play-card strong, .dnd-play-summary strong,
+  .game-hero-card strong, .game-combat strong,
+  .game-spellbook strong
+) {
+  color: var(--dnd-text);
+  text-shadow: none;
+}
+body[data-game-site="true"] :is(
+  .game-detail__section .eyebrow, .game-catalog-detail .eyebrow,
+  .game-room-create__eyebrow, .dnd-play-card__eyebrow,
+  .dnd-gm-dashboard .eyebrow
+) {
+  color: var(--dnd-accent-strong);
+}
+body[data-game-site="true"] :is(
+  .game-detail-panel button, .dnd-workspace button,
+  .dnd-workspace-panel button, .game-catalog-detail button,
+  .game-room-create button, .dnd-play-nav a
+) {
+  border-radius: 9px;
+  font: inherit;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace button:not(.button--primary):not(.button--danger),
+  .dnd-workspace-panel button:not(.button--primary):not(.button--danger),
+  .game-detail-panel button:not(.button--primary):not(.button--danger),
+  .game-catalog-detail button:not(.button--primary):not(.button--danger),
+  .game-room-create button:not(.button--primary):not(.button--danger)
+) {
+  border-color: var(--dnd-line-strong);
+  background: var(--dnd-surface-raised);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace button:not(:disabled):hover,
+  .dnd-workspace-panel button:not(:disabled):hover,
+  .game-detail-panel button:not(:disabled):hover,
+  .game-catalog-detail button:not(:disabled):hover,
+  .game-room-create button:not(:disabled):hover
+) {
+  border-color: var(--dnd-accent);
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace .button--primary, .dnd-workspace-panel .button--primary,
+  .game-detail-panel .button--primary, .game-catalog-detail .button--primary,
+  .game-room-create .button--primary, .dnd-gm-dashboard .button--primary
+) {
+  border: 1px solid var(--dnd-accent-strong);
+  background: var(--dnd-accent);
+  color: var(--dnd-accent-ink);
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace .button--danger, .dnd-workspace-panel .button--danger,
+  .game-detail-panel .button--danger, .game-catalog-detail .button--danger
+) {
+  border: 1px solid #875d5b;
+  background: #402b2d;
+  color: #f0c1bb;
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace input, .dnd-workspace select, .dnd-workspace textarea,
+  .dnd-workspace-panel input, .dnd-workspace-panel select, .dnd-workspace-panel textarea,
+  .game-detail-panel input, .game-detail-panel select, .game-detail-panel textarea,
+  .game-catalog-detail input, .game-catalog-detail select, .game-catalog-detail textarea,
+  .game-room-create input, .game-room-create select, .game-room-create textarea
+) {
+  border: 1px solid var(--dnd-line-strong);
+  border-radius: 9px;
+  background: var(--dnd-bg-deep);
+  color: var(--dnd-text);
+  box-shadow: none;
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace input, .dnd-workspace select, .dnd-workspace textarea,
+  .dnd-workspace-panel input, .dnd-workspace-panel select, .dnd-workspace-panel textarea,
+  .game-detail-panel input, .game-detail-panel select, .game-detail-panel textarea,
+  .game-catalog-detail input, .game-catalog-detail select, .game-catalog-detail textarea,
+  .game-room-create input, .game-room-create select, .game-room-create textarea
+):focus {
+  border-color: var(--dnd-accent);
+  outline: 2px solid #d8bd8333;
+  outline-offset: 1px;
+}
+body[data-game-site="true"] :is(
+  .dnd-workspace label, .dnd-workspace-panel label,
+  .game-detail-panel label, .game-catalog-detail label,
+  .game-room-create label
+) { color: var(--dnd-muted); }
+body[data-game-site="true"] :is(
+  .dnd-workspace hr, .dnd-workspace-panel hr,
+  .game-detail-panel hr, .game-catalog-detail hr
+) { border-color: var(--dnd-line); }
+body[data-game-site="true"] :is(
+  .game-catalog-room:hover, .game-catalog-card:hover,
+  .game-hero-card:hover, .dnd-play-card:hover
+) {
+  border-color: var(--dnd-line-strong);
+  box-shadow: none;
+}
+@media (max-width: 620px) {
+  body[data-game-site="true"] :is(
+    .game-detail__section, .game-catalog-room, .game-room-create,
+    .dnd-play-card, .dnd-play-summary, .dnd-gm-dashboard,
+    .game-hero-card, .game-combat, .game-spellbook
+  ) { border-radius: 12px; }
+}
+
+
+/* Solo D&D: automated narrator and branching scene presentation. */
+.dnd-solo-story {
+  display: grid;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid rgba(177, 143, 91, .28);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(39, 48, 42, .97), rgba(25, 32, 29, .98));
+  color: #f4efe4;
+  box-shadow: 0 18px 48px rgba(20, 25, 21, .16);
+}
+.dnd-solo-story__heading .eyebrow { color: #d6b77d; }
+.dnd-solo-story__heading h4 { margin: 7px 0; color: #fff8e9; font-size: clamp(22px, 3vw, 30px); }
+.dnd-solo-story__heading p,
+.dnd-solo-story__scene p,
+.dnd-solo-story__outcome p,
+.dnd-solo-story__history p { color: rgba(244, 239, 228, .78); line-height: 1.7; }
+.dnd-solo-story__scene {
+  padding: 20px;
+  border: 1px solid rgba(214, 183, 125, .24);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .045);
+}
+.dnd-solo-story__scene > span { color: #d6b77d; font-size: 11px; letter-spacing: .14em; }
+.dnd-solo-story__scene h5 { margin: 8px 0; color: #fff8e9; font-size: 20px; }
+.dnd-solo-story__choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dnd-solo-story__choices .button { min-height: 58px; white-space: normal; color: #f7edda; border-color: rgba(214, 183, 125, .34); }
+.dnd-solo-story__choices .button:hover { background: rgba(214, 183, 125, .14); }
+.dnd-solo-story__notice,
+.dnd-solo-story__ending,
+.dnd-solo-story__outcome {
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(214, 183, 125, .10);
+  border: 1px solid rgba(214, 183, 125, .2);
+}
+.dnd-solo-story__outcome { display: grid; gap: 6px; }
+.dnd-solo-story__outcome strong { color: #e8c98e; }
+.dnd-solo-story__outcome span { color: #f7edda; font-variant-numeric: tabular-nums; }
+.dnd-solo-story__history summary { cursor: pointer; color: #e8c98e; }
+.dnd-solo-story__history ol { display: grid; gap: 12px; padding-left: 22px; }
+.dnd-solo-story__history li { padding-left: 4px; }
+.dnd-solo-story__history li strong,
+.dnd-solo-story__history li span { display: block; }
+.dnd-solo-story__history li span { margin-top: 4px; color: #e8c98e; font-size: 13px; }
+@media (max-width: 700px) {
+  .dnd-solo-story { padding: 18px; border-radius: 17px; }
+  .dnd-solo-story__choices { grid-template-columns: 1fr; }
+  .dnd-solo-story__choices .button { min-height: 48px; }
+}

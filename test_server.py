@@ -1432,15 +1432,9 @@ class BiblioServerTests(unittest.TestCase):
     def test_reading_goal_and_history_persist_in_sqlite(self):
         self.register("reading-goal-reader@example.com")
         status, result = self.request("POST", "/api/books", {
-            "title": "Книга для истории",
-            "author": "Автор",
-            "genre": "Фантастика",
-            "age_rating": "12+",
-            "status": "published",
-            "chapters": [
-                {"title": "Глава 1", "content": "Текст 1"},
-                {"title": "Глава 2", "content": "Текст 2"},
-            ],
+            "title": "Книга для истории", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "status": "published",
+            "chapters": [{"title": "Глава 1", "content": "Текст 1"}, {"title": "Глава 2", "content": "Текст 2"}],
         })
         self.assertEqual(status, 201)
         book_id = result["book"]["id"]
@@ -1480,15 +1474,9 @@ class BiblioServerTests(unittest.TestCase):
             server.initialize_db()
             self.register("mongo-reading-goal-reader@example.com")
             status, created = self.request("POST", "/api/books", {
-                "title": "Mongo reader history",
-                "author": "Mongo author",
-                "genre": "Фантастика",
-                "age_rating": "12+",
-                "status": "published",
-                "chapters": [
-                    {"title": "Глава 1", "content": "Текст 1"},
-                    {"title": "Глава 2", "content": "Текст 2"},
-                ],
+                "title": "Mongo reader history", "author": "Mongo author",
+                "genre": "Фантастика", "age_rating": "12+", "status": "published",
+                "chapters": [{"title": "Глава 1", "content": "Текст 1"}, {"title": "Глава 2", "content": "Текст 2"}],
             })
             self.assertEqual(status, 201)
             book_id = created["book"]["id"]
