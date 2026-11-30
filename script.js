@@ -952,6 +952,53 @@ function renderReaderChapter() {
   saveReadingPosition(activeReaderBook);
 }
 
+
+async function refreshReaderBookmarks() {
+  const panel = document.querySelector("#reader-bookmarks");
+  const list = document.querySelector("#reader-bookmarks-list");
+  if (!panel || !list) return;
+  if (!currentUser || !activeReaderBook) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  try {
+    const result = await api(`/api/books/${activeReaderBook.id}/bookmarks`);
+    list.replaceChildren();
+    result.bookmarks.forEach((bookmark) => {
+      const row = createElement("div", "reader-bookmark-row");
+      const open = createElement("button", "reader-bookmark-open", `Глава ${bookmark.chapter + 1}`);
+      open.type = "button";
+      open.addEventListener("click", () => {
+        activeReaderChapter = bookmark.chapter;
+        renderReaderChapter();
+        document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      row.append(open);
+      if (bookmark.note) row.append(createElement("span", "reader-bookmark-note", bookmark.note));
+      const remove = createElement("button", "reader-bookmark-remove", "Удалить");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Удалить закладку на главу ${bookmark.chapter + 1}`);
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+            method: "DELETE",
+            body: JSON.stringify({ chapter: bookmark.chapter }),
+          });
+          await refreshReaderBookmarks();
+          showToast("Закладка удалена");
+        } catch (error) { showToast(error.message); remove.disabled = false; }
+      });
+      row.append(remove);
+      list.append(row);
+    });
+    if (!result.bookmarks.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+  }
+}
+
 async function openReader(book, updateHash = true, returnHash = null, chapterIndex = null) {
   if (!book || !Array.isArray(book.chapters) || !book.chapters.length) {
     showToast("В этой книге пока нет глав для чтения.");
@@ -973,6 +1020,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     returnHash || (location.hash.startsWith("#book/") ? location.hash : `${location.pathname}${location.search}`);
   renderReaderChapter();
   openDialog(readerDialog);
+  await refreshReaderBookmarks();
   if (updateHash && location.hash !== `#read/${book.id}`) {
     location.hash = `read/${book.id}`;
   }
@@ -3265,6 +3313,27 @@ document.querySelector("#next-chapter").addEventListener("click", () => {
   activeReaderChapter += 1;
   renderReaderChapter();
   document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.querySelector("#reader-add-bookmark").addEventListener("click", async () => {
+  if (!activeReaderBook) return;
+  if (!currentUser) {
+    openDialog("auth-dialog", document.querySelector("#reader-add-bookmark"));
+    return;
+  }
+  const button = document.querySelector("#reader-add-bookmark");
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+      method: "POST",
+      body: JSON.stringify({ chapter: activeReaderChapter, note: "" }),
+    });
+    await refreshReaderBookmarks();
+    showToast(`Закладка сохранена: глава ${activeReaderChapter + 1}`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 });
 document.querySelector("#reader-mark-read").addEventListener("click", () => {
   if (!activeReaderBook) return;

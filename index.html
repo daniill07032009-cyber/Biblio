@@ -17,8 +17,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=20" />
-    <script src="/script.js?v=22" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=21" />
+    <script src="/script.js?v=23" defer></script>
   </head>
   <body>
     <div class="announcement">
@@ -673,6 +673,13 @@
       <p class="reader-description" id="reader-description"></p>
       <div class="reader-progress"><span id="reader-progress-label">Глава 1</span><progress id="reader-progress" max="100" value="0"></progress></div>
       <div class="reader-chapter-list" id="reader-chapters"></div>
+      <section class="reader-bookmarks" id="reader-bookmarks">
+        <div class="reader-bookmarks__heading">
+          <strong>Закладки</strong>
+          <button class="button button--secondary" id="reader-add-bookmark" type="button">Сохранить эту главу</button>
+        </div>
+        <div class="reader-bookmarks__list" id="reader-bookmarks-list"></div>
+      </section>
       <div class="reader-completion-actions">
         <button class="button button--secondary" id="reader-mark-read" type="button">Отметить прочитанной</button>
         <button class="button button--secondary" id="reader-mark-unread" type="button" hidden>Вернуть в «Читаю сейчас»</button>

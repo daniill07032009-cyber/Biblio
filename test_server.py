@@ -1089,6 +1089,80 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
 
+    def test_reader_bookmarks_create_update_delete_and_are_private(self):
+        author = self.register("bookmark-author@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Книга с закладками",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [
+                {"title": "Глава 1", "content": "Текст 1"},
+                {"title": "Глава 2", "content": "Текст 2"},
+            ],
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        self.request("POST", "/api/logout", {})
+        self.register("bookmark-reader@example.com")
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1, "note": "Вернуться к этому моменту"
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["bookmark"]["chapter"], 1)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["bookmarks"]), 1)
+        self.assertEqual(result["bookmarks"][0]["note"], "Вернуться к этому моменту")
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1, "note": "Обновлённая заметка"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(result["bookmarks"][0]["note"], "Обновлённая заметка")
+        status, result = self.request("DELETE", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(result["bookmarks"], [])
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 9, "note": ""
+        })
+        self.assertEqual(status, 400)
+
+    def test_mongodb_reader_bookmarks(self):
+        uri = "mongodb://biblio-bookmarks-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-bookmark-author@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo bookmark book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
+            self.assertEqual(status, 201)
+            book_id = result["book"]["id"]
+            status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+                "chapter": 0, "note": "Заметка"
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["bookmarks"][0]["note"], "Заметка")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_user_library_persists_progress_and_favorites(self):
         user = self.register("library-sync@example.com")
         status, result = self.request("POST", "/api/books", {

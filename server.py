@@ -131,6 +131,8 @@ def initialize_db():
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
+        db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
+        db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
         db.books.create_index([("status", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.books.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
@@ -263,6 +265,16 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
                 ON user_book_library(user_id, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                chapter INTEGER NOT NULL CHECK (chapter >= 0),
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (user_id, book_id, chapter)
+            );
+            CREATE INDEX IF NOT EXISTS bookmarks_book_chapter_idx ON bookmarks(book_id, chapter);
             CREATE TABLE IF NOT EXISTS book_ratings (
                 id INTEGER PRIMARY KEY,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -1571,6 +1583,45 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
             }, HTTPStatus.OK, []
 
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
+        if bookmark_match:
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(bookmark_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"chapters": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "GET":
+                items = list(db.bookmarks.find(selector).sort("chapter", ASCENDING))
+                return {"bookmarks": [{
+                    "chapter": item["chapter"],
+                    "note": item.get("note", ""),
+                    "created_at": item.get("created_at", ""),
+                    "updated_at": item.get("updated_at", ""),
+                } for item in items]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            chapter = data.get("chapter")
+            chapter_count = len(book.get("chapters", []))
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            bookmark_selector = {**selector, "chapter": chapter}
+            if method == "DELETE":
+                db.bookmarks.delete_one(bookmark_selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            note = data.get("note", "")
+            if not isinstance(note, str) or len(note) > 300:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Заметка должна быть не длиннее 300 символов.")
+            now = utc_timestamp()
+            db.bookmarks.update_one(
+                bookmark_selector,
+                {"$set": {"note": note.strip(), "updated_at": now},
+                 "$setOnInsert": {**bookmark_selector, "created_at": now}},
+                upsert=True,
+            )
+            return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
             user = self.current_user_mongo(db, required=True)
@@ -1734,6 +1785,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if method == "DELETE":
                 db.books.delete_one(selector)
                 db.book_ratings.delete_many({"book_id": book_id})
+                db.user_book_library.delete_many({"book_id": book_id})
+                db.bookmarks.delete_many({"book_id": book_id})
                 return {"ok": True}, HTTPStatus.OK, []
             book = self.valid_book(self.read_json())
             document = self.mongo_book_document(user["id"], book)
@@ -1786,6 +1839,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
             db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
             db.user_book_library.delete_many({"user_id": user["id"]})
+            db.bookmarks.delete_many({"user_id": user["id"]})
             db.sessions.delete_many({"user_id": user["id"]})
             db.users.delete_one({"id": user["id"]})
             expired_cookie = self.cookie_headers("", 0)
@@ -2790,6 +2844,54 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 row = dict(row)
                 row["user_rating"] = own_rating["rating"] if own_rating else 0
             return {"book": book_record(db, row, include_chapters=True)}, HTTPStatus.OK, []
+
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
+        if bookmark_match:
+            user = self.current_user(db, required=True)
+            book_id = int(bookmark_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "GET":
+                rows = db.execute(
+                    """
+                    SELECT chapter, note, created_at, updated_at FROM bookmarks
+                    WHERE user_id = ? AND book_id = ? ORDER BY chapter ASC
+                    """,
+                    selector,
+                ).fetchall()
+                return {"bookmarks": [dict(row) for row in rows]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            chapter = data.get("chapter")
+            chapter_count = db.execute("SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)).fetchone()["total"]
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            bookmark_selector = (*selector, chapter)
+            if method == "DELETE":
+                db.execute(
+                    "DELETE FROM bookmarks WHERE user_id = ? AND book_id = ? AND chapter = ?",
+                    bookmark_selector,
+                )
+                return {"ok": True}, HTTPStatus.OK, []
+            note = data.get("note", "")
+            if not isinstance(note, str) or len(note) > 300:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Заметка должна быть не длиннее 300 символов.")
+            now = utc_timestamp()
+            db.execute(
+                """
+                INSERT INTO bookmarks (user_id, book_id, chapter, note, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, book_id, chapter) DO UPDATE SET
+                    note = excluded.note, updated_at = excluded.updated_at
+                """,
+                (*bookmark_selector, note.strip(), now, now),
+            )
+            return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
 
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
