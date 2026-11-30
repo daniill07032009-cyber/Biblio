@@ -2674,6 +2674,56 @@ async function renderCommunityPeople(search = "") {
   }
 }
 
+
+async function renderCommunityFeed() {
+  const panel = document.querySelector("#community-feed");
+  const list = document.querySelector("#community-feed-list");
+  if (!panel || !list) return;
+  if (!currentUser) { panel.hidden = true; return; }
+  panel.hidden = false;
+  list.replaceChildren(createElement("p", "community-loading", "Загружаем ленту…"));
+  try {
+    const result = await api("/api/feed?limit=20");
+    list.replaceChildren();
+    result.items.forEach((item) => {
+      const card = createElement("article", "community-feed-card");
+      const head = createElement("a", "community-feed-author");
+      head.href = `/users/${item.user.id}`;
+      const avatar = createElement("span", "community-notification-avatar");
+      const fallback = item.user.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (item.user.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = item.user.avatar_url;
+      } else avatar.textContent = fallback;
+      const author = createElement("span", "community-feed-author-copy");
+      author.append(createElement("strong", "", item.user.display_name), createElement("small", "", "опубликовал(а) новую книгу"));
+      head.append(avatar, author);
+      const title = createElement("h3", "", item.book.title);
+      const description = createElement("p", "community-feed-description", item.book.description || "Автор пока не добавил описание.");
+      const meta = createElement("div", "community-feed-meta");
+      [item.book.genre, item.book.age_rating].filter(Boolean).forEach((value) => meta.append(createElement("span", "", value)));
+      const actions = createElement("div", "community-feed-actions");
+      const read = createElement("a", "button button--primary", "Открыть книгу");
+      read.href = `/catalog#book/${item.book.id}`;
+      actions.append(read);
+      card.append(head, title, description, meta, actions);
+      list.append(card);
+    });
+    if (!result.items.length) {
+      const empty = createElement("div", "community-feed-empty");
+      empty.append(createElement("strong", "", "Твоя лента пока пуста"), createElement("p", "", "Подпишись на авторов и читателей — их новые книги появятся здесь."));
+      const link = createElement("a", "text-link", "Найти участников →");
+      link.href = "/community";
+      empty.append(link);
+      list.append(empty);
+    }
+  } catch (error) { list.replaceChildren(createElement("p", "community-empty", error.message)); }
+}
+
 async function renderCommunityNotifications() {
   const panel = document.querySelector("#community-notifications");
   const list = document.querySelector("#community-notification-list");
@@ -2687,6 +2737,16 @@ async function renderCommunityNotifications() {
   try {
     const result = await api("/api/notifications?limit=12");
     unread.textContent = result.unread ? `Непрочитанных: ${result.unread}` : "Всё просмотрено";
+    const markRead = document.querySelector("#community-mark-read");
+    markRead.hidden = result.unread === 0;
+    markRead.onclick = async () => {
+      markRead.disabled = true;
+      try {
+        await api("/api/notifications/read", { method: "POST", body: "{}" });
+        await renderCommunityNotifications();
+      } catch (error) { showToast(error.message); }
+      finally { markRead.disabled = false; }
+    };
     list.replaceChildren();
     result.notifications.forEach((item) => {
       const row = createElement("a", "community-notification");
@@ -3650,6 +3710,7 @@ async function initialize() {
     if (currentUser) await refreshMyBooks();
     if (location.pathname === "/community") {
       await renderCommunityPeople();
+      await renderCommunityFeed();
       await renderCommunityNotifications();
     }
     if (/^\/users\/\d+$/.test(location.pathname)) await renderPublicProfile();
