@@ -20,6 +20,55 @@ main{max-width:1320px;margin:auto;padding:38px 22px 70px}.eyebrow{font:500 10px 
 @media(max-width:900px){.game-layout{grid-template-columns:1fr}.side-stack{grid-template-columns:1fr 1fr}.hud{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:650px){header{padding:0 14px}.top-right{gap:8px;font-size:9px}main{padding:24px 13px 50px}.home-grid{grid-template-columns:1fr}.panel{padding:17px}.hero{margin:18px auto 25px}.side-stack{grid-template-columns:1fr}.players{grid-template-columns:1fr 1fr}.player{padding:10px}.card-line{font-size:9px}.player h4{font-size:12px}}
 @media(max-width:390px){.players{grid-template-columns:1fr}}
+
+/* NOOK visual adaptation — preserve bunker game rules and markup. */
+:root {
+ --bg:#111018; --surface:#15131d; --surface2:#201d29; --surface3:#292437;
+ --line:#393347; --muted:#aaa2b7; --text:#f4f0f7; --acid:#a78bfa;
+ --amber:#c7b1ff; --red:#d47f95; --blue:#a99ad0;
+ --mono:"DM Sans",Arial,sans-serif; --display:"Playfair Display",Georgia,serif;
+}
+body { color:var(--text); background:radial-gradient(ellipse at 50% -20%,#292437 0,#15131d 42%,#111018 100%); font-family:"DM Sans",Arial,sans-serif; }
+body:before { opacity:.035; }
+header { border-color:var(--line); background:#15131df0; }
+.brand { font:700 20px "Playfair Display",Georgia,serif; letter-spacing:.12em; }
+.brand b, .eyebrow, .code { color:#c7b1ff; }
+.live-dot { background:#a78bfa; box-shadow:0 0 10px #a78bfa; }
+.panel { border:1px solid var(--line); border-radius:14px; background:linear-gradient(145deg,#1b1824,#15131d); box-shadow:0 18px 45px #0005; }
+.panel:before { background:#a78bfa; }
+.panel h2, .game-title { font-family:"Playfair Display",Georgia,serif; text-transform:none; letter-spacing:0; }
+.sub, .hero p { color:var(--muted); }
+.stamp { border-color:#514566; color:#c7b1ff; }
+.field label { color:#c5bdd0; }
+.field input, .field select, .chat-input {
+ border:1px solid #393347; border-radius:9px; background:#201d29; color:#f4f0f7; font:13px "DM Sans",Arial,sans-serif;
+}
+.field input:focus, .field select:focus, .chat-input:focus { border-color:#a78bfa; outline:2px solid #a78bfa33; }
+.btn { border-radius:9px; font:700 11px "DM Sans",Arial,sans-serif; letter-spacing:.06em; text-transform:none; }
+.primary { background:linear-gradient(135deg,#b69aff,#805cdb); color:#fff; }
+.secondary { background:#292437; border-color:#514566; color:#eee5fb; }
+.danger { background:#38232d; border-color:#74464f; color:#ffdbe1; }
+.rule, .mode, .metric, .alert, .pill, .player, .event-box, .timer-face,
+.chat-log, .vote, .vote-option, .card, .player-top, .job, .card-lines,
+.vote-grid > *, .side-stack > * {
+ border-color:var(--line); background:#201d29; color:var(--text);
+}
+.mode { border-radius:9px; }
+.mode.active, .vote.selected { border-color:#a78bfa; background:#44365b; color:#fff; }
+.metric small, .rule small, .player-meta, .footer { color:var(--muted); }
+.alert { background:#292437; border-color:#514566; border-left-color:#a78bfa; color:#e8def7; }
+.pill { border-radius:30px; }
+.timer-face { border-radius:12px; color:#c7b1ff; }
+.chat-row, .chat-input { border-color:var(--line); }
+.msg { background:#292437; color:#f4f0f7; }
+.msg.system { background:#201d29; color:#c7b1ff; }
+.toast { border:1px solid #514566; border-radius:10px; background:#292437; color:#fff; font:12px "DM Sans",Arial,sans-serif; }
+.footer { border-color:var(--line); }
+@media(max-width:650px) {
+ header { padding-inline:14px; }
+ main { padding:24px 13px 50px; }
+ .panel { border-radius:12px; }
+}
 </style></head>
 <body>
 <header><div class="brand">☢ <b>БУНКЕР</b> // ONLINE</div><div class="top-right"><span><i class="live-dot"></i>СИСТЕМА ОНЛАЙН</span><span id="soundLabel">ЗВУК: ВКЛ</span><button class="mini" id="soundToggle" aria-label="Переключить звук">♫</button></div></header>
