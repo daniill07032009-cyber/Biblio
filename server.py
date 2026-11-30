@@ -1227,7 +1227,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        image_match = re.fullmatch(r"/api/photographers/photos/(\\d+)/image", path)
+        image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
             self.serve_photographer_image(int(image_match.group(1)))
         elif path == "/health":
