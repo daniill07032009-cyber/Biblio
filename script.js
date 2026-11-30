@@ -656,6 +656,42 @@ async function persistLibraryItem(bookId) {
   }
 }
 
+
+async function refreshReadingInsights() {
+  const panel = document.querySelector("#reading-insights");
+  if (!panel || !currentUser) {
+    if (panel) panel.hidden = true;
+    return;
+  }
+  try {
+    const [stats, recommendations] = await Promise.all([
+      api("/api/reading/stats"),
+      api("/api/reading/recommendations"),
+    ]);
+    panel.hidden = false;
+    document.querySelector("#reading-stat-completed").textContent = stats.completed_books;
+    document.querySelector("#reading-stat-reading").textContent = stats.reading_books;
+    document.querySelector("#reading-stat-chapters").textContent = stats.chapters_read;
+    document.querySelector("#reading-stat-favorites").textContent = stats.favorite_books;
+    const list = document.querySelector("#reading-recommendations-list");
+    list.replaceChildren();
+    (recommendations.books || []).forEach((book) => {
+      const card = createElement("button", "reading-recommendation");
+      card.type = "button";
+      card.append(createElement("strong", "", book.title));
+      card.append(createElement("span", "", `${book.author} · ${book.genre}`));
+      card.append(createElement("small", "", `★ ${Number(book.rating || 0).toFixed(1)} · ${book.rating_count || 0} оценок`));
+      card.addEventListener("click", () => {
+        showBookDetails(book.id).catch((error) => showToast(error.message));
+      });
+      list.append(card);
+    });
+    if (!list.children.length) list.append(createElement("p", "library-empty", "Добавь книги в избранное или начни читать — подборка станет точнее."));
+  } catch (error) {
+    console.warn("Не удалось загрузить читательскую статистику:", error);
+  }
+}
+
 async function loadLibraryFromServer() {
   if (!currentUser) return;
   const ownerKey = "biblio-library-owner-id";
@@ -700,6 +736,7 @@ async function loadLibraryFromServer() {
   updateFavoriteButtons();
   renderReadingLibrary();
   filterBooks();
+  await refreshReadingInsights();
 }
 
 function createElement(tag, className, text) {
