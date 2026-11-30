@@ -1696,7 +1696,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     {"id": 1, "display_name": 1, "avatar_url": 1},
                 )}
                 serialized = [{
-                    "id": item["id"], "content": item["content"],
+                    "id": item.get("id", f"{book_id}:{item['user_id']}"), "content": item["content"],
                     "created_at": item.get("created_at", ""), "updated_at": item.get("updated_at", ""),
                     "author": {
                         "id": item["user_id"],
@@ -1717,7 +1717,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.book_reviews.update_one(
                     {"book_id": book_id, "user_id": user["id"]},
                     {"$set": {"content": content.strip(), "updated_at": now},
-                     "$setOnInsert": {"book_id": book_id, "user_id": user["id"], "created_at": now}},
+                     "$setOnInsert": {"id": f"{book_id}:{user['id']}", "book_id": book_id, "user_id": user["id"], "created_at": now}},
                     upsert=True,
                 )
                 return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
@@ -1892,6 +1892,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.book_ratings.delete_many({"book_id": book_id})
                 db.user_book_library.delete_many({"book_id": book_id})
                 db.bookmarks.delete_many({"book_id": book_id})
+                db.book_reviews.delete_many({"book_id": book_id})
                 return {"ok": True}, HTTPStatus.OK, []
             book = self.valid_book(self.read_json())
             document = self.mongo_book_document(user["id"], book)
@@ -1945,6 +1946,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
             db.user_book_library.delete_many({"user_id": user["id"]})
             db.bookmarks.delete_many({"user_id": user["id"]})
+            db.book_reviews.delete_many({"user_id": user["id"]})
             db.sessions.delete_many({"user_id": user["id"]})
             db.users.delete_one({"id": user["id"]})
             expired_cookie = self.cookie_headers("", 0)
