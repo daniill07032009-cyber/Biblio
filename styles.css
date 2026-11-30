@@ -2596,3 +2596,55 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   .public-profile-photo__details h3 { font-size:13px; }
   .public-profile-photo__details p { font-size:11px; }
 }
+
+
+/* Public profile: reuse catalog cards and provide an in-page photo reader */
+.public-profile-book-grid { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
+.public-profile-book-grid .book-card { min-width:0; width:100%; }
+.public-profile-photo__image { width:100%; padding:0; border:0; cursor:zoom-in; }
+.public-photo-viewer {
+  width:min(1100px,calc(100vw - 28px));
+  max-width:none;
+  max-height:calc(100dvh - 28px);
+  padding:0;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:18px;
+  background:#111;
+  color:#fff;
+}
+.public-photo-viewer::backdrop { background:rgba(8,10,9,.88); backdrop-filter:blur(5px); }
+.public-photo-viewer__frame {
+  position:relative;
+  display:grid;
+  min-height:240px;
+  height:min(72dvh,760px);
+  place-items:center;
+  background:#090909;
+}
+.public-photo-viewer__image { display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; }
+.public-photo-viewer__close,.public-photo-viewer__nav {
+  position:absolute; display:grid; place-items:center; border:1px solid rgba(255,255,255,.22);
+  background:rgba(20,20,20,.72); color:#fff; cursor:pointer; backdrop-filter:blur(8px);
+}
+.public-photo-viewer__close { top:14px; right:14px; width:42px; height:42px; border-radius:50%; font-size:28px; line-height:1; }
+.public-photo-viewer__nav { top:50%; width:46px; height:58px; border-radius:12px; font-size:38px; line-height:1; transform:translateY(-50%); }
+.public-photo-viewer__nav--previous { left:14px; }
+.public-photo-viewer__nav--next { right:14px; }
+.public-photo-viewer__nav:disabled { opacity:.35; cursor:default; }
+.public-photo-viewer__caption { display:grid; grid-template-columns:1fr auto; gap:5px 16px; padding:16px 20px 18px; }
+.public-photo-viewer__title { min-width:0; overflow-wrap:anywhere; font-size:15px; }
+.public-photo-viewer__description { grid-column:1; margin:0; color:#c7c7c7; font-size:12px; line-height:1.5; }
+.public-photo-viewer__counter { grid-column:2; grid-row:1 / span 2; align-self:center; color:#c7c7c7; font-size:12px; font-variant-numeric:tabular-nums; }
+@media (max-width:800px) { .public-profile-book-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:560px) {
+  .public-profile-book-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .public-profile-book-grid .book-info { padding:10px 9px 12px; }
+  .public-profile-book-grid .book-info h3,.public-profile-book-grid .book-title-link { font-size:13px; }
+  .public-photo-viewer { width:calc(100vw - 16px); border-radius:12px; }
+  .public-photo-viewer__frame { height:min(68dvh,620px); }
+  .public-photo-viewer__nav { width:38px; height:48px; }
+  .public-photo-viewer__nav--previous { left:8px; }
+  .public-photo-viewer__nav--next { right:8px; }
+  .public-photo-viewer__caption { padding:13px; }
+}
