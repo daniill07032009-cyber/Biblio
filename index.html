@@ -58,13 +58,14 @@
         <a class="reading-settings-button" id="reading-settings-button-header" href="/settings#reading-settings-title" aria-label="Настройки чтения">Aa</a>
         <a class="icon-button site-settings-button" href="/settings#site-settings-title" aria-label="Настройки сайта">⚙</a>
         <button class="account-button" id="account-button" type="button" data-open="auth-dialog" aria-controls="auth-dialog">Войти</button>
-        <a class="cart-button" id="free-books-button" href="/catalog" aria-label="Перейти к бесплатным книгам">
+        <button class="cart-button report-site-button" id="report-site-button" type="button" aria-label="Пожаловаться на проблему">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 3.5h11.5a2 2 0 0 1 2 2V21l-6.7-3.8L5 21V3.5Z"></path>
-            <path d="M8.5 8h7M8.5 11h7"></path>
+            <path d="M12 3 2.8 20h18.4L12 3Z"></path>
+            <path d="M12 9v5m0 3h.01"></path>
           </svg>
-          <span>Бесплатно</span>
-        </a>
+          <span>Пожаловаться</span>
+        </button>
+        <a class="admin-panel-link" id="admin-panel-link" href="/admin" hidden>Админ-панель</a>
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">
           <span></span><span></span>
         </button>
@@ -72,6 +73,25 @@
     </header>
 
     <main>
+      <section class="admin-page section-wrap" id="admin-page" hidden>
+        <div class="section-heading admin-heading">
+          <div><span class="eyebrow">Управление платформой</span><h1>Панель администратора</h1><p>Модерация пользователей, публикаций и фотографий Biblio.</p></div>
+          <a class="button button--secondary" href="/">Вернуться на сайт</a>
+        </div>
+        <div class="admin-stats" id="admin-stats" aria-live="polite"></div>
+        <section class="admin-panel-section">
+          <h2>Поиск и управление</h2>
+          <label class="admin-search">Найти аккаунт, книгу или фотографию
+            <input id="admin-search-input" type="search" maxlength="100" placeholder="Имя, email, название или ID" autocomplete="off">
+          </label>
+          <div id="admin-search-results" class="admin-results" aria-live="polite"><p>Введи минимум два символа для поиска.</p></div>
+        </section>
+        <section class="admin-panel-section">
+          <div class="admin-section-heading"><h2>Жалобы пользователей</h2><button class="button button--secondary" id="admin-refresh-reports" type="button">Обновить</button></div>
+          <div id="admin-reports" class="admin-reports" aria-live="polite"><p>Загрузка жалоб…</p></div>
+        </section>
+      </section>
+
       <section class="community-page section-wrap" id="community-page" hidden>
         <div class="section-heading community-heading">
           <div>
@@ -610,6 +630,31 @@
       <span>Место, где начинаются новые истории.</span>
       <span>© 2026 Biblio</span>
     </footer>
+
+    <dialog class="dialog report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
+      <span class="eyebrow">Обратная связь</span>
+      <h2 id="report-dialog-title">Пожаловаться</h2>
+      <p>Расскажи, что произошло. Жалоба попадёт в очередь администратора Biblio.</p>
+      <form id="report-form">
+        <label>Причина
+          <select name="reason" required>
+            <option value="">Выбери причину</option>
+            <option value="spam">Спам или мошенничество</option>
+            <option value="abuse">Оскорбления или травля</option>
+            <option value="copyright">Нарушение авторских прав</option>
+            <option value="inappropriate">Неприемлемый контент</option>
+            <option value="fraud">Обман или вредоносные действия</option>
+            <option value="other">Другая проблема</option>
+          </select>
+        </label>
+        <label>Описание
+          <textarea name="details" rows="4" maxlength="1200" placeholder="Опиши проблему подробнее…" required></textarea>
+        </label>
+        <button class="button button--primary" type="submit">Отправить жалобу</button>
+        <p id="report-message" role="status"></p>
+      </form>
+    </dialog>
     <dialog class="dialog auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
       <button class="dialog-close" id="auth-close" type="button" aria-label="Закрыть" data-close>×</button>
       <button class="dialog-back" type="button" data-back hidden>← Назад</button>
