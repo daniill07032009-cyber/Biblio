@@ -402,7 +402,10 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(result["users"][0]["id"], second["id"])
             self.request("POST", "/api/logout", {})
-            self.register("mongo-social-first@example.com")
+            status, result = self.request("POST", "/api/login", {
+                "email": "mongo-social-first@example.com", "password": "secure-pass-123"
+            })
+            self.assertEqual(status, 200)
             status, result = self.request("GET", "/api/notifications")
             self.assertEqual(status, 200)
             self.assertEqual(result["unread"], 1)
@@ -996,7 +999,10 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["total"], 0)
 
         self.request("POST", "/api/logout", {})
-        self.register("social-first@example.com")
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-first@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
         status, result = self.request("GET", "/api/notifications")
         self.assertEqual(status, 200)
         self.assertEqual(result["total"], 1)
@@ -1005,7 +1011,10 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
 
         self.request("POST", "/api/logout", {})
-        self.register("social-second@example.com")
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-second@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
         status, result = self.request("DELETE", f"/api/users/{first['id']}/follow", {})
         self.assertEqual(status, 200)
         self.assertFalse(result["following"])
