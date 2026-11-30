@@ -4825,3 +4825,133 @@ if (communitySearch) {
   });
 }
 
+
+
+/* Global Biblio search: explicit book: and user: commands. */
+(() => {
+  const panel = document.querySelector("#global-search-panel");
+  const toggle = document.querySelector("#global-search-toggle");
+  const content = document.querySelector("#global-search-content");
+  const input = document.querySelector("#global-search-input");
+  const form = document.querySelector("#global-search-form");
+  const results = document.querySelector("#global-search-results");
+  const close = document.querySelector("#global-search-close");
+  if (!panel || !toggle || !input || !form || !results) return;
+
+  let timer = 0;
+  let requestToken = 0;
+  let activeKind = "book";
+
+  const setOpen = (open) => {
+    content.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    panel.classList.toggle("is-open", open);
+    if (open) input.focus();
+  };
+  toggle.addEventListener("click", () => setOpen(content.hidden));
+  close?.addEventListener("click", () => setOpen(false));
+
+  function parseQuery(raw) {
+    const value = raw.trim();
+    const match = value.match(/^(book|user)\s*:\s*(.*)$/i);
+    if (match) return { kind: match[1].toLowerCase(), query: match[2].trim() };
+    return { kind: "book", query: value };
+  }
+
+  function showMessage(message) {
+    results.replaceChildren(createElement("p", "global-search__empty", message));
+  }
+
+  function renderBookResult(book) {
+    const item = createElement("button", "global-search__result", "");
+    item.type = "button";
+    const cover = createElement("span", "global-search__book-cover", "✦");
+    if (book.cover_url || book.cover_image) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = book.cover_url || book.cover_image;
+      img.addEventListener("error", () => img.remove(), { once: true });
+      cover.replaceChildren(img);
+    }
+    const copy = createElement("span", "global-search__result-copy");
+    copy.append(createElement("strong", "", book.title || "Без названия"));
+    copy.append(createElement("small", "", book.author || "Автор не указан"));
+    item.append(cover, copy);
+    item.addEventListener("click", async () => {
+      try {
+        setOpen(false);
+        await showBookDetails(book.id);
+        openDialog("book-details-dialog");
+      } catch (error) { showToast(error.message || "Не удалось открыть книгу"); }
+    });
+    return item;
+  }
+
+  function renderUserResult(person) {
+    const item = createElement("a", "global-search__result", "");
+    item.href = `/users/${encodeURIComponent(person.id)}`;
+    const avatar = createElement("span", "global-search__avatar", (person.display_name || "?").trim().charAt(0).toLocaleUpperCase("ru") || "?");
+    if (person.avatar_url) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = person.avatar_url;
+      img.addEventListener("error", () => img.remove(), { once: true });
+      avatar.replaceChildren(img);
+    }
+    const copy = createElement("span", "global-search__result-copy");
+    copy.append(createElement("strong", "", person.display_name || "Пользователь"));
+    copy.append(createElement("small", "", person.bio || "Участник Biblio"));
+    item.append(avatar, copy);
+    item.addEventListener("click", () => setOpen(false));
+    return item;
+  }
+
+  async function runSearch() {
+    const { kind, query } = parseQuery(input.value);
+    activeKind = kind;
+    const token = ++requestToken;
+    if (!query) {
+      showMessage("Укажи запрос после book: или user:");
+      return;
+    }
+    if (query.length < 2) {
+      showMessage("Введи хотя бы 2 символа.");
+      return;
+    }
+    showMessage("Ищем…");
+    try {
+      const endpoint = kind === "user"
+        ? `/api/users?limit=12&q=${encodeURIComponent(query)}`
+        : `/api/books?limit=12&q=${encodeURIComponent(query)}`;
+      const data = await api(endpoint);
+      if (token !== requestToken) return;
+      const found = kind === "user" ? (data.users || []) : (data.books || []);
+      results.replaceChildren();
+      if (!found.length) {
+        showMessage(kind === "user" ? "Пользователи не найдены. Попробуй другой ник." : "Книги не найдены. Попробуй изменить запрос.");
+        return;
+      }
+      results.append(createElement("p", "global-search__count", kind === "user" ? `Людей найдено: ${data.total ?? found.length}` : `Книг найдено: ${data.total ?? found.length}`));
+      found.forEach((entry) => results.append(kind === "user" ? renderUserResult(entry) : renderBookResult(entry)));
+    } catch (error) {
+      if (token === requestToken) showMessage(error.message || "Не удалось выполнить поиск.");
+    }
+  }
+
+  input.addEventListener("input", () => {
+    window.clearTimeout(timer);
+    const { query } = parseQuery(input.value);
+    if (!query) { showMessage("Например: book:Маленький принц или user:alex"); return; }
+    timer = window.setTimeout(runSearch, 280);
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    window.clearTimeout(timer);
+    runSearch();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setOpen(false);
+  });
+})();
