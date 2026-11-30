@@ -1314,6 +1314,115 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "is_self": viewer_id == target_id,
             }}, HTTPStatus.OK, []
 
+        if method == "GET" and path == "/api/feed":
+            viewer = self.current_user_mongo(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
+            followed_ids = [
+                edge["followed_id"]
+                for edge in db.follows.find({"follower_id": viewer["id"]}, {"followed_id": 1})
+            ]
+            if not followed_ids:
+                return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
+            total = db.books.count_documents(selector)
+            books = list(db.books.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            authors = {
+                person["id"]: person
+                for person in db.users.find({"id": {"$in": followed_ids}})
+            }
+            items = []
+            for book in books:
+                author = authors.get(book["owner_id"])
+                if not author:
+                    continue
+                items.append({
+                    "type": "book_published",
+                    "created_at": book.get("created_at", ""),
+                    "book": {
+                        "id": book["id"],
+                        "title": book["title"],
+                        "author": book.get("author", author["display_name"]),
+                        "description": book.get("description", ""),
+                        "genre": book.get("genre", ""),
+                        "age_rating": book.get("age_rating", ""),
+                    },
+                    "user": {
+                        "id": author["id"],
+                        "display_name": author["display_name"],
+                        "avatar_url": author.get("avatar_url", ""),
+                    },
+                })
+            return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "POST" and path == "/api/notifications/read":
+            viewer = self.current_user_mongo(db, required=True)
+            now = utc_timestamp()
+            changed = db.notifications.update_many(
+                {"recipient_id": viewer["id"], "read_at": None},
+                {"$set": {"read_at": now}},
+            )
+            return {"ok": True, "marked_read": changed.modified_count}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/feed":
+            viewer = self.current_user(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
+            rows = db.execute(
+                """
+                SELECT books.id, books.title, books.author, books.description, books.genre,
+                    books.age_rating, books.created_at, users.id AS user_id,
+                    users.display_name, users.avatar_url
+                FROM follows
+                JOIN books ON books.owner_id = follows.followed_id
+                JOIN users ON users.id = follows.followed_id
+                WHERE follows.follower_id = ? AND books.status = 'published'
+                ORDER BY books.created_at DESC, books.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (viewer["id"], limit, offset),
+            ).fetchall()
+            total = db.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM follows JOIN books ON books.owner_id = follows.followed_id
+                WHERE follows.follower_id = ? AND books.status = 'published'
+                """,
+                (viewer["id"],),
+            ).fetchone()["total"]
+            items = [{
+                "type": "book_published",
+                "created_at": row["created_at"],
+                "book": {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "author": row["author"],
+                    "description": row["description"],
+                    "genre": row["genre"],
+                    "age_rating": row["age_rating"],
+                },
+                "user": {
+                    "id": row["user_id"],
+                    "display_name": row["display_name"],
+                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                },
+            } for row in rows]
+            return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "POST" and path == "/api/notifications/read":
+            viewer = self.current_user(db, required=True)
+            cursor = db.execute(
+                "UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL",
+                (utc_timestamp(), viewer["id"]),
+            )
+            return {"ok": True, "marked_read": cursor.rowcount}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/notifications":
             viewer = self.current_user_mongo(db, required=True)
             try:
