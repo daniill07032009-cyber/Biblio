@@ -784,6 +784,20 @@
         </div>
       </form>
     </dialog>
+    <aside class="global-search" id="global-search-panel" aria-label="Поиск по Biblio">
+      <button class="global-search__toggle" id="global-search-toggle" type="button" aria-expanded="false" aria-controls="global-search-content">
+        <span aria-hidden="true">⌕</span><span>Поиск</span>
+      </button>
+      <div class="global-search__content" id="global-search-content" hidden>
+        <div class="global-search__heading"><div><span class="eyebrow">BIBLIO SEARCH</span><strong>Найди своё</strong></div><button type="button" id="global-search-close" aria-label="Свернуть поиск">×</button></div>
+        <form class="global-search__form" id="global-search-form">
+          <label class="global-search__input-wrap"><span aria-hidden="true">⌕</span><input id="global-search-input" type="search" maxlength="140" placeholder="book:название или user:ник" autocomplete="off" aria-label="Поиск книг и людей" /></label>
+          <button type="submit" aria-label="Искать">Найти</button>
+        </form>
+        <p class="global-search__hint">book: — книги · user: — люди</p>
+        <div class="global-search__results" id="global-search-results" aria-live="polite"><p class="global-search__empty">Напиши запрос, например <b>book:Маленький принц</b> или <b>user:alex</b></p></div>
+      </div>
+    </aside>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
