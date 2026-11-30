@@ -1195,6 +1195,46 @@ class BiblioHandler(BaseHTTPRequestHandler):
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
+        if method == "GET" and path == "/api/users":
+            viewer = self.current_user_mongo(db)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["24"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            search = (query.get("q") or [""])[0].strip()[:80]
+            selector = {}
+            if search:
+                pattern = re.escape(search)
+                selector["$or"] = [
+                    {"display_name": {"$regex": pattern, "$options": "i"}},
+                    {"bio": {"$regex": pattern, "$options": "i"}},
+                ]
+            total = db.users.count_documents(selector)
+            people = list(db.users.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            people_ids = [person["id"] for person in people]
+            followed_ids = set()
+            if viewer and people_ids:
+                followed_ids = {
+                    edge["followed_id"] for edge in db.follows.find({
+                        "follower_id": viewer["id"], "followed_id": {"$in": people_ids}
+                    }, {"followed_id": 1})
+                }
+            users = []
+            for person in people:
+                user_id = person["id"]
+                users.append({
+                    "id": user_id,
+                    "display_name": person["display_name"],
+                    "bio": person.get("bio", ""),
+                    "avatar_url": person.get("avatar_url", ""),
+                    "followers_count": db.follows.count_documents({"followed_id": user_id}),
+                    "following_count": db.follows.count_documents({"follower_id": user_id}),
+                    "is_following": user_id in followed_ids,
+                    "is_self": bool(viewer and viewer["id"] == user_id),
+                })
+            return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
         social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
         if social_match:
             target_id = int(social_match.group(1))
@@ -2277,6 +2317,42 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/users":
+            viewer = self.current_user(db)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["24"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            search = (query.get("q") or [""])[0].strip()[:80]
+            where = "WHERE display_name LIKE ? OR bio LIKE ?" if search else ""
+            params = (f"%{search}%", f"%{search}%") if search else ()
+            total = db.execute(f"SELECT COUNT(*) AS total FROM users {where}", params).fetchone()["total"]
+            people = db.execute(
+                f"""
+                SELECT users.id, users.display_name, users.bio, users.avatar_url,
+                    (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
+                    (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
+                    EXISTS(
+                        SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
+                    ) AS is_following
+                FROM users {where}
+                ORDER BY users.created_at DESC, users.id DESC LIMIT ? OFFSET ?
+                """,
+                ((viewer["id"] if viewer else -1), *params, limit, offset),
+            ).fetchall()
+            users = [{
+                "id": person["id"],
+                "display_name": person["display_name"],
+                "bio": person["bio"] if "bio" in person.keys() else "",
+                "avatar_url": person["avatar_url"] if "avatar_url" in person.keys() else "",
+                "followers_count": person["followers_count"],
+                "following_count": person["following_count"],
+                "is_following": bool(person["is_following"]),
+                "is_self": bool(viewer and viewer["id"] == person["id"]),
+            } for person in people]
+            return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
         social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
         if social_match:
@@ -3530,8 +3606,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/games",
                 "/library",
                 "/settings",
+                "/community",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
+            or re.fullmatch(r"/users/\d+/?", path)
         ):
             candidate = ROOT / "index.html"
         if not candidate.is_relative_to(ROOT) or not candidate.is_file():

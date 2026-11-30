@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import server
@@ -1023,6 +1024,18 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
         self.assertEqual(status, 400)
 
+    def test_public_user_directory_search_and_privacy(self):
+        first = self.register("directory-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("directory-second@example.com")
+        status, result = self.request("GET", f"/api/users?q={quote('Книжный')}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(all("email" not in user for user in result["users"]))
+        status, result = self.request("GET", "/api/users?q=not-a-real-name")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["users"], [])
+
     def test_social_routes_require_auth_for_following(self):
         first = self.register("social-auth-first@example.com")
         self.request("POST", "/api/logout", {})
@@ -1304,7 +1317,7 @@ class BiblioServerTests(unittest.TestCase):
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("Biblio", response.read().decode("utf-8"))
-        for path in ("/catalog", "/authors", "/club", "/games/dnd", "/games/dnd/play", "/library", "/settings"):
+        for path in ("/catalog", "/authors", "/club", "/games/dnd", "/games/dnd/play", "/library", "/settings", "/community", "/users/123"):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 page = response.read().decode("utf-8")

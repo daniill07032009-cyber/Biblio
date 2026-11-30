@@ -17,8 +17,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=18" />
-    <script src="/script.js?v=20" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=19" />
+    <script src="/script.js?v=21" defer></script>
   </head>
   <body>
     <div class="announcement">
@@ -38,6 +38,7 @@
         <a href="/catalog" data-page-link="catalog">Каталог</a>
         <a href="/authors" data-page-link="authors">Авторы</a>
         <a href="/photographers" data-page-link="photographers">Фотографы</a>
+        <a href="/community" data-page-link="community">Сообщество</a>
         <a href="/club" data-page-link="club">Книжный клуб</a>
         <a href="/games" data-page-link="games">Игры</a>
         <a href="/library" data-page-link="library" id="library-nav-link">Моя библиотека</a>
@@ -76,6 +77,39 @@
     </header>
 
     <main>
+      <section class="community-page section-wrap" id="community-page" hidden>
+        <div class="section-heading community-heading">
+          <div>
+            <span class="eyebrow">Люди, идеи и новые знакомства</span>
+            <h1>Сообщество Biblio</h1>
+            <p>Находи читателей, авторов и фотографов. Подписывайся на интересных людей и следи за их обновлениями.</p>
+          </div>
+        </div>
+        <div class="community-toolbar">
+          <label class="community-search">Поиск участников
+            <input id="community-search" type="search" maxlength="80" placeholder="Имя или описание профиля" autocomplete="off" />
+          </label>
+          <span id="community-result-count" class="catalog-result-count" aria-live="polite"></span>
+        </div>
+        <div class="community-grid" id="community-people" aria-live="polite"></div>
+        <p class="community-empty" id="community-empty" hidden>Пока никого не нашли. Попробуй изменить запрос.</p>
+        <div class="community-notifications" id="community-notifications">
+          <div class="section-heading section-heading--compact">
+            <div><span class="eyebrow">Твои обновления</span><h2>Уведомления</h2></div>
+            <span id="community-unread-count" class="community-unread"></span>
+          </div>
+          <div id="community-notification-list" class="community-notification-list"></div>
+        </div>
+      </section>
+
+      <section class="public-profile-page section-wrap" id="public-profile-page" hidden>
+        <a class="text-link community-back-link" href="/community">← Вернуться в сообщество</a>
+        <div id="public-profile-content" class="public-profile-content" aria-live="polite">
+          <p class="community-empty">Загружаем профиль…</p>
+        </div>
+        <div id="public-profile-social-list" class="community-grid" hidden></div>
+      </section>
+
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero__copy">
           <span class="eyebrow"><span class="eyebrow__dot"></span> Твоя следующая любимая книга</span>
