@@ -1089,6 +1089,65 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
 
+    def test_reading_stats_and_personalized_recommendations(self):
+        self.register("reading-insights@example.com")
+        first = self.request("POST", "/api/books", {
+            "title": "Любимая фантастика", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "tags": ["космос", "приключения"], "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        candidate = self.request("POST", "/api/books", {
+            "title": "Другая фантастика", "author": "Другой автор", "genre": "Фантастика",
+            "age_rating": "12+", "tags": ["космос"], "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        self.request("PUT", f"/api/library/{first['id']}", {
+            "status": "completed", "chapter": 0, "is_favorite": True
+        })
+        status, result = self.request("GET", "/api/reading/stats")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books_in_library"], 1)
+        self.assertEqual(result["completed_books"], 1)
+        self.assertEqual(result["favorite_books"], 1)
+        self.assertEqual(result["chapters_read"], 1)
+        status, result = self.request("GET", "/api/reading/recommendations")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"][0]["id"], candidate["id"])
+        self.assertNotIn(first["id"], [book["id"] for book in result["books"]])
+
+    def test_mongodb_reading_stats_and_recommendations(self):
+        uri = "mongodb://biblio-reading-insights-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-reading-insights@example.com")
+            first = self.request("POST", "/api/books", {
+                "title": "Mongo любимая", "author": "Автор", "genre": "Фантастика",
+                "age_rating": "12+", "tags": ["космос"], "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            candidate = self.request("POST", "/api/books", {
+                "title": "Mongo похожая", "author": "Автор 2", "genre": "Фантастика",
+                "age_rating": "12+", "tags": ["космос"], "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            self.request("PUT", f"/api/library/{first['id']}", {
+                "status": "completed", "chapter": 0, "is_favorite": True
+            })
+            status, result = self.request("GET", "/api/reading/stats")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["completed_books"], 1)
+            status, result = self.request("GET", "/api/reading/recommendations")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["books"][0]["id"], candidate["id"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_reader_bookmarks_create_update_delete_and_are_private(self):
         author = self.register("bookmark-author@example.com")
         status, result = self.request("POST", "/api/books", {
