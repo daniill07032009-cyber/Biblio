@@ -2075,7 +2075,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
 
-        quote_match = re.fullmatch(r"/api/books/(\\d+)/quotes", path)
+        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
         if quote_match:
             user = self.current_user_mongo(db, required=True)
             book_id = int(quote_match.group(1))
@@ -2113,7 +2113,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             })
             return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
 
-        review_match = re.fullmatch(r"/api/books/        quote_match = re.fullmatch(r"/api/books/(\\d+)/quotes", path)
+        review_match = re.fullmatch(r"/api/books/        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
         if quote_match:
             user = self.current_user(db, required=True)
             book_id = int(quote_match.group(1))

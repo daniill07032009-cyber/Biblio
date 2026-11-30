@@ -1108,7 +1108,7 @@ function getSelectedReaderQuote() {
   const root = document.querySelector("#reader-chapters");
   if (!selection || selection.isCollapsed || !root || !selection.anchorNode || !selection.focusNode) return "";
   if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return "";
-  return selection.toString().replace(/\\s+/g, " ").trim().slice(0, 1200);
+  return selection.toString().replace(/\s+/g, " ").trim().slice(0, 1200);
 }
 
 function syncReaderQuoteSelection() {
