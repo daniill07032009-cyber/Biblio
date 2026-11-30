@@ -25,6 +25,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from photographers_api import dispatch_photographers_api
+from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
+from chess_online_api import dispatch_chess_api
+from bunker_online_api import dispatch_bunker_api
 
 
 ROOT = Path(__file__).resolve().parent
@@ -70,6 +73,18 @@ GAME_CATALOG_SEED = (
         ),
         "cover_symbol": "☢",
         "cover_theme": "bunker",
+    },
+    {
+        "slug": "chess",
+        "title": "Шахматы",
+        "description": (
+            "Классические шахматы для двух игроков Biblio. Создавай комнату, приглашай "
+            "соперника по коду и играй с полной проверкой правил: рокировка, взятие на "
+            "проходе, превращение пешки, шах, мат, пат и ничья. Ходы синхронизируются "
+            "между участниками, а партия сохраняется при переподключении."
+        ),
+        "cover_symbol": "♟",
+        "cover_theme": "chess",
     },
 )
 GAME_CATALOG_PRESENCE_SECONDS = 45
@@ -148,6 +163,10 @@ def initialize_db():
         db.games.create_index([("id", ASCENDING)], unique=True)
         db.games.create_index([("access", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.games.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
+        db.chess_rooms.create_index([("code", ASCENDING)], unique=True)
+        db.chess_rooms.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
+        db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
+        db.bunker_rooms.create_index([("updated_at", DESCENDING)])
         db.game_participants.create_index([("game_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
         db.book_ratings.create_index(
             [("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True
@@ -317,9 +336,30 @@ def initialize_db():
                 access TEXT NOT NULL DEFAULT 'public' CHECK (access IN ('public', 'private', 'invite_only')),
                 join_code TEXT NOT NULL DEFAULT '',
                 combat_state TEXT NOT NULL DEFAULT '{}',
+                game_mode TEXT NOT NULL DEFAULT 'gm',
+                scenario_id TEXT NOT NULL DEFAULT 'ashfall',
+                story_state TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                 updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE TABLE IF NOT EXISTS chess_rooms (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                white_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                white_name TEXT NOT NULL,
+                black_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                black_name TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK (status IN ('waiting', 'active', 'finished')),
+                fen TEXT NOT NULL,
+                moves_json TEXT NOT NULL DEFAULT '[]',
+                result TEXT NOT NULL DEFAULT '',
+                draw_offer_by INTEGER,
+                time_control TEXT NOT NULL DEFAULT '10+0',
+                clock_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS chess_rooms_status_updated_idx ON chess_rooms(status, updated_at DESC);
             CREATE TABLE IF NOT EXISTS game_participants (
                 id INTEGER PRIMARY KEY,
                 game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
@@ -501,6 +541,13 @@ def initialize_db():
             if name not in columns:
                 db.execute(f"ALTER TABLE books ADD COLUMN {name} {declaration}")
         game_columns = {row["name"] for row in db.execute("PRAGMA table_info(games)")}
+        for name, declaration in (
+            ("game_mode", "TEXT NOT NULL DEFAULT 'gm'"),
+            ("scenario_id", "TEXT NOT NULL DEFAULT 'ashfall'"),
+            ("story_state", "TEXT NOT NULL DEFAULT '{}'"),
+        ):
+            if name not in game_columns:
+                db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
         if "catalog_game_slug" not in game_columns:
             db.execute("ALTER TABLE games ADD COLUMN catalog_game_slug TEXT REFERENCES game_catalog(slug)")
         character_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_characters)")}
@@ -695,6 +742,52 @@ def game_character_stats(payload, existing=None):
     if stats["hp"] > stats["max_hp"]:
         raise APIError(HTTPStatus.BAD_REQUEST, "Текущее здоровье не может быть выше максимального.")
     return stats
+
+
+def dispatch_dnd_solo_story(handler, db, method, path, api_error, mongodb_enabled):
+    match = re.fullmatch(r"/api/games/(\d+)/story", path)
+    if not match:
+        raise api_error(HTTPStatus.NOT_FOUND, "Приключение не найдено.")
+    if method != "POST":
+        raise api_error(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+    user = handler.current_user_mongo(db, required=True) if mongodb_enabled else handler.current_user(db, required=True)
+    game_id = int(match.group(1))
+    game = db.games.find_one({"id": game_id}) if mongodb_enabled else db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
+    if game is None:
+        raise api_error(HTTPStatus.NOT_FOUND, "Комната не найдена.")
+    mode = game.get("game_mode", "gm") if mongodb_enabled else game["game_mode"]
+    owner_id = game["owner_id"]
+    if mode != "solo":
+        raise api_error(HTTPStatus.BAD_REQUEST, "Автоматический сценарий доступен только в режиме без ведущего.")
+    if owner_id != user["id"]:
+        raise api_error(HTTPStatus.FORBIDDEN, "Управлять одиночным приключением может только его создатель.")
+    hero = db.game_characters.find_one({"game_id": game_id, "user_id": user["id"]}) if mongodb_enabled else db.execute(
+        "SELECT * FROM game_characters WHERE game_id = ? AND user_id = ?", (game_id, user["id"])
+    ).fetchone()
+    if hero is None:
+        raise api_error(HTTPStatus.CONFLICT, "Сначала создай персонажа.")
+    if not mongodb_enabled:
+        hero = dict(hero)
+    payload = handler.read_json()
+    choice_id = str(payload.get("choice_id") or "").strip()
+    if not choice_id:
+        raise api_error(HTTPStatus.BAD_REQUEST, "Выбери действие для продолжения сцены.")
+    try:
+        raw_state = game.get("story_state") if mongodb_enabled else game["story_state"]
+        state = raw_state if isinstance(raw_state, dict) else json.loads(raw_state or "{}")
+        if not state:
+            scenario_id = game.get("scenario_id", "ashfall") if mongodb_enabled else game["scenario_id"]
+            state = dnd_solo_initial_state(scenario_id)
+        updated = dnd_solo_transition(state, choice_id, hero)
+    except (ValueError, TypeError, KeyError) as error:
+        raise api_error(HTTPStatus.BAD_REQUEST, str(error) or "Не удалось продолжить приключение.")
+    now = utc_timestamp()
+    if mongodb_enabled:
+        db.games.update_one({"id": game_id, "owner_id": user["id"]}, {"$set": {"story_state": updated, "updated_at": now}})
+    else:
+        db.execute("UPDATE games SET story_state = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+                   (json.dumps(updated, ensure_ascii=False), now, game_id, user["id"]))
+    return {"story_state": updated}, HTTPStatus.OK, []
 
 
 def game_record_row(game, user_id=None):
@@ -1338,6 +1431,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_mongo_api(self, db, method, path, query=None):
         query = query or {}
+        if path.startswith("/api/bunker/"):
+            return dispatch_bunker_api(self, db, method, path, APIError, True)
+        if path.startswith("/api/chess/"):
+            return dispatch_chess_api(self, db, method, path, APIError, True)
+        if re.fullmatch(r"/api/games/\\d+/story", path):
+            return dispatch_dnd_solo_story(self, db, method, path, APIError, True)
         if path.startswith("/api/photographers"):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
@@ -2750,6 +2849,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        if re.fullmatch(r"/api/games/\\d+/story", path):
+            return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
+        if path.startswith("/api/chess/"):
+            return dispatch_chess_api(self, db, method, path, APIError, False)
         if method == "GET" and path == "/api/authors":
             rows = db.execute(
                 """
@@ -4372,7 +4475,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
         path = unquote(request_path)
         if path in ("", "/"):
             path = "/index.html"
-        candidate = (ROOT / path.lstrip("/")).resolve()
+        if path.rstrip("/") == "/games/bunker-online/play":
+            candidate = ROOT / "games" / "bunker-online.html"
+        else:
+            candidate = (ROOT / path.lstrip("/")).resolve()
         if not candidate.is_file() and (
             path.rstrip("/") in {
                 "/catalog",
