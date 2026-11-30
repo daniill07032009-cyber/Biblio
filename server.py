@@ -807,6 +807,18 @@ def game_record_row(game, user_id=None):
     name = (game.get("name") or game.get("title") or game.get("room_name") or "Новая комната").strip() or "Новая комната"
     title = (game.get("title") or game.get("name") or game.get("room_name") or name).strip() or name
     room_name = (game.get("room_name") or game.get("name") or game.get("title") or name).strip() or name
+    raw_story_state = game.get("story_state") or {}
+    if isinstance(raw_story_state, str):
+        try:
+            raw_story_state = json.loads(raw_story_state)
+        except (TypeError, ValueError):
+            raw_story_state = {}
+    raw_combat = game.get("combat") or game.get("combat_state") or None
+    if isinstance(raw_combat, str):
+        try:
+            raw_combat = json.loads(raw_combat)
+        except (TypeError, ValueError):
+            raw_combat = None
     result = {
         "id": game["id"],
         "owner_id": game.get("owner_id"),
@@ -816,7 +828,8 @@ def game_record_row(game, user_id=None):
         "catalog_game_slug": game.get("catalog_game_slug", ""),
         "game_mode": game.get("game_mode", "gm") or "gm",
         "scenario_id": game.get("scenario_id", "ashfall") or "ashfall",
-        "story_state": game.get("story_state") or {},
+        "story_state": raw_story_state,
+        "combat": raw_combat,
         "description": game.get("description", ""),
         "access": normalize_game_access(game.get("access", "public")),
         "join_code": game.get("join_code", "") or "",
@@ -2522,6 +2535,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "title": game.get("title") or game.get("name") or game.get("room_name") or "Новая комната",
                     "room_name": game.get("room_name") or game.get("name") or game.get("title") or "Новая комната",
                     "catalog_game_slug": game.get("catalog_game_slug", ""),
+                    "game_mode": game.get("game_mode", "gm"),
+                    "scenario_id": game.get("scenario_id", "ashfall"),
+                    "story_state": game.get("story_state") or {},
+                    "combat": game.get("combat_state") or None,
                     "description": game.get("description", ""),
                     "access": game.get("access", "public"),
                     "join_code": game.get("join_code", ""),
@@ -2582,6 +2599,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "title": game.get("title") or game.get("name") or game.get("room_name") or "Новая комната",
                     "room_name": game.get("room_name") or game.get("name") or game.get("title") or "Новая комната",
                     "catalog_game_slug": game.get("catalog_game_slug", ""),
+                    "game_mode": game.get("game_mode", "gm"),
+                    "scenario_id": game.get("scenario_id", "ashfall"),
+                    "story_state": game.get("story_state") or {},
+                    "combat": game.get("combat_state") or None,
                     "description": game.get("description", ""),
                     "access": game.get("access", "public"),
                     "join_code": game.get("join_code", ""),
