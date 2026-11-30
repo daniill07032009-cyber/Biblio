@@ -536,8 +536,13 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.assertEqual(result["character"]["name"], "Элин")
-        self.assertEqual(result["character"]["strength"], 16)
-        self.assertEqual(result["character"]["hp"], 18)
+        self.assertEqual(result["character"]["race"], "Человек")
+        for ability in ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"):
+            self.assertGreaterEqual(result["character"][ability], 3)
+            self.assertLessEqual(result["character"][ability], 18)
+        self.assertEqual(result["character"]["hp"], result["character"]["max_hp"])
+        self.assertEqual(result["character"]["hp"], max(1, 10 + (result["character"]["constitution"] - 10) // 2))
+        self.assertEqual(result["character"]["armor_class"], 10)
         status, result = self.request("GET", f"/api/games/{game_id}")
         self.assertEqual(status, 200)
         self.assertTrue(result["game"]["is_member"])
@@ -864,7 +869,9 @@ class BiblioServerTests(unittest.TestCase):
                 {"name": "Свет", "class_name": "Маг", "race": "Эльф", "wisdom": 14},
             )
             self.assertEqual(status, 201)
-            self.assertEqual(result["character"]["wisdom"], 14)
+            self.assertGreaterEqual(result["character"]["wisdom"], 3)
+            self.assertLessEqual(result["character"]["wisdom"], 18)
+            self.assertEqual(result["character"]["hp"], result["character"]["max_hp"])
 
             self.request("POST", "/api/logout", {})
             status, result = self.request(
@@ -2356,6 +2363,22 @@ class BiblioServerTests(unittest.TestCase):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 self.assertIn(marker, response.read().decode("utf-8"))
+
+
+    def test_dnd_character_creation_races_and_random_stats(self):
+        self.assertEqual(len(server.DND_CHARACTER_RACES), 70)
+        self.assertEqual(len(set(server.DND_CHARACTER_RACES)), 70)
+        self.assertEqual(server.validate_dnd_race("Эльф"), "Эльф")
+        with self.assertRaises(server.APIError):
+            server.validate_dnd_race("Несуществующая раса")
+        with patch("server.secrets.randbelow", return_value=5):
+            stats = server.generate_random_character_stats()
+        for ability in ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"):
+            self.assertEqual(stats[ability], 18)
+        self.assertEqual(stats["hp"], 14)
+        self.assertEqual(stats["max_hp"], 14)
+        self.assertEqual(stats["armor_class"], 10)
+
 
 
 if __name__ == "__main__":
