@@ -1,0 +1,25 @@
+/* Bunker Online — refreshed dark survival-game interface. */
+:root{--bg:#090f0c;--panel:#121d17;--panel2:#18271e;--line:#2b4032;--text:#edf4e9;--muted:#a1b2a2;--acid:#d0eb87;--red:#e17a68;--gold:#e7bd79;--radius:20px}
+body{background:radial-gradient(ellipse at 50% -24%,#304a34 0,#17251b 42%,#080e0b 100%);color:var(--text);font-family:'DM Sans',sans-serif}
+header{height:72px;border-bottom:1px solid rgba(176,207,165,.16);background:rgba(8,15,11,.88);backdrop-filter:blur(18px);padding-inline:max(16px,calc((100% - 1180px)/2))}
+.brand{font-size:24px;letter-spacing:.1em}.brand b{color:var(--acid)}
+main{padding:34px 20px 80px}
+.hero{max-width:800px;margin:30px auto 36px}.hero h1{letter-spacing:-.025em;text-shadow:0 12px 45px rgba(0,0,0,.35)}
+.panel{padding:clamp(17px,2.5vw,25px);border:1px solid rgba(174,204,163,.15);border-radius:var(--radius);background:linear-gradient(145deg,rgba(24,39,30,.98),rgba(15,26,19,.98));box-shadow:0 14px 38px rgba(0,0,0,.18)}
+.grid,.game-grid{gap:18px}.field{gap:8px}.field input,.field select,.chat-input{min-height:46px;border:1px solid #344b39;border-radius:12px;background:#0b150f;color:var(--text);padding:11px 14px;outline:none}
+.field input:focus,.field select:focus,.chat-input:focus{border-color:var(--acid);box-shadow:0 0 0 3px rgba(208,235,135,.1)}
+.btn{min-height:44px;padding:11px 17px;border:1px solid transparent;border-radius:12px;font-weight:800;letter-spacing:.035em;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.btn:hover{transform:translateY(-2px);box-shadow:0 9px 22px rgba(0,0,0,.22)}
+.btn.primary{background:var(--acid);color:#172016}.btn.primary:hover{background:#e0f3a8}
+.btn.secondary{border-color:#3a5240;background:#1b2b20;color:#e4efdf}.btn.secondary:hover{background:#263b2b;border-color:#64815c}
+.btn.danger{background:#a94f43;color:#fff}.btn.danger:hover{background:#c05d4e}
+.pill,.room-code{border:1px solid #3a503d;border-radius:999px;background:#1b2b20;color:#d9e8d1;padding:6px 11px}
+.notice,.event{border:1px solid rgba(208,235,135,.25);border-radius:14px;background:rgba(208,235,135,.08);padding:14px;color:#e6f0dc}
+.players,.cards,.scenario-grid,.difficulty,.actions{gap:10px}
+.players>*,.cards>*{border:1px solid rgba(174,204,163,.15);border-radius:14px;background:#0d1811}
+.chat-log{border:1px solid #2b4032;border-radius:14px;background:#0a130d;padding:12px}
+.chat-row{gap:8px}.chat-row .btn{min-width:46px}
+.sub,.hint{color:var(--muted)}
+.hidden{display:none!important}
+@media(max-width:760px){header{height:62px;padding-inline:14px}.status{font-size:9px}main{padding:22px 13px 54px}.hero{margin:18px auto 24px}.hero h1{font-size:clamp(38px,12vw,58px)}.grid,.game-grid{grid-template-columns:minmax(0,1fr);gap:13px}.panel{padding:15px;border-radius:16px}.actions{display:grid;grid-template-columns:1fr}.btn{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
