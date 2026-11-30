@@ -3817,6 +3817,7 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .admin-delete{background:#a9433c!important;color:white!important;border-color:#a9433c!important}
 .admin-empty,.admin-access-denied{color:var(--muted,#777);padding:12px 0}
 .admin-access-denied{color:#b44b42}
+.admin-panel-link[hidden]{display:none}
 .admin-panel-link{display:inline-flex;align-items:center;padding:9px 13px;border-radius:10px;background:var(--surface,#fff);border:1px solid var(--line,#dedbd2);font-size:13px;text-decoration:none;color:inherit}
 .report-site-button{cursor:pointer;font:inherit}
 .report-site-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
