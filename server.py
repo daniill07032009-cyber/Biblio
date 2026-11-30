@@ -1342,6 +1342,43 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
             )
+        if method == "GET" and path == "/api/authors":
+            grouped = list(db.books.aggregate([
+                {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
+                {"$group": {
+                    "_id": "$owner_id",
+                    "book_count": {"$sum": 1},
+                    "author_names": {"$addToSet": "$author"},
+                }},
+                {"$sort": {"book_count": -1, "_id": 1}},
+                {"$limit": 100},
+            ]))
+            author_ids = [item["_id"] for item in grouped]
+            users = {
+                person["id"]: person
+                for person in db.users.find(
+                    {"id": {"$in": author_ids}},
+                    {"id": 1, "display_name": 1, "avatar_url": 1, "bio": 1},
+                )
+            } if author_ids else {}
+            authors = []
+            for item in grouped:
+                person = users.get(item["_id"])
+                if not person:
+                    continue
+                authors.append({
+                    "id": person["id"],
+                    "display_name": person.get("display_name", ""),
+                    "avatar_url": person.get("avatar_url", ""),
+                    "bio": person.get("bio", ""),
+                    "book_count": item["book_count"],
+                    "author_names": sorted({
+                        name.strip() for name in item.get("author_names", [])
+                        if isinstance(name, str) and name.strip()
+                    }),
+                })
+            return {"authors": authors}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/me":
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
@@ -2713,6 +2750,32 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        if method == "GET" and path == "/api/authors":
+            rows = db.execute(
+                """
+                SELECT users.id, users.display_name, users.avatar_url, users.bio,
+                    COUNT(books.id) AS book_count,
+                    GROUP_CONCAT(DISTINCT TRIM(books.author)) AS author_names
+                FROM books
+                JOIN users ON users.id = books.owner_id
+                WHERE books.status = 'published' AND TRIM(books.author) <> ''
+                GROUP BY users.id
+                ORDER BY book_count DESC, users.display_name COLLATE NOCASE ASC
+                LIMIT 100
+                """
+            ).fetchall()
+            return {
+                "authors": [
+                    {
+                        **{key: row[key] for key in ("id", "display_name", "avatar_url", "bio", "book_count")},
+                        "author_names": sorted({
+                            name.strip() for name in (row["author_names"] or "").split(",")
+                            if name.strip()
+                        }),
+                    }
+                    for row in rows
+                ]
+            }, HTTPStatus.OK, []
         if path.startswith("/api/photographers"):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, False,
