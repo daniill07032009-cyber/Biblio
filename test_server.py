@@ -1557,8 +1557,6 @@ class BiblioServerTests(unittest.TestCase):
             "chapter": 1, "quote": "x" * 1201
         })
         self.assertEqual(status, 400)
-        self.request("POST", "/api/logout", {})
-        self.register("bookmark-reader@example.com")
         status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
             "chapter": 9, "note": ""
         })
