@@ -1107,7 +1107,7 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["my_review"]["content"], "Очень понравилась история!")
-        self.assertEqual(result["reviews"][0]["author"]["display_name"], "review-reader")
+        self.assertEqual(result["reviews"][0]["author"]["display_name"], "Книжный читатель")
         status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Новый текст отзыва"})
         self.assertEqual(status, 200)
         status, result = self.request("GET", f"/api/books/{book_id}/reviews")
