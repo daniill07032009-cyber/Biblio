@@ -3696,3 +3696,14 @@ body.chess-home-mode { background:#0d1511; color:#f1eee5; }
   .reading-history-item { align-items: flex-start; padding: 12px; }
   .reading-history-item__meta { max-width: 110px; white-space: nowrap; }
 }
+
+
+.reader-bookmark-note-editor { display: grid; gap: 7px; margin: 0 0 12px; }
+.reader-bookmark-note-editor > span { color: var(--muted, #777); font-size: 12px; font-weight: 600; }
+.reader-bookmark-note-editor textarea {
+  width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px;
+  border: 1px solid var(--line, #e5e0da); border-radius: 10px;
+  background: var(--surface, #fff); color: var(--text, #292521);
+  font: inherit; font-size: 13px; line-height: 1.5;
+}
+.reader-bookmark-note-editor textarea:focus { outline: 2px solid color-mix(in srgb, var(--green, #49604e) 35%, transparent); outline-offset: 1px; }

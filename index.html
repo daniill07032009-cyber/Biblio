@@ -760,9 +760,13 @@
       <div class="reader-chapter-list" id="reader-chapters"></div>
       <section class="reader-bookmarks" id="reader-bookmarks">
         <div class="reader-bookmarks__heading">
-          <strong>Закладки</strong>
-          <button class="button button--secondary" id="reader-add-bookmark" type="button">Сохранить эту главу</button>
+          <strong>Закладки и заметки</strong>
+          <button class="button button--secondary" id="reader-add-bookmark" type="button">Сохранить главу</button>
         </div>
+        <label class="reader-bookmark-note-editor" for="reader-bookmark-note-input">
+          <span>Заметка к главе <span id="reader-bookmark-note-chapter">1</span></span>
+          <textarea id="reader-bookmark-note-input" maxlength="300" rows="2" placeholder="Запиши мысль, цитату или то, к чему хочешь вернуться..."></textarea>
+        </label>
         <div class="reader-bookmarks__list" id="reader-bookmarks-list"></div>
       </section>
       <div class="reader-completion-actions">

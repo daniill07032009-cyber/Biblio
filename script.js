@@ -304,6 +304,7 @@ let editingBookId = null;
 let authMode = "login";
 let activeReaderBook = null;
 let activeReaderChapter = 0;
+let activeReaderBookmarks = [];
 let gameCatalogGames = [];
 let activeCatalogGameSlug = "";
 let catalogPresenceTimer = 0;
@@ -1096,23 +1097,38 @@ function renderReaderChapter() {
   const isLastChapter = activeReaderChapter === chapters.length - 1;
   document.querySelector("#reader-mark-read").hidden = isCompleted || !isLastChapter;
   document.querySelector("#reader-mark-unread").hidden = !isCompleted;
+  syncReaderBookmarkEditor();
   saveReadingPosition(activeReaderBook);
 }
 
+function syncReaderBookmarkEditor() {
+  const input = document.querySelector("#reader-bookmark-note-input");
+  const chapterLabel = document.querySelector("#reader-bookmark-note-chapter");
+  const button = document.querySelector("#reader-add-bookmark");
+  if (!input || !button) return;
+  const bookmark = activeReaderBookmarks.find((item) => item.chapter === activeReaderChapter);
+  input.value = bookmark?.note || "";
+  if (chapterLabel) chapterLabel.textContent = String(activeReaderChapter + 1);
+  button.textContent = bookmark ? "Обновить закладку" : "Сохранить главу";
+}
 
 async function refreshReaderBookmarks() {
   const panel = document.querySelector("#reader-bookmarks");
   const list = document.querySelector("#reader-bookmarks-list");
   if (!panel || !list) return;
   if (!currentUser || !activeReaderBook) {
+    activeReaderBookmarks = [];
     panel.hidden = true;
+    syncReaderBookmarkEditor();
     return;
   }
   panel.hidden = false;
   try {
     const result = await api(`/api/books/${activeReaderBook.id}/bookmarks`);
+    activeReaderBookmarks = Array.isArray(result.bookmarks) ? result.bookmarks : [];
+    syncReaderBookmarkEditor();
     list.replaceChildren();
-    result.bookmarks.forEach((bookmark) => {
+    activeReaderBookmarks.forEach((bookmark) => {
       const row = createElement("div", "reader-bookmark-row");
       const open = createElement("button", "reader-bookmark-open", `Глава ${bookmark.chapter + 1}`);
       open.type = "button";
@@ -1142,6 +1158,8 @@ async function refreshReaderBookmarks() {
     });
     if (!result.bookmarks.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
   } catch (error) {
+    activeReaderBookmarks = [];
+    syncReaderBookmarkEditor();
     list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
   }
 }
@@ -1152,6 +1170,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     return;
   }
   activeReaderBook = book;
+  activeReaderBookmarks = [];
   document.querySelector("#reader-title").textContent = book.title;
   document.querySelector("#reader-author").textContent =
     `${book.author} · ${book.genre} · ${book.age_rating}`;
@@ -3632,12 +3651,13 @@ document.querySelector("#reader-add-bookmark").addEventListener("click", async (
   const button = document.querySelector("#reader-add-bookmark");
   button.disabled = true;
   try {
+    const note = document.querySelector("#reader-bookmark-note-input").value.trim();
     await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
       method: "POST",
-      body: JSON.stringify({ chapter: activeReaderChapter, note: "" }),
+      body: JSON.stringify({ chapter: activeReaderChapter, note }),
     });
     await refreshReaderBookmarks();
-    showToast(`Закладка сохранена: глава ${activeReaderChapter + 1}`);
+    showToast(`Глава ${activeReaderChapter + 1}: закладка и заметка сохранены`);
   } catch (error) {
     showToast(error.message);
   } finally {
