@@ -2563,3 +2563,10 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   .photographer-feed-card__image-link img { aspect-ratio:5/4; }
 }
 
+
+
+/* Stage 4 — author directory profiles */
+.author-card { color: inherit; text-decoration: none; }
+.author-avatar { overflow: hidden; }
+.author-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.author-card__aliases { display: block; margin-top: 3px; color: var(--muted, #777); font-size: 10px; line-height: 1.4; }
