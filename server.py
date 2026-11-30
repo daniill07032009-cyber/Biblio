@@ -159,6 +159,8 @@ def initialize_db():
         db.reading_goals.create_index([("user_id", ASCENDING), ("year", ASCENDING)], unique=True)
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
         db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
+        db.book_quotes.create_index([("id", ASCENDING)], unique=True)
+        db.book_quotes.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.book_reviews.create_index([("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
         db.book_reviews.create_index([("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
@@ -325,6 +327,16 @@ def initialize_db():
                 PRIMARY KEY (user_id, book_id, chapter)
             );
             CREATE INDEX IF NOT EXISTS bookmarks_book_chapter_idx ON bookmarks(book_id, chapter);
+            CREATE TABLE IF NOT EXISTS book_quotes (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                chapter INTEGER NOT NULL CHECK (chapter >= 0),
+                quote TEXT NOT NULL CHECK (length(quote) BETWEEN 1 AND 1200),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            );
+            CREATE INDEX IF NOT EXISTS book_quotes_user_book_created_idx
+                ON book_quotes(user_id, book_id, created_at DESC);
             CREATE TABLE IF NOT EXISTS book_ratings (
                 id INTEGER PRIMARY KEY,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -2063,7 +2075,89 @@ class BiblioHandler(BaseHTTPRequestHandler):
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
 
-        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        quote_match = re.fullmatch(r"/api/books/(\\d+)/quotes", path)
+        if quote_match:
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(quote_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"chapters": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "GET":
+                items = list(db.book_quotes.find(selector).sort("created_at", DESCENDING).limit(200))
+                return {"quotes": [{
+                    "id": item["id"], "chapter": item["chapter"],
+                    "quote": item["quote"], "created_at": item.get("created_at", ""),
+                } for item in items]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            if method == "DELETE":
+                quote_id = data.get("id", "")
+                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
+                db.book_quotes.delete_one({**selector, "id": quote_id})
+                return {"ok": True}, HTTPStatus.OK, []
+            chapter = data.get("chapter")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < len(book.get("chapters", [])):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            quote = data.get("quote", "")
+            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
+            quote = quote.strip()
+            quote_id = secrets.token_hex(12)
+            now = utc_timestamp()
+            db.book_quotes.insert_one({
+                "id": quote_id, **selector, "chapter": chapter,
+                "quote": quote, "created_at": now,
+            })
+            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
+
+        review_match = re.fullmatch(r"/api/books/        quote_match = re.fullmatch(r"/api/books/(\\d+)/quotes", path)
+        if quote_match:
+            user = self.current_user(db, required=True)
+            book_id = int(quote_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "GET":
+                rows = db.execute(
+                    "SELECT id, chapter, quote, created_at FROM book_quotes "
+                    "WHERE user_id = ? AND book_id = ? ORDER BY created_at DESC LIMIT 200",
+                    selector,
+                ).fetchall()
+                return {"quotes": [dict(row) for row in rows]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            if method == "DELETE":
+                quote_id = data.get("id", "")
+                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
+                db.execute("DELETE FROM book_quotes WHERE id = ? AND user_id = ? AND book_id = ?", (quote_id, *selector))
+                return {"ok": True}, HTTPStatus.OK, []
+            chapter = data.get("chapter")
+            chapter_count = db.execute(
+                "SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)
+            ).fetchone()["total"]
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            quote = data.get("quote", "")
+            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
+            quote = quote.strip()
+            quote_id = secrets.token_hex(12)
+            now = utc_timestamp()
+            db.execute(
+                "INSERT INTO book_quotes (id, user_id, book_id, chapter, quote, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (quote_id, *selector, chapter, quote, now),
+            )
+            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
+
+        review_match = re.fullmatch(r"/api/books/        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
         if review_match:
             book_id = int(review_match.group(1))
             book = db.books.find_one({"id": book_id, "status": "published"}, {"owner_id": 1})

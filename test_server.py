@@ -1538,6 +1538,27 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
         self.assertEqual(result["bookmarks"], [])
+        status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+            "chapter": 1, "quote": "Это важный фрагмент текста."
+        })
+        self.assertEqual(status, 201)
+        quote_id = result["quote"]["id"]
+        status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["quotes"][0]["quote"], "Это важный фрагмент текста.")
+        self.request("POST", "/api/logout", {})
+        self.register("another-reader@example.com")
+        status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["quotes"], [])
+        status, result = self.request("DELETE", f"/api/books/{book_id}/quotes", {"id": quote_id})
+        self.assertEqual(status, 200)
+        status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+            "chapter": 1, "quote": "x" * 1201
+        })
+        self.assertEqual(status, 400)
+        self.request("POST", "/api/logout", {})
+        self.register("bookmark-reader@example.com")
         status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
             "chapter": 9, "note": ""
         })
@@ -1569,6 +1590,18 @@ class BiblioServerTests(unittest.TestCase):
             status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
             self.assertEqual(status, 200)
             self.assertEqual(result["bookmarks"][0]["note"], "Заметка")
+            status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+                "chapter": 0, "quote": "Mongo quote fragment"
+            })
+            self.assertEqual(status, 201)
+            quote_id = result["quote"]["id"]
+            status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["quotes"][0]["quote"], "Mongo quote fragment")
+            status, result = self.request("DELETE", f"/api/books/{book_id}/quotes", {"id": quote_id})
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+            self.assertEqual(result["quotes"], [])
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)

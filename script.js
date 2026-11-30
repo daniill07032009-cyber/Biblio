@@ -305,6 +305,7 @@ let authMode = "login";
 let activeReaderBook = null;
 let activeReaderChapter = 0;
 let activeReaderBookmarks = [];
+let activeReaderQuotes = [];
 let gameCatalogGames = [];
 let activeCatalogGameSlug = "";
 let catalogPresenceTimer = 0;
@@ -1098,7 +1099,31 @@ function renderReaderChapter() {
   document.querySelector("#reader-mark-read").hidden = isCompleted || !isLastChapter;
   document.querySelector("#reader-mark-unread").hidden = !isCompleted;
   syncReaderBookmarkEditor();
+  syncReaderQuoteSelection();
   saveReadingPosition(activeReaderBook);
+}
+
+function getSelectedReaderQuote() {
+  const selection = window.getSelection();
+  const root = document.querySelector("#reader-chapters");
+  if (!selection || selection.isCollapsed || !root || !selection.anchorNode || !selection.focusNode) return "";
+  if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return "";
+  return selection.toString().replace(/\\s+/g, " ").trim().slice(0, 1200);
+}
+
+function syncReaderQuoteSelection() {
+  const button = document.querySelector("#reader-save-quote");
+  const hint = document.querySelector("#reader-quote-hint");
+  if (!button) return;
+  const selected = getSelectedReaderQuote();
+  button.disabled = !currentUser || !activeReaderBook || !selected;
+  if (hint) {
+    hint.textContent = !currentUser
+      ? "Войди в Biblio, чтобы сохранять личные цитаты."
+      : selected
+        ? `Выделено символов: ${selected.length}. Можно сохранить фрагмент.`
+        : "Выдели фрагмент текста в главе, затем сохрани его сюда.";
+  }
 }
 
 function syncReaderBookmarkEditor() {
@@ -1110,6 +1135,52 @@ function syncReaderBookmarkEditor() {
   input.value = bookmark?.note || "";
   if (chapterLabel) chapterLabel.textContent = String(activeReaderChapter + 1);
   button.textContent = bookmark ? "Обновить закладку" : "Сохранить главу";
+}
+
+async function refreshReaderQuotes() {
+  const list = document.querySelector("#reader-quotes-list");
+  if (!list) return;
+  if (!currentUser || !activeReaderBook) {
+    activeReaderQuotes = [];
+    list.replaceChildren();
+    return;
+  }
+  try {
+    const result = await api(`/api/books/${activeReaderBook.id}/quotes`);
+    activeReaderQuotes = Array.isArray(result.quotes) ? result.quotes : [];
+    list.replaceChildren();
+    activeReaderQuotes.forEach((item) => {
+      const row = createElement("article", "reader-quote-row");
+      const quote = createElement("blockquote", "reader-quote-row__text", `“${item.quote}”`);
+      const footer = createElement("div", "reader-quote-row__footer");
+      const chapter = createElement("button", "reader-bookmark-open", `Глава ${item.chapter + 1}`);
+      chapter.type = "button";
+      chapter.addEventListener("click", () => {
+        activeReaderChapter = item.chapter;
+        renderReaderChapter();
+        document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      const remove = createElement("button", "reader-bookmark-remove", "Удалить");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Удалить сохранённую цитату");
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await api(`/api/books/${activeReaderBook.id}/quotes`, {
+            method: "DELETE", body: JSON.stringify({ id: item.id }),
+          });
+          await refreshReaderQuotes();
+          showToast("Цитата удалена");
+        } catch (error) { showToast(error.message); remove.disabled = false; }
+      });
+      footer.append(chapter, remove);
+      row.append(quote, footer);
+      list.append(row);
+    });
+    if (!activeReaderQuotes.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохранённые фрагменты появятся здесь."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+  }
 }
 
 async function refreshReaderBookmarks() {
@@ -1171,6 +1242,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
   }
   activeReaderBook = book;
   activeReaderBookmarks = [];
+  activeReaderQuotes = [];
   document.querySelector("#reader-title").textContent = book.title;
   document.querySelector("#reader-author").textContent =
     `${book.author} · ${book.genre} · ${book.age_rating}`;
@@ -1187,6 +1259,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
   renderReaderChapter();
   openDialog(readerDialog);
   await refreshReaderBookmarks();
+  await refreshReaderQuotes();
   if (updateHash && location.hash !== `#read/${book.id}`) {
     location.hash = `read/${book.id}`;
   }
@@ -3662,6 +3735,35 @@ document.querySelector("#reader-add-bookmark").addEventListener("click", async (
     showToast(error.message);
   } finally {
     button.disabled = false;
+  }
+});
+document.addEventListener("selectionchange", syncReaderQuoteSelection);
+document.querySelector("#reader-save-quote").addEventListener("click", async () => {
+  if (!activeReaderBook) return;
+  if (!currentUser) {
+    openDialog("auth-dialog", document.querySelector("#reader-save-quote"));
+    return;
+  }
+  const quote = getSelectedReaderQuote();
+  if (!quote) {
+    showToast("Сначала выдели фрагмент текста в главе.");
+    return;
+  }
+  const button = document.querySelector("#reader-save-quote");
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeReaderBook.id}/quotes`, {
+      method: "POST",
+      body: JSON.stringify({ chapter: activeReaderChapter, quote }),
+    });
+    window.getSelection()?.removeAllRanges();
+    syncReaderQuoteSelection();
+    await refreshReaderQuotes();
+    showToast("Цитата сохранена в твою коллекцию");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    syncReaderQuoteSelection();
   }
 });
 document.querySelector("#reader-mark-read").addEventListener("click", () => {
