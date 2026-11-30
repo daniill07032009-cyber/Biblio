@@ -744,6 +744,19 @@ def game_character_stats(payload, existing=None):
     return stats
 
 
+def normalize_dnd_game_setup(data, catalog_game_slug):
+    if catalog_game_slug != "dnd":
+        return "gm", "ashfall", {}
+    mode = str(data.get("game_mode") or "gm").strip().lower()
+    if mode not in {"gm", "solo"}:
+        raise APIError(HTTPStatus.BAD_REQUEST, "Выбери режим с ведущим или без ведущего.")
+    scenario_id = str(data.get("scenario_id") or "ashfall").strip()
+    if scenario_id not in DND_SOLO_SCENARIOS:
+        raise APIError(HTTPStatus.BAD_REQUEST, "Выбранный сценарий не найден.")
+    story_state = dnd_solo_initial_state(scenario_id) if mode == "solo" else {}
+    return mode, scenario_id, story_state
+
+
 def dispatch_dnd_solo_story(handler, db, method, path, api_error, mongodb_enabled):
     match = re.fullmatch(r"/api/games/(\d+)/story", path)
     if not match:
@@ -801,6 +814,9 @@ def game_record_row(game, user_id=None):
         "title": title,
         "room_name": room_name,
         "catalog_game_slug": game.get("catalog_game_slug", ""),
+        "game_mode": game.get("game_mode", "gm") or "gm",
+        "scenario_id": game.get("scenario_id", "ashfall") or "ashfall",
+        "story_state": game.get("story_state") or {},
         "description": game.get("description", ""),
         "access": normalize_game_access(game.get("access", "public")),
         "join_code": game.get("join_code", "") or "",
@@ -2586,6 +2602,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             access = normalize_game_access(data.get("access", "public"))
             join_code = str(data.get("join_code") or "").strip().upper()
             catalog_game_slug = data.get("catalog_game_slug")
+            game_mode, scenario_id, story_state = normalize_dnd_game_setup(data, catalog_game_slug)
+            if game_mode == "solo":
+                access = "private"
             if catalog_game_slug is not None:
                 if not isinstance(catalog_game_slug, str) or db.game_catalog.find_one(
                     {"slug": catalog_game_slug}, {"slug": 1}
@@ -2604,6 +2623,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "access": access,
                 "join_code": join_code,
                 "catalog_game_slug": catalog_game_slug,
+                "game_mode": game_mode,
+                "scenario_id": scenario_id,
+                "story_state": story_state,
                 "created_at": utc_timestamp(),
                 "updated_at": utc_timestamp(),
             }
@@ -4054,6 +4076,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             access = normalize_game_access(data.get("access", "public"))
             join_code = str(data.get("join_code") or "").strip().upper()
             catalog_game_slug = data.get("catalog_game_slug")
+            game_mode, scenario_id, story_state = normalize_dnd_game_setup(data, catalog_game_slug)
+            if game_mode == "solo":
+                access = "private"
             if catalog_game_slug is not None:
                 if not isinstance(catalog_game_slug, str) or db.execute(
                     "SELECT 1 FROM game_catalog WHERE slug = ?", (catalog_game_slug,)
@@ -4062,8 +4087,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if access in {"private", "invite_only"} and not join_code:
                 join_code = secrets.token_hex(4).upper()
             cursor = db.execute(
-                "INSERT INTO games (owner_id, name, title, room_name, description, access, join_code, catalog_game_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (user["id"], name, name, name, description, access, join_code, catalog_game_slug),
+                "INSERT INTO games (owner_id, name, title, room_name, description, access, join_code, catalog_game_slug, game_mode, scenario_id, story_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (user["id"], name, name, name, description, access, join_code, catalog_game_slug, game_mode, scenario_id, json.dumps(story_state, ensure_ascii=False)),
             )
             game_id = cursor.lastrowid
             db.execute(
