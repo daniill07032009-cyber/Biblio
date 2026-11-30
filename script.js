@@ -4461,8 +4461,11 @@ document.querySelector("#newsletter-form").addEventListener("submit", async (eve
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     event.preventDefault();
-    if (window.matchMedia("(max-width: 760px)").matches) searchBox.classList.add("is-open");
-    searchInput.focus();
+    if (location.pathname === "/search") {
+      document.querySelector("#global-search-input")?.focus();
+    } else {
+      location.assign("/search");
+    }
   }
 });
 
