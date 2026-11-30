@@ -133,6 +133,8 @@ def initialize_db():
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
         db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
+        db.book_reviews.create_index([("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+        db.book_reviews.create_index([("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
         db.books.create_index([("status", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.books.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
@@ -283,6 +285,16 @@ def initialize_db():
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                 UNIQUE(book_id, user_id)
             );
+            CREATE TABLE IF NOT EXISTS book_reviews (
+                id INTEGER PRIMARY KEY,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL CHECK (length(content) BETWEEN 5 AND 1500),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                UNIQUE(book_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS book_reviews_book_created_idx ON book_reviews(book_id, created_at DESC);
             CREATE TABLE IF NOT EXISTS games (
                 id INTEGER PRIMARY KEY,
                 owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1670,6 +1682,51 @@ class BiblioHandler(BaseHTTPRequestHandler):
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
 
+        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        if review_match:
+            book_id = int(review_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"owner_id": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            if method == "GET":
+                viewer = self.current_user_mongo(db)
+                reviews = list(db.book_reviews.find({"book_id": book_id}).sort("created_at", DESCENDING).limit(50))
+                users = {user["id"]: user for user in db.users.find(
+                    {"id": {"$in": [item["user_id"] for item in reviews]}},
+                    {"id": 1, "display_name": 1, "avatar_url": 1},
+                )}
+                serialized = [{
+                    "id": item["id"], "content": item["content"],
+                    "created_at": item.get("created_at", ""), "updated_at": item.get("updated_at", ""),
+                    "author": {
+                        "id": item["user_id"],
+                        "display_name": users.get(item["user_id"], {}).get("display_name", "Читатель"),
+                        "avatar_url": users.get(item["user_id"], {}).get("avatar_url", ""),
+                    },
+                } for item in reviews]
+                mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
+                return {"reviews": serialized, "total": db.book_reviews.count_documents({"book_id": book_id}), "my_review": mine}, HTTPStatus.OK, []
+            if method == "POST":
+                user = self.current_user_mongo(db, required=True)
+                if book["owner_id"] == user["id"]:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Автор не может оставлять отзыв на собственную книгу.")
+                content = self.read_json().get("content")
+                if not isinstance(content, str) or not 5 <= len(content.strip()) <= 1500:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Отзыв должен содержать от 5 до 1500 символов.")
+                now = utc_timestamp()
+                db.book_reviews.update_one(
+                    {"book_id": book_id, "user_id": user["id"]},
+                    {"$set": {"content": content.strip(), "updated_at": now},
+                     "$setOnInsert": {"book_id": book_id, "user_id": user["id"], "created_at": now}},
+                    upsert=True,
+                )
+                return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
+            if method == "DELETE":
+                user = self.current_user_mongo(db, required=True)
+                result = db.book_reviews.delete_one({"book_id": book_id, "user_id": user["id"]})
+                return {"ok": True, "deleted": bool(result.deleted_count)}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
             user = self.current_user_mongo(db, required=True)
@@ -3014,6 +3071,59 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 (*bookmark_selector, note.strip(), now, now),
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        if review_match:
+            book_id = int(review_match.group(1))
+            book = db.execute(
+                "SELECT owner_id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            if method == "GET":
+                viewer = self.current_user(db)
+                rows = db.execute(
+                    """
+                    SELECT reviews.id, reviews.user_id, reviews.content, reviews.created_at, reviews.updated_at,
+                           users.display_name
+                    FROM book_reviews AS reviews
+                    JOIN users ON users.id = reviews.user_id
+                    WHERE reviews.book_id = ?
+                    ORDER BY reviews.created_at DESC, reviews.id DESC LIMIT 50
+                    """,
+                    (book_id,),
+                ).fetchall()
+                serialized = [{
+                    "id": row["id"], "content": row["content"],
+                    "created_at": row["created_at"], "updated_at": row["updated_at"],
+                    "author": {"id": row["user_id"], "display_name": row["display_name"], "avatar_url": ""},
+                } for row in rows]
+                mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
+                total = db.execute("SELECT COUNT(*) AS total FROM book_reviews WHERE book_id = ?", (book_id,)).fetchone()["total"]
+                return {"reviews": serialized, "total": total, "my_review": mine}, HTTPStatus.OK, []
+            if method == "POST":
+                user = self.current_user(db, required=True)
+                if book["owner_id"] == user["id"]:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Автор не может оставлять отзыв на собственную книгу.")
+                content = self.read_json().get("content")
+                if not isinstance(content, str) or not 5 <= len(content.strip()) <= 1500:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Отзыв должен содержать от 5 до 1500 символов.")
+                now = utc_timestamp()
+                db.execute(
+                    """
+                    INSERT INTO book_reviews (book_id, user_id, content, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(book_id, user_id) DO UPDATE SET
+                        content = excluded.content, updated_at = excluded.updated_at
+                    """,
+                    (book_id, user["id"], content.strip(), now, now),
+                )
+                return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
+            if method == "DELETE":
+                user = self.current_user(db, required=True)
+                cursor = db.execute("DELETE FROM book_reviews WHERE book_id = ? AND user_id = ?", (book_id, user["id"]))
+                return {"ok": True, "deleted": cursor.rowcount > 0}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
 
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
