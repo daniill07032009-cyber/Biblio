@@ -1435,7 +1435,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_bunker_api(self, db, method, path, APIError, True)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, True)
-        if re.fullmatch(r"/api/games/\\d+/story", path):
+        if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, True)
         if path.startswith("/api/photographers"):
             return dispatch_photographers_api(
@@ -2849,7 +2849,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
-        if re.fullmatch(r"/api/games/\\d+/story", path):
+        if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
