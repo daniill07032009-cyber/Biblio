@@ -1662,6 +1662,11 @@ async function refreshGameCatalog() {
 }
 
 async function openCatalogGame(slug) {
+  if (slug === "chess") {
+    window.BiblioChess?.init();
+    return;
+  }
+  window.BiblioChess?.destroy();
   try {
     const result = await api(`/api/catalog/games/${encodeURIComponent(slug)}`);
     const game = {
@@ -4257,6 +4262,23 @@ async function refreshPhotographerFeed() {
 }
 
 
+function loadPageSpecificAssets(page) {
+  if (page !== "games") return;
+  const path = location.pathname;
+  if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
+    const theme = document.createElement("link");
+    theme.rel = "stylesheet";
+    theme.href = "/dnd-theme.css?v=8";
+    document.head.append(theme);
+  }
+  if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
+    const chess = document.createElement("script");
+    chess.src = "/chess.js?v=11";
+    chess.async = true;
+    document.head.append(chess);
+  }
+}
+
 async function initialize() {
   loadRegisteredAccountCount();
   resetBookForm();
@@ -4264,6 +4286,7 @@ async function initialize() {
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   applyPageLayout();
+  loadPageSpecificAssets(document.body.dataset.page || "games");
   updateFavoriteButtons();
   try {
     const result = await api("/api/me");
