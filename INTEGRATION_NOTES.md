@@ -2,14 +2,28 @@
 
 This branch is a staging branch created from the current `main`, not from the Render production branch.
 
-## Staged game components
-- Chess API and browser client
-- Bunker Online API, card pools, rules, and browser assets
-- D&D solo scenario engine and theme stylesheet
-- Python test modules for chess, Bunker Online, and D&D
-- Docker image inputs and runtime dependencies for chess/image processing
+## Integrated in this pass
+- Chess API dispatch is connected to both MongoDB and SQLite.
+- SQLite chess-room persistence schema and indexes are created.
+- MongoDB chess and Bunker Online room indexes are created.
+- Bunker Online API dispatch is connected to MongoDB-backed Biblio accounts.
+- D&D solo scenario engine and story endpoint are connected to MongoDB and SQLite.
+- D&D room creation now stores game mode, scenario, and initial story state.
+- Game API responses expose D&D mode/story state and combat state.
+- The current frontend game section now includes D&D solo-mode selection and solo story progression UI.
+- Chess client loading is wired into the current Biblio game page and waits for the module before initialization.
+- Docker image includes the game modules and static assets; runtime dependencies include python-chess and Pillow.
 
-## Required before this branch is deployable
-The game modules are staged but are not yet wired into the current `main` server. The next integration pass must reconcile the game API dispatchers, MongoDB indexes and SQLite schema with the newer social/library/reviews/photographer code in `main`. The game navigation and client bootstrap must then be ported without replacing the newer homepage, account, photographer, author, or reading workflows.
+## Preserved from current main
+The current `main` remains the base for the newer social graph, notifications, book library, reviews, author pages, photographer profiles/feed, account settings, and existing reading workflows. This branch does not replace the main server or frontend with the older game-feature branch.
 
-Do not deploy this branch to the production Render service until the server/API integration, full test suite, JavaScript checks, and Docker build pass.
+## Verification gate
+- [ ] Complete Python test suite passes on this integrated branch.
+- [ ] JavaScript syntax check passes.
+- [ ] Confirm SQLite schema initialization and chess API integration tests.
+- [ ] Confirm D&D solo creation and story progression tests.
+- [ ] Confirm Bunker Online API tests with MongoDB.
+- [ ] Build Docker image.
+- [ ] Deploy a test version and verify health, games, and current platform workflows.
+
+Do not deploy this branch to the production Render service until all checks above pass. The current production service remains unchanged.
