@@ -1662,6 +1662,12 @@ async function refreshGameCatalog() {
 }
 
 async function openCatalogGame(slug) {
+  if (slug === "chess") {
+    await loadPageSpecificAssets("games");
+    window.BiblioChess?.init();
+    return;
+  }
+  window.BiblioChess?.destroy();
   try {
     const result = await api(`/api/catalog/games/${encodeURIComponent(slug)}`);
     const game = {
@@ -4257,6 +4263,35 @@ async function refreshPhotographerFeed() {
 }
 
 
+async function loadPageSpecificAssets(page) {
+  if (page !== "games") return;
+  const path = location.pathname;
+  if (/^\/games\/dnd(?:\/play)?\/?$/.test(path) && !document.querySelector('link[data-game-theme="dnd"]')) {
+    const theme = document.createElement("link");
+    theme.rel = "stylesheet";
+    theme.href = "/dnd-theme.css?v=8";
+    theme.dataset.gameTheme = "dnd";
+    document.head.append(theme);
+  }
+  if (/^\/games\/chess(?:\/play)?\/?$/.test(path) && !window.BiblioChess) {
+    await new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-game-asset="chess"]');
+      if (existing) {
+        if (window.BiblioChess) return resolve();
+        existing.addEventListener("load", resolve, { once: true });
+        existing.addEventListener("error", () => reject(new Error("Не удалось загрузить шахматный модуль.")), { once: true });
+        return;
+      }
+      const chess = document.createElement("script");
+      chess.src = "/chess.js?v=11";
+      chess.dataset.gameAsset = "chess";
+      chess.onload = resolve;
+      chess.onerror = () => reject(new Error("Не удалось загрузить шахматный модуль."));
+      document.head.append(chess);
+    });
+  }
+}
+
 async function initialize() {
   loadRegisteredAccountCount();
   resetBookForm();
@@ -4264,6 +4299,7 @@ async function initialize() {
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   applyPageLayout();
+  await loadPageSpecificAssets(document.body.dataset.page);
   updateFavoriteButtons();
   try {
     const result = await api("/api/me");
