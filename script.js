@@ -3178,7 +3178,10 @@ function applyPageLayout() {
   }
   document.querySelectorAll("main > section").forEach((section) => {
     const shouldShow = visibleSections[page].some((selector) => section.matches(selector));
-    if (section.id === "my-library") {
+    if (section.id === "reading-library") {
+      // The reader shelf belongs exclusively to the personal library route.
+      section.hidden = page !== "library";
+    } else if (section.id === "my-library") {
       section.hidden = page !== "library" || !currentUserIsLoggedIn;
     } else if (section.id === "library-login-page") {
       section.hidden = page !== "library" || currentUserIsLoggedIn;
