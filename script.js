@@ -1277,19 +1277,35 @@ function setGenre(genre) {
   refreshPublishedBooks(1).catch((error) => showToast(error.message));
 }
 
-function renderPublishedAuthors() {
+function renderPublishedAuthors(authorRows = null) {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
-  const authors = new Map();
-  allBooks.forEach((book) => {
-    const name = String(book.author || "").trim();
-    if (name) authors.set(name, (authors.get(name) || 0) + 1);
-  });
-  const sortedAuthors = [...authors.entries()].sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"),
-  );
+  let authors;
+  if (Array.isArray(authorRows)) {
+    authors = authorRows
+      .filter((author) => Number.isInteger(Number(author.id)) && author.display_name)
+      .sort((a, b) => Number(b.book_count || 0) - Number(a.book_count || 0)
+        || String(a.display_name).localeCompare(String(b.display_name), "ru"));
+  } else {
+    const byOwner = new Map();
+    allBooks.forEach((book) => {
+      const ownerId = Number(book.owner_id);
+      if (!ownerId) return;
+      const current = byOwner.get(ownerId) || {
+        id: ownerId,
+        display_name: book.author || "Автор Biblio",
+        book_count: 0,
+        author_names: [],
+      };
+      current.book_count += 1;
+      if (book.author && !current.author_names.includes(book.author)) current.author_names.push(book.author);
+      byOwner.set(ownerId, current);
+    });
+    authors = [...byOwner.values()].sort((a, b) => b.book_count - a.book_count
+      || a.display_name.localeCompare(b.display_name, "ru"));
+  }
   container.replaceChildren();
-  if (!sortedAuthors.length) {
+  if (!authors.length) {
     container.append(createElement(
       "p",
       "author-empty",
@@ -1297,21 +1313,48 @@ function renderPublishedAuthors() {
     ));
     return;
   }
-  sortedAuthors.forEach(([name, count], index) => {
+  authors.forEach((author, index) => {
     const card = createElement("a", "author-card");
-    card.href = "#popular";
-    card.dataset.author = name;
+    card.href = author.id ? `/users/${author.id}` : "#popular";
     const avatar = createElement(
       "span",
       `author-avatar avatar--${["one", "two", "three", "four"][index % 4]}`,
-      name.charAt(0).toLocaleUpperCase("ru"),
     );
+    const fallback = String(author.display_name || "B").trim().charAt(0).toLocaleUpperCase("ru") || "B";
+    if (author.avatar_url) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.addEventListener("error", () => {
+        avatar.replaceChildren();
+        avatar.textContent = fallback;
+      }, { once: true });
+      avatar.append(image);
+      image.src = author.avatar_url;
+    } else {
+      avatar.textContent = fallback;
+    }
     const details = createElement("span");
+    const count = Number(author.book_count) || 0;
     const label = count === 1 ? "опубликованная книга" : count < 5 ? "опубликованные книги" : "опубликованных книг";
-    details.append(createElement("strong", "", name), createElement("small", "", `${count} ${label}`));
+    details.append(createElement("strong", "", author.display_name), createElement("small", "", `${count} ${label}`));
+    const aliases = (author.author_names || []).filter((name) => name && name !== author.display_name);
+    if (aliases.length) details.append(createElement("small", "author-card__aliases", `Подпись в книгах: ${aliases.slice(0, 2).join(", ")}`));
     card.append(avatar, details, createElement("span", "author-arrow", "↗"));
     container.append(card);
   });
+}
+
+async function refreshPublishedAuthors() {
+  const container = document.querySelector("#published-author-list");
+  if (!container) return;
+  try {
+    const result = await api("/api/authors");
+    renderPublishedAuthors(result.authors || []);
+  } catch (error) {
+    console.warn("Не удалось загрузить список авторов:", error);
+    renderPublishedAuthors();
+  }
 }
 
 async function refreshPublishedBooks(page = serverPage) {
@@ -4233,6 +4276,9 @@ async function initialize() {
     }
     if (location.pathname === "/") await refreshPhotographerFeed();
     await refreshPublishedBooks();
+    if (location.pathname === "/" || location.pathname === "/authors") {
+      await refreshPublishedAuthors();
+    }
     if (currentUser) {
       await loadLibraryFromServer();
     }
