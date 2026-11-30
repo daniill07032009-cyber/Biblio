@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small application server for Biblio with SQLite and MongoDB storage."""
 
+import base64
 import datetime
 import hashlib
 import hmac
@@ -23,6 +24,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from photographers_api import dispatch_photographers_api
 
 
 ROOT = Path(__file__).resolve().parent
@@ -158,6 +160,16 @@ def initialize_db():
             [("game_slug", ASCENDING), ("viewer_token", ASCENDING)], unique=True
         )
         db.game_catalog_presence.create_index([("expires_at", ASCENDING)])
+        db.photographer_profiles.create_index([("user_id", ASCENDING)], unique=True)
+        db.photographer_photos.create_index([("id", ASCENDING)], unique=True)
+        db.photographer_photos.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_photos.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_albums.create_index([("id", ASCENDING)], unique=True)
+        db.photographer_follows.create_index([("user_id", ASCENDING), ("target_user_id", ASCENDING)], unique=True)
+        db.photographer_follows.create_index([("target_user_id", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_likes.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_favorites.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_comments.create_index([("photo_id", ASCENDING), ("created_at", ASCENDING)])
         for game in GAME_CATALOG_SEED:
             db.game_catalog.update_one(
                 {"slug": game["slug"]},
@@ -404,6 +416,67 @@ def initialize_db():
             ON game_sessions(game_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS xp_history_game_user_idx
             ON xp_history(game_id, user_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS photographer_profiles (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                bio TEXT NOT NULL DEFAULT '', specialty TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '', website TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS photographer_photos (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                album_id INTEGER,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'Другое',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                image_data TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'published',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS photographer_photos_user_created_idx
+                ON photographer_photos(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS photographer_photos_feed_idx
+                ON photographer_photos(status, created_at DESC);
+            CREATE TABLE IF NOT EXISTS photographer_albums (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS photographer_follows (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, target_user_id),
+                CHECK(user_id <> target_user_id)
+            );
+            CREATE INDEX IF NOT EXISTS photographer_follows_target_idx
+                ON photographer_follows(target_user_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS photographer_likes (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, photo_id)
+            );
+            CREATE TABLE IF NOT EXISTS photographer_favorites (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, photo_id)
+            );
+            CREATE TABLE IF NOT EXISTS photographer_comments (
+                id INTEGER PRIMARY KEY,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS photographer_comments_photo_idx
+                ON photographer_comments(photo_id, created_at);
             """
         )
         db.executemany(
@@ -1118,9 +1191,46 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return None
         return user
 
+    def serve_photographer_image(self, photo_id):
+        try:
+            if MONGODB_URI:
+                db = get_mongo_database()
+                photo = db.photographer_photos.find_one(
+                    {"id": photo_id, "status": "published"}, {"image_data": 1}
+                )
+            else:
+                with connect_db() as db:
+                    photo = db.execute(
+                        "SELECT image_data FROM photographer_photos WHERE id=? AND status='published'",
+                        (photo_id,),
+                    ).fetchone()
+            image_data = photo["image_data"] if photo else ""
+            if not image_data or not image_data.startswith("data:image/"):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
+                return
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0]
+            body = base64.b64decode(encoded, validate=True)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not getattr(self, "_head_request", False):
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"Photographer image error for {photo_id}: {exc}")
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
+
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path == "/health":
+        image_match = re.fullmatch(r"/api/photographers/photos/(\\d+)/image", path)
+        if image_match:
+            self.serve_photographer_image(int(image_match.group(1)))
+        elif path == "/health":
             self.send_json(HTTPStatus.OK, {"status": "ok"})
         elif path.startswith("/api/"):
             self.handle_api("GET", path)
@@ -1228,6 +1338,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_mongo_api(self, db, method, path, query=None):
         query = query or {}
+        if path.startswith("/api/photographers"):
+            return dispatch_photographers_api(
+                self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
+            )
         if method == "GET" and path == "/api/me":
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
@@ -2599,6 +2713,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        if path.startswith("/api/photographers"):
+            return dispatch_photographers_api(
+                self, db, method, path, query, APIError, False,
+                lambda database, collection: None, utc_timestamp
+            )
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
