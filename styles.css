@@ -2418,3 +2418,27 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   .reading-insights__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reading-recommendations__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* Reader reviews */
+.book-reviews { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line, #e5e0da); }
+.book-reviews__heading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.book-reviews__heading h3 { margin: 0; font-size: 18px; }
+.book-reviews__heading span { color: var(--muted, #777); font-size: 12px; }
+.book-review-form { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line, #e5e0da); border-radius: 13px; background: var(--surface, #fff); }
+.book-review-form label { font-size: 12px; font-weight: 650; }
+.book-review-form textarea { width: 100%; min-height: 82px; padding: 10px 12px; border: 1px solid var(--line, #ddd5ca); border-radius: 9px; background: var(--background, #fff); color: var(--text, #292521); font: inherit; resize: vertical; }
+.book-review-form__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.book-review-form__footer small { color: var(--muted, #777); font-size: 11px; }
+.book-review-form__footer .button { min-height: 38px; padding: 8px 13px; font-size: 12px; }
+.book-reviews__list { display: grid; gap: 10px; margin-top: 14px; }
+.book-review { padding: 13px 14px; border-radius: 12px; background: var(--soft, #f4f0ea); }
+.book-review__heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.book-review__heading strong { font-size: 13px; }
+.book-review__heading time, .book-review__own { color: var(--muted, #777); font-size: 10px; }
+.book-review__content { margin: 8px 0 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.book-reviews__empty { color: var(--muted, #777); font-size: 12px; }
+@media (max-width: 560px) {
+  .book-review-form__footer { align-items: flex-start; flex-direction: column; }
+  .book-review-form__footer .button { width: 100%; }
+}
