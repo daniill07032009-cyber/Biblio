@@ -2364,3 +2364,22 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   .community-notification { align-items: flex-start; }
   .community-notification time { display: none; }
 }
+
+
+/* Activity feed and notification controls */
+.community-feed { margin-top: 52px; padding-top: 28px; border-top: 1px solid var(--line, #e5e0da); }
+.community-feed-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.community-feed-card { min-width: 0; padding: 20px; border: 1px solid var(--line, #e5e0da); border-radius: 20px; background: var(--surface, #fff); }
+.community-feed-author { display: flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; }
+.community-feed-author-copy { display: grid; gap: 3px; }
+.community-feed-author-copy small { color: var(--muted, #777); font-size: 12px; }
+.community-feed-card h3 { margin: 18px 0 8px; overflow-wrap: anywhere; }
+.community-feed-description { color: var(--muted, #777); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.community-feed-meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0; }
+.community-feed-meta span { padding: 5px 9px; border-radius: 20px; background: var(--soft, #f1eee9); color: var(--muted, #777); font-size: 11px; }
+.community-feed-actions { margin-top: 18px; }
+.community-feed-actions .button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.community-feed-empty { padding: 24px; border: 1px dashed var(--line, #ddd); border-radius: 18px; }
+.community-feed-empty p { color: var(--muted, #777); }
+.community-notification-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+@media (max-width: 700px) { .community-feed-list { grid-template-columns: minmax(0, 1fr); } }
