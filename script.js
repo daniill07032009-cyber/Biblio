@@ -2613,8 +2613,194 @@ async function joinPrivateGame(event) {
   }
 }
 
+
+async function renderCommunityPeople(search = "") {
+  const list = document.querySelector("#community-people");
+  const empty = document.querySelector("#community-empty");
+  const count = document.querySelector("#community-result-count");
+  if (!list) return;
+  list.replaceChildren(createElement("p", "community-loading", "Загружаем участников…"));
+  try {
+    const result = await api(`/api/users?limit=36&q=${encodeURIComponent(search)}`);
+    list.replaceChildren();
+    count.textContent = `Участников: ${result.total}`;
+    result.users.forEach((person) => {
+      const card = createElement("article", "community-person-card");
+      const identity = createElement("a", "community-person-identity");
+      identity.href = `/users/${person.id}`;
+      const avatar = createElement("span", "community-person-avatar");
+      const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (person.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = person.avatar_url;
+      } else avatar.textContent = fallback;
+      const name = createElement("strong", "", person.display_name);
+      const bio = createElement("span", "community-person-bio", person.bio || "Пока без описания");
+      identity.append(avatar, createElement("span", "community-person-copy"));
+      identity.lastElementChild.append(name, bio);
+      const stats = createElement("div", "community-person-stats");
+      const followers = createElement("a", "", `Подписчики · ${person.followers_count}`);
+      followers.href = `/users/${person.id}#followers`;
+      const following = createElement("a", "", `Подписки · ${person.following_count}`);
+      following.href = `/users/${person.id}#following`;
+      stats.append(followers, following);
+      const actions = createElement("div", "community-person-actions");
+      if (!person.is_self) {
+        const button = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          if (!currentUser) { openDialog("auth-dialog", button); return; }
+          button.disabled = true;
+          try {
+            const next = !person.is_following;
+            await api(`/api/users/${person.id}/follow`, { method: next ? "POST" : "DELETE", body: "{}" });
+            showToast(next ? "Подписка оформлена" : "Вы отписались");
+            await renderCommunityPeople(document.querySelector("#community-search").value.trim());
+          } catch (error) { showToast(error.message); button.disabled = false; }
+        });
+        actions.append(button);
+      } else actions.append(createElement("span", "community-you-label", "Это вы"));
+      card.append(identity, stats, actions);
+      list.append(card);
+    });
+    empty.hidden = result.users.length > 0;
+  } catch (error) {
+    list.replaceChildren(createElement("p", "community-loading", error.message));
+    empty.hidden = true;
+  }
+}
+
+async function renderCommunityNotifications() {
+  const panel = document.querySelector("#community-notifications");
+  const list = document.querySelector("#community-notification-list");
+  const unread = document.querySelector("#community-unread-count");
+  if (!panel || !list) return;
+  if (!currentUser) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  try {
+    const result = await api("/api/notifications?limit=12");
+    unread.textContent = result.unread ? `Непрочитанных: ${result.unread}` : "Всё просмотрено";
+    list.replaceChildren();
+    result.notifications.forEach((item) => {
+      const row = createElement("a", "community-notification");
+      row.href = `/users/${item.actor.id}`;
+      const avatar = createElement("span", "community-notification-avatar");
+      const fallback = item.actor.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (item.actor.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = item.actor.avatar_url;
+      } else avatar.textContent = fallback;
+      const message = createElement("span", "community-notification-copy");
+      message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(" подписался на ваш профиль"));
+      row.append(avatar, message, createElement("time", "", new Date(item.created_at).toLocaleDateString("ru-RU")));
+      if (!item.read_at) row.classList.add("is-unread");
+      list.append(row);
+    });
+    if (!result.notifications.length) list.append(createElement("p", "community-empty", "Пока новых уведомлений нет."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "community-empty", error.message));
+  }
+}
+
+async function renderPublicProfile() {
+  const match = location.pathname.match(/^\/users\/(\d+)$/);
+  const content = document.querySelector("#public-profile-content");
+  const socialList = document.querySelector("#public-profile-social-list");
+  if (!match || !content) return;
+  content.replaceChildren(createElement("p", "community-loading", "Загружаем профиль…"));
+  socialList.hidden = true;
+  try {
+    const result = await api(`/api/users/${match[1]}`);
+    const person = result.user;
+    content.replaceChildren();
+    const card = createElement("article", "public-profile-card");
+    const avatar = createElement("span", "public-profile-avatar");
+    const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+    if (person.avatar_url) {
+      const image = document.createElement("img");
+      image.alt = `Аватар: ${person.display_name}`;
+      image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+      avatar.append(image);
+      image.src = person.avatar_url;
+    } else avatar.textContent = fallback;
+    const info = createElement("div", "public-profile-info");
+    info.append(createElement("span", "eyebrow", "Участник Biblio"), createElement("h1", "", person.display_name), createElement("p", "public-profile-bio", person.bio || "Пользователь пока не добавил описание."));
+    const stats = createElement("div", "public-profile-stats");
+    [["Книги", person.books_count], ["Подписчики", person.followers_count, "followers"], ["Подписки", person.following_count, "following"]].forEach(([label, value, kind]) => {
+      const stat = kind ? createElement("button", "public-profile-stat") : createElement("span", "public-profile-stat");
+      stat.append(createElement("strong", "", String(value)), createElement("small", "", label));
+      if (kind) {
+        stat.type = "button";
+        stat.addEventListener("click", () => loadPublicProfileConnections(person.id, kind));
+      }
+      stats.append(stat);
+    });
+    info.append(stats);
+    if (!person.is_self) {
+      const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
+      follow.type = "button";
+      follow.addEventListener("click", async () => {
+        if (!currentUser) { openDialog("auth-dialog", follow); return; }
+        follow.disabled = true;
+        try {
+          await api(`/api/users/${person.id}/follow`, { method: person.is_following ? "DELETE" : "POST", body: "{}" });
+          showToast(person.is_following ? "Вы отписались" : "Подписка оформлена");
+          await renderPublicProfile();
+        } catch (error) { showToast(error.message); follow.disabled = false; }
+      });
+      info.append(follow);
+    } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
+    card.append(avatar, info);
+    content.append(card);
+    if (location.hash === "#followers" || location.hash === "#following") {
+      await loadPublicProfileConnections(person.id, location.hash.slice(1));
+    }
+  } catch (error) {
+    content.replaceChildren(createElement("p", "community-empty", error.message));
+  }
+}
+
+async function loadPublicProfileConnections(userId, kind) {
+  const target = document.querySelector("#public-profile-social-list");
+  if (!target) return;
+  target.hidden = false;
+  target.replaceChildren(createElement("p", "community-loading", "Загружаем список…"));
+  try {
+    const result = await api(`/api/users/${userId}/${kind}?limit=50`);
+    target.replaceChildren(createElement("h2", "", kind === "followers" ? "Подписчики" : "Подписки"));
+    result.users.forEach((person) => {
+      const link = createElement("a", "community-person-identity");
+      link.href = `/users/${person.id}`;
+      const avatar = createElement("span", "community-person-avatar");
+      const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (person.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = person.avatar_url;
+      } else avatar.textContent = fallback;
+      link.append(avatar, createElement("strong", "", person.display_name));
+      target.append(link);
+    });
+    if (!result.users.length) target.append(createElement("p", "community-empty", "Здесь пока никого нет."));
+  } catch (error) { target.replaceChildren(createElement("p", "community-empty", error.message)); }
+}
+
 function applyPageLayout() {
   const routes = {
+    "/community": "community",
     "/": "home",
     "/catalog": "catalog",
     "/authors": "authors",
@@ -2625,7 +2811,8 @@ function applyPageLayout() {
     "/settings": "settings",
   };
   const path = location.pathname.replace(/\/+$/, "") || "/";
-  const page = routes[path] || (/^\/games\/[a-z0-9-]+(?:\/play)?$/.test(path) ? "games" : "home");
+  const isPublicProfile = /^\/users\/\d+$/.test(path);
+  const page = isPublicProfile ? "profile" : (routes[path] || (/^\/games\/[a-z0-9-]+(?:\/play)?$/.test(path) ? "games" : "home"));
   const visibleSections = {
     home: [".hero", ".benefits", "#genres", "#popular", "#club", "#authors", ".newsletter"],
     catalog: ["#genres", "#popular"],
@@ -2635,6 +2822,8 @@ function applyPageLayout() {
     games: ["#games-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
     settings: ["#settings-page"],
+    community: ["#community-page"],
+    profile: ["#public-profile-page"],
   };
   const currentUserIsLoggedIn = Boolean(currentUser);
 
@@ -2668,6 +2857,8 @@ function applyPageLayout() {
     games: "Каталог игр — Biblio",
     library: "Моя библиотека — Biblio",
     settings: "Настройки — Biblio",
+    community: "Сообщество — Biblio",
+    profile: "Профиль участника — Biblio",
   };
   document.title = pageTitles[page];
   if (page === "settings" && location.hash) {
@@ -3457,6 +3648,11 @@ async function initialize() {
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     if (currentUser) await refreshMyBooks();
+    if (location.pathname === "/community") {
+      await renderCommunityPeople();
+      await renderCommunityNotifications();
+    }
+    if (/^\/users\/\d+$/.test(location.pathname)) await renderPublicProfile();
     const readerRoute = location.hash.match(/^#read\/([^/]+)$/);
     const bookRoute = location.hash.match(/^#book\/([^/]+)$/);
     if (readerRoute) {
@@ -3472,4 +3668,15 @@ async function initialize() {
 }
 
 initialize();
+
+const communitySearch = document.querySelector("#community-search");
+if (communitySearch) {
+  let communitySearchTimer = 0;
+  communitySearch.addEventListener("input", () => {
+    window.clearTimeout(communitySearchTimer);
+    communitySearchTimer = window.setTimeout(() => {
+      renderCommunityPeople(communitySearch.value.trim());
+    }, 220);
+  });
+}
 
