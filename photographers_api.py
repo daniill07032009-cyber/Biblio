@@ -54,9 +54,20 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         return v
     if path==root+"/feed" and method=="GET":
         limit=min(60,max(1,int((query.get("limit") or ["24"])[0])))
+        search=(query.get("q") or [""])[0].strip()[:100]
+        selector={"status":"published"}
+        if search:
+            pattern=re.escape(search)
+            selector["$or"]=[
+                {"title":{"$regex":pattern,"$options":"i"}},
+                {"description":{"$regex":pattern,"$options":"i"}},
+                {"category":{"$regex":pattern,"$options":"i"}},
+                {"tags":{"$regex":pattern,"$options":"i"}},
+            ]
         if mongo:
+            total=db.photographer_photos.count_documents(selector)
             rows=list(db.photographer_photos.find(
-                {"status":"published"}, {"image_data":0}
+                selector, {"image_data":0}
             ).sort("created_at",-1).limit(limit))
             photo_ids=[photo["id"] for photo in rows]
             user_ids=list({photo["user_id"] for photo in rows})
@@ -99,6 +110,13 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 photo["is_favorite"]=photo["id"] in favorited
                 result.append(photo)
         else:
+            where="p.status='published'"
+            search_args=[]
+            if search:
+                where+=" AND (p.title LIKE ? COLLATE NOCASE OR p.description LIKE ? COLLATE NOCASE OR p.category LIKE ? COLLATE NOCASE OR p.tags_json LIKE ? COLLATE NOCASE)"
+                term="%"+search+"%"
+                search_args=[term,term,term,term]
+            total=db.execute("SELECT COUNT(*) n FROM photographer_photos p WHERE "+where,search_args).fetchone()["n"]
             rows=db.execute(
                 "SELECT p.id,p.user_id,p.album_id,p.title,p.description,p.category,p.tags_json,p.status,p.created_at,p.updated_at,"
                 "u.display_name,u.avatar_url,COALESCE(pr.specialty,'') specialty,"
@@ -108,8 +126,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 "EXISTS(SELECT 1 FROM photographer_favorites f WHERE f.user_id=? AND f.photo_id=p.id) is_favorite "
                 "FROM photographer_photos p JOIN users u ON u.id=p.user_id "
                 "LEFT JOIN photographer_profiles pr ON pr.user_id=p.user_id "
-                "WHERE p.status='published' ORDER BY p.created_at DESC LIMIT ?",
-                (user["id"] if user else 0,user["id"] if user else 0,limit)
+                "WHERE "+where+" ORDER BY p.created_at DESC LIMIT ?",
+                (user["id"] if user else 0,user["id"] if user else 0,*search_args,limit)
             ).fetchall()
             result=[]
             for row in rows:
@@ -119,7 +137,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 photo["is_liked"]=bool(photo["is_liked"])
                 photo["is_favorite"]=bool(photo["is_favorite"])
                 result.append(photo)
-        return {"photos":result},HTTPStatus.OK,[]
+        return {"photos":result,"total":total},HTTPStatus.OK,[]
     if path==root and method=="GET":
         limit=min(60,max(1,int((query.get("limit") or ["30"])[0])))
         ps=many("photographer_profiles",{},"SELECT * FROM photographer_profiles ORDER BY updated_at DESC LIMIT ?",(limit,),[("updated_at",-1)],limit)
