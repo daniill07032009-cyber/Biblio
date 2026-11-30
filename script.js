@@ -3357,6 +3357,55 @@ async function renderCommunityNotifications() {
   }
 }
 
+function openPublicPhotoViewer(photos, initialIndex = 0) {
+  if (!Array.isArray(photos) || !photos.length) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "public-photo-viewer";
+  dialog.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  const frame = createElement("div", "public-photo-viewer__frame");
+  const close = createElement("button", "public-photo-viewer__close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Закрыть просмотр");
+  const previous = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--previous", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Предыдущая фотография");
+  const next = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--next", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "Следующая фотография");
+  const image = document.createElement("img");
+  image.className = "public-photo-viewer__image";
+  const caption = createElement("div", "public-photo-viewer__caption");
+  const counter = createElement("span", "public-photo-viewer__counter");
+  caption.append(createElement("strong", "public-photo-viewer__title"), createElement("p", "public-photo-viewer__description"), counter);
+  frame.append(image, previous, next, close);
+  dialog.append(frame, caption);
+  document.body.append(dialog);
+  let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
+  const render = () => {
+    const photo = photos[index];
+    image.src = photo.image_url || photo.thumbnail_url || "";
+    image.alt = photo.title || "Опубликованная фотография";
+    caption.querySelector(".public-photo-viewer__title").textContent = photo.title || "Без названия";
+    caption.querySelector(".public-photo-viewer__description").textContent = photo.description || photo.category || "";
+    counter.textContent = `${index + 1} / ${photos.length}`;
+    previous.disabled = photos.length < 2;
+    next.disabled = photos.length < 2;
+  };
+  const closeViewer = () => { if (dialog.open) dialog.close(); };
+  previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
+  next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
+  close.addEventListener("click", closeViewer);
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeViewer(); });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
+    if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
+  });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  render();
+  dialog.showModal();
+  close.focus();
+}
+
 async function renderPublicProfile() {
   const match = location.pathname.match(/^\/users\/(\d+)$/);
   const content = document.querySelector("#public-profile-content");
@@ -3431,16 +3480,20 @@ async function renderPublicProfile() {
     if (books.length) {
       const grid = createElement("div", "public-profile-book-grid");
       books.forEach((book) => {
-        const item = createElement("article", "public-profile-book");
-        item.append(
-          createElement("span", "eyebrow", book.genre || "Книга"),
-          createElement("h3", "", book.title || "Без названия"),
-          createElement("p", "public-profile-book-author", book.author || person.display_name),
-          createElement("p", "public-profile-book-description", book.description || "Автор пока не добавил описание."),
-        );
-        const meta = createElement("small", "public-profile-book-meta",
-          [book.age_rating, book.page_count ? book.page_count + " стр." : ""].filter(Boolean).join(" · "));
-        if (meta.textContent) item.append(meta);
+        const item = createCatalogCard({ ...book, author: book.author || person.display_name });
+        item.classList.add("public-profile-catalog-card");
+        item.addEventListener("click", (event) => {
+          if (event.target.closest(".heart-button")) return;
+          showBookDetails(book.id).catch((error) => showToast(error.message));
+        });
+        item.addEventListener("keydown", (event) => {
+          if (event.target === item && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            showBookDetails(book.id).catch((error) => showToast(error.message));
+          }
+        });
+        item.tabIndex = 0;
+        item.setAttribute("aria-label", `Открыть книгу «${book.title || "Без названия"}»`);
         grid.append(item);
       });
       booksPanel.append(grid);
@@ -3449,19 +3502,18 @@ async function renderPublicProfile() {
     }
     if (publishedPhotos.length) {
       const grid = createElement("div", "public-profile-photo-grid");
-      publishedPhotos.forEach((photo) => {
+      publishedPhotos.forEach((photo, photoIndex) => {
         const item = createElement("article", "public-profile-photo");
-        const link = createElement("a", "public-profile-photo__image");
-        link.href = photo.image_url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.setAttribute("aria-label", "Открыть фотографию: " + (photo.title || "Без названия"));
+        const button = createElement("button", "public-profile-photo__image");
+        button.type = "button";
+        button.setAttribute("aria-label", "Открыть фотографию: " + (photo.title || "Без названия"));
         const image = document.createElement("img");
         image.src = photo.thumbnail_url || photo.image_url;
         image.alt = photo.title || "Фотография пользователя";
         image.loading = "lazy";
-        link.append(image);
-        item.append(link);
+        button.append(image);
+        button.addEventListener("click", () => openPublicPhotoViewer(publishedPhotos, photoIndex));
+        item.append(button);
         const details = createElement("div", "public-profile-photo__details");
         details.append(
           createElement("h3", "", photo.title || "Без названия"),
