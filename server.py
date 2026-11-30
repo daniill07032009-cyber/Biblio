@@ -301,6 +301,7 @@ def initialize_db():
                 status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('reading', 'completed', 'none')),
                 chapter INTEGER NOT NULL DEFAULT 0 CHECK (chapter >= 0),
                 is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+                completed_at TEXT,
                 updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                 PRIMARY KEY (user_id, book_id)
             );
@@ -547,6 +548,9 @@ def initialize_db():
         for name in ("bio", "avatar_url"):
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        library_columns = {row["name"] for row in db.execute("PRAGMA table_info(user_book_library)")}
+        if "completed_at" not in library_columns:
+            db.execute("ALTER TABLE user_book_library ADD COLUMN completed_at TEXT")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(books)")}
         for name, declaration in (
             ("language", "TEXT NOT NULL DEFAULT 'Русский'"),
@@ -1572,12 +1576,18 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if status == "none" and not favorite:
                 db.user_book_library.delete_one(selector)
                 return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            now = utc_timestamp()
+            existing = db.user_book_library.find_one(selector, {"completed_at": 1}) or {}
+            completed_at = existing.get("completed_at") if status == "completed" else None
+            if status == "completed" and not completed_at:
+                completed_at = now
             item = {
                 **selector,
                 "status": status,
                 "chapter": chapter,
                 "is_favorite": favorite,
-                "updated_at": utc_timestamp(),
+                "completed_at": completed_at,
+                "updated_at": now,
             }
             db.user_book_library.update_one(selector, {"$set": item}, upsert=True)
             return {"item": {
@@ -1802,7 +1812,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             selector = {"user_id": user["id"], "year": year}
             if method == "GET":
                 goal = db.reading_goals.find_one(selector) or {}
-                return {"year": year, "target_books": int(goal.get("target_books", 12)), "updated_at": goal.get("updated_at", "")}, HTTPStatus.OK, []
+                completed = db.user_book_library.count_documents({
+                    "user_id": user["id"], "status": "completed",
+                    "completed_at": {"$gte": f"{year}-01-01", "$lt": f"{year + 1}-01-01"},
+                })
+                return {"year": year, "target_books": int(goal.get("target_books", 12)), "completed_books": completed, "updated_at": goal.get("updated_at", "")}, HTTPStatus.OK, []
             if method == "PUT":
                 payload = self.read_json()
                 target = payload.get("target_books")
@@ -3084,17 +3098,24 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
                 return {"ok": True, "deleted": True}, HTTPStatus.OK, []
             now = utc_timestamp()
+            existing = db.execute(
+                "SELECT completed_at FROM user_book_library WHERE user_id = ? AND book_id = ?", selector
+            ).fetchone()
+            completed_at = existing["completed_at"] if existing and status == "completed" else None
+            if status == "completed" and not completed_at:
+                completed_at = now
             db.execute(
                 """
-                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, completed_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(user_id, book_id) DO UPDATE SET
                     status = excluded.status,
                     chapter = excluded.chapter,
                     is_favorite = excluded.is_favorite,
+                    completed_at = excluded.completed_at,
                     updated_at = excluded.updated_at
                 """,
-                (*selector, status, chapter, int(favorite), now),
+                (*selector, status, chapter, int(favorite), completed_at, now),
             )
             return {"item": {
                 "book_id": book_id,
@@ -3322,7 +3343,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "SELECT target_books, updated_at FROM reading_goals WHERE user_id = ? AND year = ?",
                     (user["id"], year),
                 ).fetchone()
-                return {"year": year, "target_books": int(goal["target_books"]) if goal else 12, "updated_at": goal["updated_at"] if goal else ""}, HTTPStatus.OK, []
+                completed = db.execute(
+                    "SELECT COUNT(*) AS total FROM user_book_library WHERE user_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at < ?",
+                    (user["id"], f"{year}-01-01", f"{year + 1}-01-01"),
+                ).fetchone()["total"]
+                return {"year": year, "target_books": int(goal["target_books"]) if goal else 12, "completed_books": int(completed), "updated_at": goal["updated_at"] if goal else ""}, HTTPStatus.OK, []
             if method == "PUT":
                 payload = self.read_json()
                 target = payload.get("target_books")

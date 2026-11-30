@@ -1449,9 +1449,11 @@ class BiblioServerTests(unittest.TestCase):
         status, invalid = self.request("PUT", "/api/reading/goal", {"target_books": 0})
         self.assertEqual(status, 400)
         status, _ = self.request("PUT", f"/api/library/{book_id}", {
-            "status": "reading", "chapter": 1, "is_favorite": False
+            "status": "completed", "chapter": 1, "is_favorite": False
         })
         self.assertEqual(status, 200)
+        status, annual_goal = self.request("GET", "/api/reading/goal")
+        self.assertEqual(annual_goal["completed_books"], 1)
         status, history = self.request("GET", "/api/reading/history")
         self.assertEqual(status, 200)
         self.assertEqual(len(history["items"]), 1)
@@ -1487,6 +1489,8 @@ class BiblioServerTests(unittest.TestCase):
                 "status": "completed", "chapter": 1, "is_favorite": False
             })
             self.assertEqual(status, 200)
+            status, annual_goal = self.request("GET", "/api/reading/goal")
+            self.assertEqual(annual_goal["completed_books"], 1)
             status, history = self.request("GET", "/api/reading/history")
             self.assertEqual(status, 200)
             self.assertEqual(history["items"][0]["title"], "Mongo reader history")

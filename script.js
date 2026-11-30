@@ -726,7 +726,7 @@ async function refreshReadingInsights() {
     document.querySelector("#reading-stat-favorites").textContent = stats.favorite_books;
     const goalForm = document.querySelector("#reading-goal-form");
     const goalTarget = Math.max(1, Number(goal.target_books) || 12);
-    const completed = Number(stats.completed_books) || 0;
+    const completed = Number(goal.completed_books) || 0;
     const goalProgress = Math.min(100, Math.round((completed / goalTarget) * 100));
     document.querySelector("#reading-goal-year").textContent = goal.year;
     document.querySelector("#reading-goal-label").textContent =
