@@ -4599,12 +4599,12 @@ function loadPageSpecificAssets(page) {
   if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
     const theme = document.createElement("link");
     theme.rel = "stylesheet";
-    theme.href = "/dnd-theme.css?v=8";
+    theme.href = "/dnd-theme.css?v=9";
     document.head.append(theme);
   }
   if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
     const chess = document.createElement("script");
-    chess.src = "/chess.js?v=11";
+    chess.src = "/chess.js?v=12";
     chess.async = true;
     window.__biblioChessLoadPromise = new Promise((resolve, reject) => {
       chess.addEventListener("load", resolve, { once: true });
