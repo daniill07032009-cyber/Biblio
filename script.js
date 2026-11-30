@@ -4420,6 +4420,10 @@ function loadPageSpecificAssets(page) {
   phaseTwoTheme.rel = "stylesheet";
   phaseTwoTheme.href = "/redesign-phase2.css?v=1";
   document.head.append(phaseTwoTheme);
+  const phaseThreeTheme = document.querySelector('link[href^="/redesign-phase3.css"]') || document.createElement("link");
+  phaseThreeTheme.rel = "stylesheet";
+  phaseThreeTheme.href = "/redesign-phase3.css?v=1";
+  document.head.append(phaseThreeTheme);
 }
 
 async function initialize() {
