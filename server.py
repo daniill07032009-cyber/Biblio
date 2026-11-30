@@ -285,7 +285,7 @@ def initialize_db():
             CREATE TABLE IF NOT EXISTS moderation_reports (
                 id INTEGER PRIMARY KEY,
                 reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-                target_type TEXT NOT NULL CHECK (target_type IN ('book','photo','user')),
+                target_type TEXT NOT NULL CHECK (target_type IN ('book','photo','user','site')),
                 target_id INTEGER NOT NULL,
                 reason TEXT NOT NULL,
                 details TEXT NOT NULL DEFAULT '',
