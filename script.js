@@ -713,15 +713,52 @@ async function refreshReadingInsights() {
     return;
   }
   try {
-    const [stats, recommendations] = await Promise.all([
+    const [stats, recommendations, goal, history] = await Promise.all([
       api("/api/reading/stats"),
       api("/api/reading/recommendations"),
+      api("/api/reading/goal"),
+      api("/api/reading/history?limit=8"),
     ]);
     panel.hidden = false;
     document.querySelector("#reading-stat-completed").textContent = stats.completed_books;
     document.querySelector("#reading-stat-reading").textContent = stats.reading_books;
     document.querySelector("#reading-stat-chapters").textContent = stats.chapters_read;
     document.querySelector("#reading-stat-favorites").textContent = stats.favorite_books;
+    const goalForm = document.querySelector("#reading-goal-form");
+    const goalTarget = Math.max(1, Number(goal.target_books) || 12);
+    const completed = Number(stats.completed_books) || 0;
+    const goalProgress = Math.min(100, Math.round((completed / goalTarget) * 100));
+    document.querySelector("#reading-goal-year").textContent = goal.year;
+    document.querySelector("#reading-goal-label").textContent =
+      `${completed} из ${goalTarget} книг · ${goalProgress}% цели`;
+    document.querySelector("#reading-goal-progress").value = goalProgress;
+    if (goalForm && document.activeElement !== goalForm.elements.target_books) {
+      goalForm.elements.target_books.value = String(goalTarget);
+    }
+    const historyList = document.querySelector("#reading-history-list");
+    historyList.replaceChildren();
+    (history.items || []).forEach((item) => {
+      const entry = createElement("button", "reading-history-item");
+      entry.type = "button";
+      const copy = createElement("span", "reading-history-item__copy");
+      copy.append(createElement("strong", "", item.title));
+      copy.append(createElement("small", "", `${item.author} · ${item.genre}`));
+      const statusLabel = item.status === "completed" ? "Прочитано" : `Глава ${item.chapter + 1} из ${Math.max(1, item.chapter_count)}`;
+      const meta = createElement("span", "reading-history-item__meta", statusLabel);
+      const date = item.updated_at ? new Date(item.updated_at) : null;
+      const dateLabel = date && !Number.isNaN(date.getTime())
+        ? date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+        : "";
+      if (dateLabel) meta.append(createElement("small", "", dateLabel));
+      entry.append(copy, meta);
+      entry.addEventListener("click", () => {
+        openBookById(item.book_id, true).catch((error) => showToast(error.message));
+      });
+      historyList.append(entry);
+    });
+    if (!historyList.children.length) {
+      historyList.append(createElement("p", "library-empty", "Здесь появятся книги, которые ты начнёшь читать."));
+    }
     const list = document.querySelector("#reading-recommendations-list");
     list.replaceChildren();
     (recommendations.books || []).forEach((book) => {
@@ -740,6 +777,30 @@ async function refreshReadingInsights() {
     console.warn("Не удалось загрузить читательскую статистику:", error);
   }
 }
+
+document.querySelector("#reading-goal-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type='submit']");
+  const target = Number(form.elements.target_books.value);
+  if (!Number.isInteger(target) || target < 1 || target > 365) {
+    showToast("Укажи цель от 1 до 365 книг.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api("/api/reading/goal", {
+      method: "PUT",
+      body: JSON.stringify({ target_books: target }),
+    });
+    await refreshReadingInsights();
+    showToast("Читательская цель сохранена");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function loadLibraryFromServer() {
   if (!currentUser) return;

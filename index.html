@@ -256,9 +256,26 @@
             <article><strong id="reading-stat-chapters">0</strong><span>Глав прочитано</span></article>
             <article><strong id="reading-stat-favorites">0</strong><span>В избранном</span></article>
           </div>
+          <section class="reading-goal-card" aria-labelledby="reading-goal-title">
+            <div class="reading-goal-card__copy">
+              <span class="eyebrow">Твой читательский вызов</span>
+              <h2 id="reading-goal-title">Цель на <span id="reading-goal-year"></span> год</h2>
+              <p id="reading-goal-label">Задай цель и следи за прогрессом чтения.</p>
+              <progress id="reading-goal-progress" max="100" value="0"></progress>
+            </div>
+            <form id="reading-goal-form" class="reading-goal-form">
+              <label for="reading-goal-target">Книг за год</label>
+              <input id="reading-goal-target" name="target_books" type="number" min="1" max="365" step="1" value="12" required />
+              <button class="button button--primary" type="submit">Сохранить цель</button>
+            </form>
+          </section>
           <section class="reading-recommendations">
             <div class="library-shelf__heading"><h2>Может понравиться</h2><span>Подборка по твоей библиотеке</span></div>
             <div class="reading-recommendations__list" id="reading-recommendations-list"></div>
+          </section>
+          <section class="reading-history">
+            <div class="library-shelf__heading"><h2>Недавно читали</h2><span>Последние обновления твоей полки</span></div>
+            <div class="reading-history__list" id="reading-history-list"></div>
           </section>
         </div>
         <nav class="library-shelf-nav" aria-label="Разделы библиотеки">
