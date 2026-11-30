@@ -1,0 +1,91 @@
+/* Phase 4 — cross-site accessibility, touch and viewport resilience. */
+
+/* Keyboard and assistive-technology states. */
+:where(button,a,input,select,textarea,[role="button"],[tabindex]):focus-visible {
+  outline:3px solid rgba(201,121,90,.68);
+  outline-offset:3px;
+}
+:where(button[aria-disabled="true"],a[aria-disabled="true"],[role="button"][aria-disabled="true"]) {
+  opacity:.55;
+  cursor:not-allowed;
+}
+:where(button[aria-pressed="true"],[role="button"][aria-pressed="true"]) {
+  outline-offset:2px;
+}
+:where(input,select,textarea)[aria-invalid="true"] {
+  border-color:#bd655b!important;
+  box-shadow:0 0 0 3px rgba(189,101,91,.12)!important;
+}
+:where(input,select,textarea)[aria-invalid="true"]:focus-visible {
+  outline-color:rgba(189,101,91,.7);
+}
+:where(button,input[type="button"],input[type="submit"],input[type="reset"]) {
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+:where(button,a,[role="button"]) {
+  -webkit-tap-highlight-color:transparent;
+}
+:where([aria-busy="true"],[data-loading="true"]) {
+  cursor:progress;
+}
+
+/* Keep dialogs usable on short screens and with mobile browser chrome. */
+dialog {
+  max-height:min(88vh,900px);
+  max-height:min(88dvh,900px);
+  overscroll-behavior:contain;
+}
+dialog :where(input,select,textarea) {
+  max-width:100%;
+}
+dialog :where(button,a) {
+  touch-action:manipulation;
+}
+
+/* Avoid sticky hover states on touch screens. */
+@media(hover:none) {
+  .button:hover,
+  .button--primary:hover,
+  .button--secondary:hover,
+  .button--light:hover,
+  .button--danger:hover,
+  .book-card:hover {
+    transform:none;
+  }
+  .button:hover,
+  .button--primary:hover,
+  .button--secondary:hover,
+  .button--light:hover,
+  .button--danger:hover {
+    box-shadow:none;
+  }
+}
+
+/* Small-screen overflow guard for long labels and form controls. */
+@media(max-width:600px) {
+  :where(.settings-page,.photographers-page,.games-page,.reading-library,.creator-section) {
+    min-width:0;
+    max-width:100%;
+  }
+  :where(.settings-page,.photographers-page,.games-page) :where(input,select,textarea) {
+    min-width:0;
+    max-width:100%;
+  }
+  :where(.dialog,.dialog-form,.settings-form,.verification-form) {
+    min-width:0;
+  }
+  :where(.settings-card,.library-shelf,.catalog-toolbar,.catalog-extras,.game-detail-panel) {
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto!important; }
+  *,*::before,*::after {
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
