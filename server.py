@@ -3609,7 +3609,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/community",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
-            or re.fullmatch(r"/users/\\d+/?", path)
+            or re.fullmatch(r"/users/\d+/?", path)
         ):
             candidate = ROOT / "index.html"
         if not candidate.is_relative_to(ROOT) or not candidate.is_file():
