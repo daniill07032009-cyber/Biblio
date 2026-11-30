@@ -1222,12 +1222,12 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
         user = h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
         data = h.read_json()
         target_type = str(data.get("target_type", "")).strip().lower()
-        if target_type not in {"book", "photo", "user"}:
+        if target_type not in {"book", "photo", "user", "site"}:
             raise error(HTTPStatus.BAD_REQUEST, "Некорректный тип жалобы.")
         try:
-            target_id = int(data.get("target_id"))
+            target_id = int(data.get("target_id") or 0)
         except (TypeError, ValueError):
-            raise error(HTTPStatus.BAD_REQUEST, "Не удалось определить объект жалобы.")
+            target_id = 0
         reasons = {"spam", "abuse", "copyright", "inappropriate", "fraud", "other"}
         reason = str(data.get("reason", "")).strip().lower()
         details = str(data.get("details", "")).strip()[:1200]
