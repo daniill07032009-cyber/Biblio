@@ -3724,3 +3724,26 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .photographers-photo-view__visual img { max-height:62vh; }
  .photographers-similar__grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+
+/* Exact photo detail hierarchy: author, image with adjacent comments, like below, related photos last. */
+.photographers-photo-view__author { margin:0 0 16px; }
+.photographers-photo-view__author h2 { margin:0; font:600 21px/1.25 var(--sans); color:var(--ink); }
+.photographers-photo-view__layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.42fr); gap:22px; align-items:start; }
+.photographers-photo-view__main { min-width:0; }
+.photographers-photo-view__visual { display:grid; gap:12px; overflow:visible; border-radius:0; background:transparent; }
+.photographers-photo-view__visual img { display:block; width:100%; max-height:78vh; border-radius:14px; object-fit:contain; background:#111; }
+.photographers-photo-view__title { margin:0; font:500 23px var(--serif); }
+.photographers-photo-view__description { margin:0; color:var(--muted); font-size:13px; line-height:1.65; white-space:pre-wrap; }
+.photographers-photo-view__meta { margin:0; color:var(--muted); font-size:11px; }
+.photographers-photo-view__actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.photographers-photo-view__side { min-width:0; }
+.photographers-photo-view__comments { padding:18px; border:1px solid var(--line); border-radius:14px; background:var(--surface,#fff); }
+.photographers-photo-view__comments h3 { margin:0 0 14px; font:500 21px var(--serif); }
+.photographers-photo-view__comments .photographer-comments { margin-top:12px; }
+.photographers-photo-view__comments .photographer-comment-form { display:flex; gap:8px; flex-wrap:wrap; }
+.photographers-photo-view__comments .photographer-comment-form input { flex:1 1 150px; min-width:0; }
+@media(max-width:760px) {
+ .photographers-photo-view__layout { grid-template-columns:1fr; gap:16px; }
+ .photographers-photo-view__visual img { max-height:62vh; }
+}
