@@ -4410,11 +4410,13 @@ function loadPageSpecificAssets(page) {
     document.head.append(chess);
   }
   // Re-apply the shared design layer after game-specific stylesheets.
-  const unifiedTheme = document.createElement("link");
+  // Move the already-loaded shared styles to the end so game-specific themes
+  // cannot override the unified design, without adding duplicate stylesheet links.
+  const unifiedTheme = document.querySelector('link[href^="/redesign.css"]') || document.createElement("link");
   unifiedTheme.rel = "stylesheet";
   unifiedTheme.href = "/redesign.css?v=1";
   document.head.append(unifiedTheme);
-  const phaseTwoTheme = document.createElement("link");
+  const phaseTwoTheme = document.querySelector('link[href^="/redesign-phase2.css"]') || document.createElement("link");
   phaseTwoTheme.rel = "stylesheet";
   phaseTwoTheme.href = "/redesign-phase2.css?v=1";
   document.head.append(phaseTwoTheme);
