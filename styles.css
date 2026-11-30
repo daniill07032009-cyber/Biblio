@@ -3648,3 +3648,6 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .global-search-result--photo { display:grid; grid-template-columns:104px minmax(0,1fr); align-items:center; }
  .global-search-result--photo > img { width:104px; height:82px; margin:0; }
 }
+
+/* The full search experience lives on its own navigation page. Keep the legacy catalog input wired for existing scripts, but out of the global header. */
+.site-header .search-box { display:none; }
