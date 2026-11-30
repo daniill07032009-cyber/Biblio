@@ -189,6 +189,54 @@ function renderBookDetails(book, updateHash = true) {
     }
   }
 
+
+async function refreshBookReviews(bookId) {
+  const section = document.querySelector("#book-reviews");
+  const list = document.querySelector("#book-reviews-list");
+  const form = document.querySelector("#book-review-form");
+  const message = document.querySelector("#book-review-message");
+  const textarea = document.querySelector("#book-review-content");
+  const submit = document.querySelector("#book-review-submit");
+  if (!section || !list || !form || !textarea || !submit) return;
+  try {
+    const result = await api(`/api/books/${bookId}/reviews`);
+    document.querySelector("#book-reviews-count").textContent = String(result.total || 0);
+    list.replaceChildren();
+    (result.reviews || []).forEach((review) => {
+      const article = createElement("article", "book-review");
+      const heading = createElement("div", "book-review__heading");
+      heading.append(createElement("strong", "", review.author.display_name || "Читатель"));
+      const date = review.updated_at || review.created_at;
+      if (date) heading.append(createElement("time", "", new Date(date).toLocaleDateString("ru-RU")));
+      article.append(heading, createElement("p", "book-review__content", review.content));
+      if (result.my_review && result.my_review.id === review.id) {
+        article.append(createElement("small", "book-review__own", "Твой отзыв"));
+      }
+      list.append(article);
+    });
+    const own = result.my_review;
+    const canReview = currentUser && activeDetailsBook && activeDetailsBook.owner_id !== currentUser.id;
+    form.hidden = !canReview;
+    if (!currentUser) {
+      form.hidden = false;
+      textarea.disabled = true;
+      submit.disabled = true;
+      message.textContent = "Войди, чтобы оставить отзыв";
+    } else if (!canReview) {
+      form.hidden = true;
+    } else {
+      textarea.disabled = false;
+      submit.disabled = false;
+      textarea.value = own?.content || "";
+      message.textContent = own ? "Ты можешь изменить свой отзыв" : "От 5 до 1500 символов";
+      submit.textContent = own ? "Обновить отзыв" : "Опубликовать отзыв";
+    }
+    if (!result.reviews?.length) list.append(createElement("p", "book-reviews__empty", "Пока отзывов нет. Стань первым читателем, который поделится впечатлениями."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "book-reviews__empty", error.message));
+  }
+}
+
 async function showBookDetails(bookId, updateHash = true) {
   const existingBook = allBooksById.get(String(bookId));
   let book = existingBook;
@@ -197,6 +245,7 @@ async function showBookDetails(bookId, updateHash = true) {
   }
   if (!book) throw new Error("Книга не найдена.");
   renderBookDetails(book, updateHash);
+  await refreshBookReviews(book.id);
 }
 
 function readStoredObject(key) {
@@ -3319,6 +3368,34 @@ document.querySelector("#follow-author-button").addEventListener("click", (event
 document.querySelector("#profile-library-button").addEventListener("click", () => {
   closeDialog(document.querySelector("#profile-dialog"));
   location.assign("/library");
+});
+
+document.querySelector("#book-review-submit").addEventListener("click", async () => {
+  if (!activeDetailsBook) return;
+  if (!currentUser) {
+    openDialog(authDialog, document.querySelector("#book-review-submit"));
+    return;
+  }
+  const textarea = document.querySelector("#book-review-content");
+  const button = document.querySelector("#book-review-submit");
+  const content = textarea.value.trim();
+  if (content.length < 5 || content.length > 1500) {
+    showToast("Отзыв должен содержать от 5 до 1500 символов.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeDetailsBook.id}/reviews`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    });
+    await refreshBookReviews(activeDetailsBook.id);
+    showToast("Отзыв сохранён");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 });
 document.querySelectorAll(".rating-stars [data-rating]").forEach((button) => {
   button.addEventListener("click", async () => {
