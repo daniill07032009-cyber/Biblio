@@ -4409,6 +4409,11 @@ function loadPageSpecificAssets(page) {
     chess.async = true;
     document.head.append(chess);
   }
+  // Re-apply the shared design layer after game-specific stylesheets.
+  const unifiedTheme = document.createElement("link");
+  unifiedTheme.rel = "stylesheet";
+  unifiedTheme.href = "/redesign.css?v=1";
+  document.head.append(unifiedTheme);
 }
 
 async function initialize() {
