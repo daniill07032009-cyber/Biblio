@@ -570,6 +570,13 @@ def initialize_db():
         ):
             if name not in game_columns:
                 db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
+        for name, declaration in (
+            ("game_mode", "TEXT NOT NULL DEFAULT 'gm'"),
+            ("scenario_id", "TEXT NOT NULL DEFAULT 'ashfall'"),
+            ("story_state", "TEXT NOT NULL DEFAULT '{}'"),
+        ):
+            if name not in game_columns:
+                db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
         db.execute(
             "UPDATE games SET catalog_game_slug = 'dnd' WHERE catalog_game_slug IS NULL"
         )
@@ -2540,6 +2547,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "title": game.get("title") or game.get("name") or game.get("room_name") or "Новая комната",
                     "room_name": game.get("room_name") or game.get("name") or game.get("title") or "Новая комната",
                     "catalog_game_slug": game.get("catalog_game_slug", ""),
+                    "game_mode": game.get("game_mode", "gm"),
+                    "scenario_id": game.get("scenario_id", "ashfall"),
                     "description": game.get("description", ""),
                     "access": game.get("access", "public"),
                     "join_code": game.get("join_code", ""),
@@ -4012,6 +4021,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "title": game["title"] or game["name"],
                 "room_name": game["room_name"] or game["name"],
                 "catalog_game_slug": game["catalog_game_slug"],
+                "game_mode": game["game_mode"],
+                "scenario_id": game["scenario_id"],
                 "description": game["description"],
                 "access": game["access"],
                 "join_code": game["join_code"],
