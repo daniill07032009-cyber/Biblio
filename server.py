@@ -2750,6 +2750,32 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        if method == "GET" and path == "/api/authors":
+            rows = db.execute(
+                """
+                SELECT users.id, users.display_name, users.avatar_url, users.bio,
+                    COUNT(books.id) AS book_count,
+                    GROUP_CONCAT(DISTINCT TRIM(books.author)) AS author_names
+                FROM books
+                JOIN users ON users.id = books.owner_id
+                WHERE books.status = 'published' AND TRIM(books.author) <> ''
+                GROUP BY users.id
+                ORDER BY book_count DESC, users.display_name COLLATE NOCASE ASC
+                LIMIT 100
+                """
+            ).fetchall()
+            return {
+                "authors": [
+                    {
+                        **{key: row[key] for key in ("id", "display_name", "avatar_url", "bio", "book_count")},
+                        "author_names": sorted({
+                            name.strip() for name in (row["author_names"] or "").split(",")
+                            if name.strip()
+                        }),
+                    }
+                    for row in rows
+                ]
+            }, HTTPStatus.OK, []
         if path.startswith("/api/photographers"):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, False,
