@@ -3362,10 +3362,13 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
   const dialog = document.createElement("dialog");
   dialog.className = "public-photo-viewer";
   dialog.setAttribute("aria-label", "Просмотр опубликованных фотографий");
-  const frame = createElement("div", "public-photo-viewer__frame");
+  const topbar = createElement("div", "public-photo-viewer__topbar");
+  const brand = createElement("span", "public-photo-viewer__brand", "Biblio / Фотографии");
   const close = createElement("button", "public-photo-viewer__close", "×");
   close.type = "button";
   close.setAttribute("aria-label", "Закрыть просмотр");
+  topbar.append(brand, close);
+  const frame = createElement("div", "public-photo-viewer__frame");
   const previous = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--previous", "‹");
   previous.type = "button";
   previous.setAttribute("aria-label", "Предыдущая фотография");
@@ -3374,28 +3377,67 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
   next.setAttribute("aria-label", "Следующая фотография");
   const image = document.createElement("img");
   image.className = "public-photo-viewer__image";
+  image.decoding = "async";
+  const loading = createElement("span", "public-photo-viewer__loading", "Загружаем фотографию…");
+  frame.append(loading, image, previous, next);
   const caption = createElement("div", "public-photo-viewer__caption");
+  const textBlock = createElement("div", "public-photo-viewer__text");
+  const title = createElement("strong", "public-photo-viewer__title");
+  const description = createElement("p", "public-photo-viewer__description");
+  textBlock.append(title, description);
   const counter = createElement("span", "public-photo-viewer__counter");
-  caption.append(createElement("strong", "public-photo-viewer__title"), createElement("p", "public-photo-viewer__description"), counter);
-  frame.append(image, previous, next, close);
-  dialog.append(frame, caption);
+  caption.append(textBlock, counter);
+  const strip = createElement("div", "public-photo-viewer__thumbnails");
+  strip.setAttribute("aria-label", "Все фотографии");
+  const hint = createElement("span", "public-photo-viewer__hint", "← → для переключения · Esc для выхода");
+  photos.forEach((photo, photoIndex) => {
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "public-photo-viewer__thumbnail";
+    thumb.setAttribute("aria-label", `Открыть фотографию ${photoIndex + 1}`);
+    const thumbImage = document.createElement("img");
+    thumbImage.src = photo.thumbnail_url || photo.image_url || "";
+    thumbImage.alt = "";
+    thumbImage.loading = "lazy";
+    thumb.append(thumbImage);
+    thumb.addEventListener("click", () => { index = photoIndex; render(); });
+    strip.append(thumb);
+  });
+  dialog.append(topbar, frame, caption, strip, hint);
   document.body.append(dialog);
   let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
+  let touchStartX = 0;
   const render = () => {
     const photo = photos[index];
+    loading.hidden = false;
+    image.classList.remove("is-loaded");
+    image.onload = () => { loading.hidden = true; image.classList.add("is-loaded"); };
+    image.onerror = () => { loading.textContent = "Не удалось загрузить фотографию"; loading.hidden = false; };
     image.src = photo.image_url || photo.thumbnail_url || "";
     image.alt = photo.title || "Опубликованная фотография";
-    caption.querySelector(".public-photo-viewer__title").textContent = photo.title || "Без названия";
-    caption.querySelector(".public-photo-viewer__description").textContent = photo.description || photo.category || "";
-    counter.textContent = `${index + 1} / ${photos.length}`;
+    title.textContent = photo.title || "Без названия";
+    description.textContent = photo.description || photo.category || "";
+    description.hidden = !description.textContent;
+    counter.textContent = `${String(index + 1).padStart(2, "0")} / ${String(photos.length).padStart(2, "0")}`;
     previous.disabled = photos.length < 2;
     next.disabled = photos.length < 2;
+    [...strip.children].forEach((thumb, thumbIndex) => {
+      thumb.classList.toggle("is-active", thumbIndex === index);
+      thumb.setAttribute("aria-current", thumbIndex === index ? "true" : "false");
+    });
+    strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   };
   const closeViewer = () => { if (dialog.open) dialog.close(); };
   previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
   next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
   close.addEventListener("click", closeViewer);
   dialog.addEventListener("click", (event) => { if (event.target === dialog) closeViewer(); });
+  frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
+  frame.addEventListener("touchend", (event) => {
+    const delta = (event.changedTouches[0]?.clientX || 0) - touchStartX;
+    if (Math.abs(delta) < 45 || photos.length < 2) return;
+    if (delta > 0) previous.click(); else next.click();
+  }, { passive: true });
   dialog.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
     if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
