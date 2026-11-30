@@ -1882,5 +1882,481 @@ class BiblioServerTests(unittest.TestCase):
             error.exception.close()
 
 
+    def test_expanded_card_catalog_sizes_and_uniqueness(self):
+        self.assertEqual(server.BUNKER_CARD_COUNTS, server.EXPECTED_CARD_COUNTS)
+        for category, (positive, negative) in server.BUNKER_CARD_POOLS.items():
+            self.assertEqual(len(positive) + len(negative), server.EXPECTED_CARD_COUNTS[category])
+            self.assertEqual(len(set(positive + negative)), len(positive) + len(negative))
+            self.assertTrue(positive)
+            self.assertTrue(negative)
+
+    def test_age_generation_supports_normal_and_rare_ranges(self):
+        normal_age = server.bunker_random_age(negative=False, rare_roll=1, age_roll=0)
+        self.assertGreaterEqual(normal_age, 16)
+        self.assertLessEqual(normal_age, 79)
+        with patch("secrets.randbelow", side_effect=[2500]):
+            rare_age = server.bunker_random_age(negative=False, rare_roll=0)
+        self.assertGreaterEqual(rare_age, 500)
+        self.assertLessEqual(rare_age, 3000)
+
+    def test_bunker_rooms_accept_only_real_biblio_accounts(self):
+        uri = "mongodb://bunker-human-only-test/"
+        mongo_client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        original_client = self.client
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = mongo_client
+        try:
+            server.initialize_db()
+            host = self.register("bunker-human-host@example.com")
+            host_client = self.client
+            status, created = self.request(
+                "POST", "/api/bunker/rooms", {"max_players": 6, "bot_count": 4}
+            )
+            self.assertEqual(status, 201)
+            code = created["room"]["code"]
+            self.assertEqual(len(created["room"]["members"]), 1)
+            self.assertFalse(any(member.get("is_bot") for member in created["room"]["members"]))
+            status, blocked = self.request(
+                "POST", f"/api/bunker/rooms/{code}/start",
+                {"scenario": "classic", "difficulty": "normal"},
+            )
+            self.assertEqual(status, 409)
+
+            guest_jar = http.cookiejar.CookieJar()
+            guest_client = build_opener(HTTPCookieProcessor(guest_jar))
+            self.client = guest_client
+            guest = self.register("bunker-human-guest@example.com")
+            status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+            self.assertEqual(status, 200)
+            status, ready = self.request(
+                "POST", f"/api/bunker/rooms/{code}/ready", {"ready": True}
+            )
+            self.assertEqual(status, 200)
+
+            self.client = host_client
+            status, started = self.request(
+                "POST", f"/api/bunker/rooms/{code}/start",
+                {"scenario": "classic", "difficulty": "normal"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(len(started["room"]["players"]), 2)
+            self.assertEqual(len(started["room"]["my_cards"]), 6)
+            self.assertFalse(any(player.get("is_bot") for player in started["room"]["players"]))
+            self.assertFalse(any(member.get("is_bot") for member in started["room"]["members"]))
+            self.assertNotIn("private_cards", started["room"])
+
+            self.client = guest_client
+            status, guest_room = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            self.assertEqual(len(guest_room["room"]["my_cards"]), 6)
+            self.assertNotEqual(started["room"]["my_cards"], guest_room["room"]["my_cards"])
+            self.assertNotIn("private_cards", guest_room["room"])
+            self.assertTrue(all(player["user_id"] > 0 for player in guest_room["room"]["players"]))
+        finally:
+            self.client = original_client
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            mongo_client.close()
+
+    def test_bunker_rooms_use_biblio_accounts_and_private_cards(self):
+        uri = "mongodb://bunker-test/"
+        mongo_client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        original_client = self.client
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = mongo_client
+        try:
+            server.initialize_db()
+            host = self.register("bunker-host@example.com")
+            host_client = self.client
+            status, created = self.request("POST", "/api/bunker/rooms", {"max_players": 6})
+            self.assertEqual(status, 201)
+            code = created["room"]["code"]
+            self.assertEqual(len(created["room"]["members"]), 1)
+            self.assertEqual(created["room"]["members"][0]["user_id"], host["id"])
+
+            guest_jar = http.cookiejar.CookieJar()
+            guest_client = build_opener(HTTPCookieProcessor(guest_jar))
+            self.client = guest_client
+            guest = self.register("bunker-guest@example.com")
+            status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+            self.assertEqual(status, 200)
+            self.assertEqual(len(joined["room"]["members"]), 2)
+            self.assertEqual({m["user_id"] for m in joined["room"]["members"]}, {host["id"], guest["id"]})
+            self.assertFalse(joined["room"]["members"][1]["ready"])
+            self.client = host_client
+            status, blocked = self.request(
+                "POST", f"/api/bunker/rooms/{code}/start",
+                {"scenario": "nuclear", "difficulty": "extreme"},
+            )
+            self.assertEqual(status, 409)
+            self.client = guest_client
+            status, ready = self.request("POST", f"/api/bunker/rooms/{code}/ready", {"ready": True})
+            self.assertEqual(status, 200)
+            self.assertTrue(ready["room"]["my_ready"])
+
+            self.client = host_client
+            status, lobby = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            self.assertEqual(lobby["room"]["my_user_id"], host["id"])
+            status, started = self.request(
+                "POST", f"/api/bunker/rooms/{code}/start",
+                {"scenario": "nuclear", "difficulty": "extreme"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(started["room"]["status"], "started")
+            self.assertEqual(started["room"]["scenario"]["id"], "nuclear")
+            self.assertEqual(started["room"]["difficulty"]["negative_card_chance"], 0.68)
+            host_cards = started["room"]["my_cards"]
+            self.assertEqual(len(host_cards), 6)
+
+            self.client = guest_client
+            status, guest_state = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            self.assertEqual(guest_state["room"]["my_user_id"], guest["id"])
+            guest_cards = guest_state["room"]["my_cards"]
+            self.assertEqual(len(guest_cards), 6)
+            self.assertNotIn("private_cards", guest_state["room"])
+            self.assertNotIn("private_cards", started["room"])
+            status, revealed = self.request(
+                "POST", f"/api/bunker/rooms/{code}/action",
+                {"type": "reveal", "category": guest_cards[0]["category"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(revealed["room"]["revealed_cards"][0]["user_id"], guest["id"])
+            self.assertEqual(len(revealed["room"]["my_cards"]), 6)
+
+            self.client = host_client
+            status, host_state = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            self.assertEqual(len(host_state["room"]["revealed_cards"]), 1)
+            self.assertEqual(host_state["room"]["revealed_cards"][0]["value"], guest_cards[0]["value"])
+            self.assertEqual(host_state["room"]["my_cards"], host_cards)
+
+            self.client = guest_client
+            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "chat", "message": "Всем привет!"})
+            self.client = host_client
+            status, host_state = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(message["text"] == "Всем привет!" for message in host_state["room"]["chat"]))
+
+            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
+            self.client = guest_client
+            status, vote = self.request(
+                "POST", f"/api/bunker/rooms/{code}/action",
+                {"type": "vote", "target_user_id": host["id"]},
+            )
+            self.assertEqual(status, 200)
+            self.client = host_client
+            status, vote = self.request(
+                "POST", f"/api/bunker/rooms/{code}/action",
+                {"type": "vote", "target_user_id": guest["id"]},
+            )
+            self.assertEqual(status, 200)
+            status, resolved = self.request(
+                "POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"}
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(resolved["room"]["voting"]["open"])
+            self.assertEqual(set(resolved["room"]["voting"]["tied_targets"]), {host["id"], guest["id"]})
+            status, resolved = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "tie_break", "target_user_id": guest["id"]})
+            self.assertEqual(status, 200)
+            self.assertEqual(resolved["room"]["status"], "finished")
+            host_player = next(p for p in resolved["room"]["players"] if p["user_id"] == host["id"])
+            guest_player = next(p for p in resolved["room"]["players"] if p["user_id"] == guest["id"])
+            self.assertTrue(host_player["alive"])
+            self.assertFalse(guest_player["alive"])
+            self.assertEqual(resolved["room"]["survivors"][0]["user_id"], host["id"])
+            self.assertIsNotNone(resolved["room"]["finished_at"])
+        finally:
+            self.client = original_client
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            mongo_client.close()
+
+    def test_bunker_match_finishes_after_multiple_elimination_rounds(self):
+        uri = "mongodb://bunker-multi-round-test/"
+        mongo_client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        original_client = self.client
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = mongo_client
+        try:
+            server.initialize_db()
+            players = []
+            clients = []
+            for index in range(4):
+                jar = http.cookiejar.CookieJar()
+                client = build_opener(HTTPCookieProcessor(jar))
+                self.client = client
+                user = self.register(f"bunker-round-{index}@example.com")
+                players.append(user)
+                clients.append(client)
+
+            self.client = clients[0]
+            status, created = self.request("POST", "/api/bunker/rooms", {"max_players": 4})
+            self.assertEqual(status, 201)
+            code = created["room"]["code"]
+
+            for index in range(1, 4):
+                self.client = clients[index]
+                status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+                self.assertEqual(status, 200)
+                status, ready = self.request("POST", f"/api/bunker/rooms/{code}/ready", {"ready": True})
+                self.assertEqual(status, 200)
+
+            self.client = clients[0]
+            categories = [
+                ("profession", "Профессия"), ("age", "Возраст"), ("health", "Здоровье"),
+                ("hobby", "Хобби"), ("baggage", "Багаж"), ("fact", "Особенность"),
+            ]
+            def bot_cards(profession, negative):
+                values = {
+                    "profession": profession, "age": "34 года", "health": "Полностью здоров",
+                    "hobby": "Ориентирование", "baggage": "Набор инструментов",
+                    "fact": "Сохраняет спокойствие в кризисе",
+                }
+                return [{"category": category, "label": label, "value": values[category],
+                         "negative": negative if category == "profession" else False,
+                         "revealed": False} for category, label in categories]
+            # Deterministic dossiers make the bot decisions reproducible and auditable.
+            prepared_cards = [
+                bot_cards("Врач с поддельным дипломом", True),
+                bot_cards("Инженер, уволенный за грубую ошибку", True),
+                bot_cards("Системный администратор", False),
+                bot_cards("Спасатель", False),
+            ]
+            with patch("bunker_online_api.bunker_make_cards", side_effect=prepared_cards):
+                status, started = self.request("POST", f"/api/bunker/rooms/{code}/start", {"scenario": "classic", "difficulty": "normal"})
+            self.assertEqual(status, 200)
+            self.assertEqual(started["room"]["capacity"], 2)
+
+            # Four independent test accounts act as bots with different survival priorities.
+            bot_names = ["Ирина · врач", "Максим · инженер", "Алиса · биолог", "Денис · механик"]
+            print("\n=== BUNKER BOT MATCH: CLASSIC / NORMAL ===")
+            print("Комната:", code, "| Игроков: 4 | Мест в бункере: 2")
+            print("Боты:", " · ".join(bot_names))
+            discussion = [
+                "Я врач. В кризисе критично лечить травмы и инфекции. Оценивайте навыки, а не только возраст.",
+                "Я инженер. Без энергии, фильтрации и ремонта убежище долго не продержится. Нужны технические руки.",
+                "Я биолог. Могу оценить воду, пищу и заражение. Но решение должно учитывать совместимость команды.",
+                "Я механик. Умею чинить транспорт и генераторы. Не исключайте меня только из-за одного слабого параметра.",
+            ]
+            for client, message, bot in zip(clients, discussion, bot_names):
+                self.client = client
+                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "chat", "message": message})
+                self.assertEqual(status, 200)
+                print(bot + ":", message)
+
+            print("\nРАСКРЫТИЕ ДОСЬЕ:")
+            for client, bot in zip(clients, bot_names):
+                self.client = client
+                status, own_room = self.request("GET", f"/api/bunker/rooms/{code}")
+                self.assertEqual(status, 200)
+                profession = next(card for card in own_room["room"]["my_cards"] if card["category"] == "profession")
+                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "reveal", "category": "profession"})
+                self.assertEqual(status, 200)
+                print(f"{bot}: {profession['label']} — {profession['value']}" + (" [негативная карта]" if profession["negative"] else ""))
+            self.client = clients[0]
+            with patch("server.secrets.choice", return_value=server.BUNKER_EVENTS[0]):
+                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "event"})
+            self.assertEqual(status, 200)
+            status, event_room = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(status, 200)
+            event = event_room["room"]["event"]
+            print("\nСОБЫТИЕ:", event["title"], "—", event["description"])
+
+            # Round one: bots discuss the profiles and vote out the weakest fit.
+            print("\nРАУНД 1 — первое голосование:")
+            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
+            first_targets = [players[1]["id"], players[0]["id"], players[1]["id"], players[1]["id"]]
+            for client, target in zip(clients, first_targets):
+                self.client = client
+                status, vote = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote", "target_user_id": target})
+                self.assertEqual(status, 200)
+            self.client = clients[0]
+            status, first_result = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"})
+            self.assertEqual(status, 200)
+            self.assertEqual(first_result["room"]["status"], "started")
+            self.assertEqual(sum(1 for player in first_result["room"]["players"] if player["alive"]), 3)
+            print("Голоса: Ирина → Максим; Максим → Ирина; Алиса → Максим; Денис → Максим.")
+            print("Итог: Максим выбывает большинством 3:1: инженерный навык есть, но раскрыта грубая профессиональная ошибка. В игре осталось 3.")
+
+            # Round two: two votes eliminate player two, leaving exactly two seats filled.
+            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
+            second_targets = [players[2]["id"], players[0]["id"], players[0]["id"]]
+            for index, target in zip((0, 2, 3), second_targets):
+                self.client = clients[index]
+                status, vote = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote", "target_user_id": target})
+                self.assertEqual(status, 200)
+            self.client = clients[0]
+            status, final_state = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"})
+            self.assertEqual(status, 200)
+            self.assertEqual(final_state["room"]["status"], "finished")
+            self.assertEqual(len(final_state["room"]["survivors"]), 2)
+            self.assertEqual({player["user_id"] for player in final_state["room"]["survivors"]}, {players[2]["id"], players[3]["id"]})
+            self.assertIsNotNone(final_state["room"]["finished_at"])
+            self.assertIn("Бункер укомплектован", final_state["room"]["result"])
+            print("\nРАУНД 2 — финальное голосование:")
+            print("Голоса: Ирина → Алиса; Алиса → Ирина; Денис → Ирина.")
+            print("Итог: Ирина выбывает большинством 2:1: медицинская компетенция не подтверждена из-за поддельного диплома.")
+            print("ФИНАЛ:", final_state["room"]["result"])
+            print("СТАТУС:", final_state["room"]["status"], "| ВЫЖИВШИЕ: Алиса · системный администратор и Денис · спасатель")
+            print("Проверки: игра закрыта; 2 места заняты; выжившие сохранены; время завершения записано.")
+            # A completed match must reject further game-changing actions.
+            self.client = clients[0]
+            status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
+            self.assertEqual(status, 409)
+            print("Контроль после финала: повторный запуск голосования отклонён (409).")
+            print("=== MATCH COMPLETE ===")
+        finally:
+            self.client = original_client
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            mongo_client.close()
+
+    def test_dnd_solo_mode_creates_owner_hero_and_advances_scenario(self):
+        owner = self.register("solo-dnd@example.com")
+        status, created = self.request("POST", "/api/games", {
+            "name": "Одинокий путь",
+            "description": "Приключение без ведущего.",
+            "access": "public",
+            "catalog_game_slug": "dnd",
+            "game_mode": "solo",
+            "scenario_id": "ashfall",
+        })
+        self.assertEqual(status, 201)
+        game_id = created["game"]["id"]
+        self.assertEqual(created["game"]["game_mode"], "solo")
+        self.assertEqual(created["game"]["access"], "private")
+        self.assertEqual(created["game"]["story_state"]["scene_index"], 0)
+
+        status, hero = self.request("POST", f"/api/games/{game_id}/characters", {
+            "name": "Элиан",
+            "race": "Эльф",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(hero["character"]["name"], "Элиан")
+
+        status, advanced = self.request("POST", f"/api/games/{game_id}/story", {
+            "choice_id": "inspect",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(advanced["story_state"]["scene_index"], 1)
+        self.assertEqual(len(advanced["story_state"]["history"]), 1)
+        self.assertEqual(advanced["story_state"]["current_scene"]["title"], "Под часовней")
+
+        status, refreshed = self.request("GET", f"/api/games/{game_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(refreshed["game"]["story_state"]["scene_index"], 1)
+
+    def test_dnd_solo_mode_rejects_invalid_scenario_and_other_players(self):
+        owner = self.register("solo-owner@example.com")
+        status, _ = self.request("POST", "/api/games", {
+            "name": "Неверный сценарий",
+            "catalog_game_slug": "dnd",
+            "game_mode": "solo",
+            "scenario_id": "missing-scenario",
+        })
+        self.assertEqual(status, 400)
+
+        status, created = self.request("POST", "/api/games", {
+            "name": "Закрытое приключение",
+            "catalog_game_slug": "dnd",
+            "game_mode": "solo",
+            "scenario_id": "wild-road",
+        })
+        self.assertEqual(status, 201)
+        game_id = created["game"]["id"]
+        self.request("POST", "/api/logout", {})
+        guest = self.register("solo-guest@example.com")
+        status, _ = self.request("POST", f"/api/games/{game_id}/join", {})
+        self.assertIn(status, (403, 404))
+
+    def test_chess_room_requires_two_real_players_and_enforces_legal_turns(self):
+        white = self.register("chess-white@example.com")
+        status, created = self.request("POST", "/api/chess/rooms", {"name": "Вечерняя партия", "time_control": "3+2"})
+        self.assertEqual(status, 201)
+        code = created["room"]["code"]
+        self.assertEqual(created["room"]["status"], "waiting")
+        self.assertEqual(created["room"]["legal_moves"], [])
+
+        status, rooms = self.request("GET", "/api/chess/rooms")
+        self.assertEqual(status, 200)
+        self.assertIn(code, [room["code"] for room in rooms["rooms"]])
+
+        self.request("POST", "/api/logout", {})
+        black = self.register("chess-black@example.com")
+        status, joined = self.request("POST", f"/api/chess/rooms/{code}/join", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(joined["room"]["status"], "active")
+        self.assertEqual(joined["room"]["black"]["id"], black["id"])
+        self.assertEqual(joined["room"]["time_control"], "3+2")
+        self.assertEqual(joined["room"]["clock"]["white_ms"], 180000)
+        self.assertEqual(joined["room"]["clock"]["black_ms"], 180000)
+        self.assertEqual(joined["room"]["legal_moves"], [])
+
+        self.request("POST", "/api/logout", {})
+        self.request("POST", "/api/login", {"email": white["email"], "password": "secure-pass-123"})
+        status, white_room = self.request("GET", f"/api/chess/rooms/{code}")
+        self.assertEqual(status, 200)
+        self.assertIn("e2e4", white_room["room"]["legal_moves"])
+        status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e2e4"})
+        self.assertEqual(status, 200)
+        self.assertEqual(moved["room"]["moves"][-1]["san"], "e4")
+        self.assertIn("fen_after", moved["room"]["moves"][-1])
+        self.assertEqual(moved["room"]["turn"], "black")
+
+        status, _ = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e2e5"})
+        self.assertEqual(status, 409)
+        self.request("POST", "/api/logout", {})
+        self.request("POST", "/api/login", {"email": black["email"], "password": "secure-pass-123"})
+        status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e7e5"})
+        self.assertEqual(status, 200)
+        self.assertEqual([move["san"] for move in moved["room"]["moves"]], ["e4", "e5"])
+
+    def test_chess_draw_agreement_and_resignation_finish_games(self):
+        white = self.register("chess-draw-white@example.com")
+        status, created = self.request("POST", "/api/chess/rooms", {"name": "Ничья"})
+        self.assertEqual(status, 201)
+        code = created["room"]["code"]
+        self.request("POST", "/api/logout", {})
+        black = self.register("chess-draw-black@example.com")
+        status, _ = self.request("POST", f"/api/chess/rooms/{code}/join", {})
+        self.assertEqual(status, 200)
+
+        status, _ = self.request("POST", f"/api/chess/rooms/{code}/draw", {"action": "offer"})
+        self.assertEqual(status, 200)
+        self.request("POST", "/api/logout", {})
+        self.request("POST", "/api/login", {"email": white["email"], "password": "secure-pass-123"})
+        status, accepted = self.request("POST", f"/api/chess/rooms/{code}/draw", {"action": "accept"})
+        self.assertEqual(status, 200)
+        self.assertEqual(accepted["room"]["status"], "finished")
+        self.assertIn("Ничья", accepted["room"]["result"])
+
+        status, new_room = self.request("POST", "/api/chess/rooms", {"name": "Сдача"})
+        self.assertEqual(status, 201)
+        new_code = new_room["room"]["code"]
+        self.request("POST", "/api/logout", {})
+        self.request("POST", "/api/login", {"email": black["email"], "password": "secure-pass-123"})
+        self.request("POST", f"/api/chess/rooms/{new_code}/join", {})
+        status, _ = self.request("POST", f"/api/chess/rooms/{new_code}/resign", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(_["room"]["status"], "finished")
+        self.assertIn("Сдача", _["room"]["result"])
+
+    def test_game_assets_and_bunker_route_are_served(self):
+        for path, marker in (
+            ("/chess.js", "BiblioChess"),
+            ("/dnd-theme.css", "critical-dnd"),
+            ("/games/bunker-online.html", "BunkerOnline"),
+            ("/games/bunker-online/play", "BunkerOnline"),
+        ):
+            with self.subTest(path=path), self.client.open(self.base_url + path) as response:
+                self.assertEqual(response.status, 200)
+                self.assertIn(marker, response.read().decode("utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
