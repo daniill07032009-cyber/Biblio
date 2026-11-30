@@ -1155,6 +1155,64 @@ class BiblioServerTests(unittest.TestCase):
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
         self.assertEqual(status, 403)
 
+    def test_mongodb_photographer_gallery_and_social_actions(self):
+        uri = "mongodb://biblio-photographer-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            photographer = self.register("mongo-photographer@example.com")
+            status, result = self.request("PATCH", "/api/photographers/profile", {
+                "bio": "Снимаю город и природу.",
+                "specialty": "Репортаж",
+                "location": "Кишинёв",
+                "website": "https://example.com",
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(result["profile"]["specialty"], "Репортаж")
+
+            status, result = self.request("POST", "/api/photographers/photos", {
+                "image_data": "data:image/png;base64,aGVsbG8=",
+                "title": "Город просыпается",
+                "description": "Утренний репортаж.",
+                "category": "Город",
+                "tags": ["город"],
+            })
+            self.assertEqual(status, 201)
+            photo_id = result["photo"]["id"]
+            self.assertNotIn("image_data", result["photo"])
+
+            status, result = self.request("GET", "/api/photographers/feed")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["photos"][0]["display_name"], "Книжный читатель")
+            self.assertEqual(result["photos"][0]["specialty"], "Репортаж")
+            self.assertNotIn("image_data", result["photos"][0])
+
+            status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/like", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(result["active"])
+            status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/comments", {
+                "body": "Отличный кадр!"
+            })
+            self.assertEqual(status, 201)
+            status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/comments")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
+
+            status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["photos"][0]["title"], "Город просыпается")
+
+            request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
+            with self.client.open(request) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"hello")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+
     def test_public_profile_includes_only_published_books(self):
         author = self.register("profile-author@example.com")
         draft = {
