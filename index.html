@@ -35,6 +35,7 @@
 
       <nav class="main-nav" aria-label="Основная навигация">
         <a href="/" data-page-link="home">Главная</a>
+        <a href="/search" data-page-link="search">Поиск</a>
         <a href="/catalog" data-page-link="catalog">Каталог</a>
         <a href="/authors" data-page-link="authors">Авторы</a>
         <a href="/photographers" data-page-link="photographers">Фотографы</a>
@@ -111,6 +112,31 @@
         </div>
       </section>
 
+      <section class="global-search-page section-wrap" id="global-search-page" hidden>
+        <div class="global-search-hero">
+          <span class="eyebrow">BIBLIO DISCOVERY</span>
+          <h1>Найди то, что ищешь.</h1>
+          <p>Книги, люди и фотографии — всё сообщество Biblio в одном поиске.</p>
+        </div>
+        <form class="global-search-form" id="global-search-form" role="search">
+          <label class="global-search-input-wrap" for="global-search-input">
+            <span aria-hidden="true">⌕</span>
+            <input id="global-search-input" type="search" maxlength="140" placeholder="Название книги, имя человека или фотографии…" autocomplete="off" />
+            <button type="submit">Найти <span aria-hidden="true">↗</span></button>
+          </label>
+        </form>
+        <div class="global-search-filters" role="group" aria-label="Тип результатов">
+          <span>Искать среди:</span>
+          <div class="global-search-filter-list">
+            <button type="button" class="global-search-filter is-active" data-search-type="all" aria-pressed="true">Всё</button>
+            <button type="button" class="global-search-filter" data-search-type="books" aria-pressed="false">Книги</button>
+            <button type="button" class="global-search-filter" data-search-type="users" aria-pressed="false">Пользователи</button>
+            <button type="button" class="global-search-filter" data-search-type="photos" aria-pressed="false">Фотографии</button>
+          </div>
+        </div>
+        <div class="global-search-status" id="global-search-status" aria-live="polite">Введи запрос и выбери, где искать.</div>
+        <div class="global-search-results" id="global-search-results" aria-live="polite"></div>
+      </section>
       <section class="public-profile-page section-wrap" id="public-profile-page" hidden>
         <a class="text-link community-back-link" href="/community">← Вернуться в сообщество</a>
         <div id="public-profile-content" class="public-profile-content" aria-live="polite">
@@ -784,20 +810,6 @@
         </div>
       </form>
     </dialog>
-    <aside class="global-search" id="global-search-panel" aria-label="Поиск по Biblio">
-      <button class="global-search__toggle" id="global-search-toggle" type="button" aria-expanded="false" aria-controls="global-search-content">
-        <span aria-hidden="true">⌕</span><span>Поиск</span>
-      </button>
-      <div class="global-search__content" id="global-search-content" hidden>
-        <div class="global-search__heading"><div><span class="eyebrow">BIBLIO SEARCH</span><strong>Найди своё</strong></div><button type="button" id="global-search-close" aria-label="Свернуть поиск">×</button></div>
-        <form class="global-search__form" id="global-search-form">
-          <label class="global-search__input-wrap"><span aria-hidden="true">⌕</span><input id="global-search-input" type="search" maxlength="140" placeholder="book:название или user:ник" autocomplete="off" aria-label="Поиск книг и людей" /></label>
-          <button type="submit" aria-label="Искать">Найти</button>
-        </form>
-        <p class="global-search__hint">book: — книги · user: — люди</p>
-        <div class="global-search__results" id="global-search-results" aria-live="polite"><p class="global-search__empty">Напиши запрос, например <b>book:Маленький принц</b> или <b>user:alex</b></p></div>
-      </div>
-    </aside>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
