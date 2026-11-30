@@ -1869,12 +1869,16 @@ class BiblioServerTests(unittest.TestCase):
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("Biblio", response.read().decode("utf-8"))
-        for path in ("/catalog", "/authors", "/club", "/games/dnd", "/games/dnd/play", "/library", "/settings", "/community", "/users/123"):
+        for path in ("/catalog", "/authors", "/photographers", "/club", "/games", "/games/dnd", "/games/dnd/play", "/games/chess", "/games/chess/play", "/library", "/settings", "/community", "/users/123"):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 page = response.read().decode("utf-8")
                 self.assertIn('data-page-link="catalog"', page)
                 self.assertIn('id="settings-page"', page)
+        with self.client.open(self.base_url + "/styles.css?v=25") as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/css", response.headers.get("Content-Type", ""))
+            self.assertIn(".photographers-page", response.read().decode("utf-8"))
         for path in ("/server.py", "/data/biblio.sqlite3"):
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.client.open(self.base_url + path)
