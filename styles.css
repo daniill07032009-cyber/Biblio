@@ -3557,3 +3557,8 @@ html[data-theme="light"] .chess-home__card h3,
 html[data-theme="light"] .chess-home__rooms h3 { color:#282722; }
 html[data-theme="light"] .chess-home input,
 html[data-theme="light"] .chess-home select { background:#fff; color:#282722; }
+
+
+/* A closed native dialog must never be painted by the custom reader grid layout. */
+.reader-dialog:not([open]) { display: none !important; }
+.reader-dialog[open] { display: grid; }
