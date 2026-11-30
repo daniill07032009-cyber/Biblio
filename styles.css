@@ -3666,3 +3666,28 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 
 /* The full search experience lives on its own navigation page. Keep the legacy catalog input wired for existing scripts, but out of the global header. */
 .site-header .search-box { display:none; }
+
+
+/* Photographers page: clean, photo-first feed with a compact create control. */
+.photographers-page { padding-top: 18px; }
+.photographers-page-toolbar--minimal { display:flex; justify-content:flex-end; min-height:44px; margin-bottom:10px; }
+.photographers-edit-icon { display:grid; place-items:center; width:46px; height:46px; border:1px solid var(--line); border-radius:50%; background:var(--surface,#fff); color:var(--ink); font-size:25px; line-height:1; cursor:pointer; transition:background .18s ease,transform .18s ease,border-color .18s ease; }
+.photographers-edit-icon:hover { background:var(--surface-soft,#f4f2ec); border-color:var(--green); transform:translateY(-1px); }
+.photographers-page-feed { padding:0 0 32px; }
+.photographers-page-feed .photographers-feed-heading { display:none; }
+.photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.photographers-page-feed .photographer-feed-card__body > :not(.photographer-feed-card__actions) { display:none; }
+.photographers-page-feed .photographer-feed-card__body { padding-top:10px; }
+.photographers-page-feed .photographer-feed-card__author-meta { display:none; }
+.photographers-page-feed .photographer-feed-card__image-link { display:block; overflow:hidden; border-radius:14px; }
+.photographers-page-feed .photographer-feed-card__image-link img { display:block; width:100%; aspect-ratio:4/5; object-fit:cover; }
+.photographers-page .photographers-community { display:none; }
+@media(max-width:850px) { .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) {
+  .photographers-page { padding-top:10px; }
+  .photographers-page-toolbar--minimal { margin-bottom:8px; }
+  .photographers-edit-icon { width:44px; height:44px; }
+  .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .photographers-page-feed .photographer-feed-card__author { padding:0 2px 7px; }
+  .photographers-page-feed .photographer-feed-card__actions { flex-wrap:wrap; gap:8px; }
+}
