@@ -282,6 +282,18 @@ def initialize_db():
                 content TEXT NOT NULL DEFAULT '',
                 UNIQUE(book_id, position)
             );
+            CREATE TABLE IF NOT EXISTS moderation_reports (
+                id INTEGER PRIMARY KEY,
+                reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                target_type TEXT NOT NULL CHECK (target_type IN ('book','photo','user')),
+                target_id INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                details TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','reviewed','dismissed')),
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS moderation_reports_status_idx ON moderation_reports(status, created_at DESC);
             CREATE TABLE IF NOT EXISTS newsletter_subscribers (
                 id INTEGER PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -1202,6 +1214,164 @@ class APIError(Exception):
         self.message = message
 
 
+
+def dispatch_moderation_api(h, db, method, path, query, error, mongo):
+    """Owner-only moderation endpoints. Authorization is enforced server-side."""
+    admin_email = os.environ.get("BIBLIO_ADMIN_EMAIL", "").strip().lower()
+    if path == "/api/reports" and method == "POST":
+        user = h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
+        data = h.read_json()
+        target_type = str(data.get("target_type", "")).strip().lower()
+        if target_type not in {"book", "photo", "user"}:
+            raise error(HTTPStatus.BAD_REQUEST, "Некорректный тип жалобы.")
+        try:
+            target_id = int(data.get("target_id"))
+        except (TypeError, ValueError):
+            raise error(HTTPStatus.BAD_REQUEST, "Не удалось определить объект жалобы.")
+        reasons = {"spam", "abuse", "copyright", "inappropriate", "fraud", "other"}
+        reason = str(data.get("reason", "")).strip().lower()
+        details = str(data.get("details", "")).strip()[:1200]
+        if reason not in reasons:
+            raise error(HTTPStatus.BAD_REQUEST, "Выбери причину жалобы.")
+        created_at = utc_timestamp()
+        item = {"reporter_id": user["id"], "target_type": target_type, "target_id": target_id,
+                "reason": reason, "details": details, "status": "new", "created_at": created_at}
+        if mongo:
+            item["id"] = next_mongo_id(db, "moderation_reports")
+            db.moderation_reports.insert_one(item)
+        else:
+            cur = db.execute(
+                "INSERT INTO moderation_reports(reporter_id,target_type,target_id,reason,details,status,created_at) VALUES(?,?,?,?,?,'new',?)",
+                (user["id"], target_type, target_id, reason, details, created_at))
+            item["id"] = cur.lastrowid
+        return {"ok": True, "report_id": item["id"]}, HTTPStatus.CREATED, []
+
+    if not path.startswith("/api/admin/"):
+        return None
+    user = h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
+    if not admin_email or str(user["email"]).strip().lower() != admin_email:
+        raise error(HTTPStatus.FORBIDDEN, "Доступ к панели администратора запрещён.")
+    if method == "GET" and path == "/api/admin/me":
+        if mongo:
+            counts = {
+                "users": db.users.count_documents({}),
+                "books": db.books.count_documents({}),
+                "photos": db.photographer_photos.count_documents({}),
+                "reports": db.moderation_reports.count_documents({"status": "new"}),
+            }
+        else:
+            counts = {
+                "users": db.execute("SELECT COUNT(*) n FROM users").fetchone()["n"],
+                "books": db.execute("SELECT COUNT(*) n FROM books").fetchone()["n"],
+                "photos": db.execute("SELECT COUNT(*) n FROM photographer_photos").fetchone()["n"],
+                "reports": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='new'").fetchone()["n"],
+            }
+        return {"admin": True, "counts": counts}, HTTPStatus.OK, []
+
+    if method == "GET" and path == "/api/admin/search":
+        term = (query.get("q") or [""])[0].strip()[:100]
+        if len(term) < 2:
+            return {"results": []}, HTTPStatus.OK, []
+        if mongo:
+            pattern = re.escape(term)
+            users = list(db.users.find({"$or": [
+                {"display_name": {"$regex": pattern, "$options": "i"}},
+                {"email": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"password_hash": 0}).limit(15))
+            books = list(db.books.find({"$or": [
+                {"title": {"$regex": pattern, "$options": "i"}},
+                {"author": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"chapters": 0}).limit(15))
+            photos = list(db.photographer_photos.find({"$or": [
+                {"title": {"$regex": pattern, "$options": "i"}},
+                {"description": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"image_data": 0}).limit(15))
+            results = []
+            for x in users:
+                results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"created_at":x.get("created_at","")})
+            for x in books:
+                results.append({"type":"book","id":x["id"],"title":x.get("title",""),"subtitle":x.get("author",""),"owner_id":x.get("owner_id"),"status":x.get("status","")})
+            for x in photos:
+                results.append({"type":"photo","id":x["id"],"title":x.get("title","Фотография"),"subtitle":"Фотограф · аккаунт #"+str(x.get("user_id","")),"owner_id":x.get("user_id"),"status":x.get("status","")})
+        else:
+            like = "%"+term.replace("%","\\%").replace("_","\\_")+"%"
+            users = db.execute("SELECT id,display_name,email,created_at FROM users WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR email LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            books = db.execute("SELECT id,title,author,owner_id,status FROM books WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR author LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            photos = db.execute("SELECT id,title,user_id,status FROM photographer_photos WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR description LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            results = []
+            for x in users: results.append({"type":"user","id":x["id"],"title":x["display_name"],"subtitle":x["email"],"created_at":x["created_at"]})
+            for x in books: results.append({"type":"book","id":x["id"],"title":x["title"],"subtitle":x["author"],"owner_id":x["owner_id"],"status":x["status"]})
+            for x in photos: results.append({"type":"photo","id":x["id"],"title":x["title"],"subtitle":"Фотограф · аккаунт #"+str(x["user_id"]),"owner_id":x["user_id"],"status":x["status"]})
+        return {"results": results[:40]}, HTTPStatus.OK, []
+
+    if method == "GET" and path == "/api/admin/reports":
+        if mongo:
+            reports = list(db.moderation_reports.find({}).sort("created_at", -1).limit(100))
+            for r in reports:
+                r.pop("_id", None)
+                reporter = db.users.find_one({"id": r.get("reporter_id")}, {"display_name":1,"email":1})
+                r["reporter"] = (reporter or {}).get("display_name", "Удалённый пользователь")
+        else:
+            reports = [dict(r) for r in db.execute(
+                "SELECT r.*,u.display_name AS reporter FROM moderation_reports r LEFT JOIN users u ON u.id=r.reporter_id ORDER BY r.created_at DESC LIMIT 100"
+            ).fetchall()]
+        return {"reports": reports}, HTTPStatus.OK, []
+
+    report_match = re.fullmatch(r"/api/admin/reports/(\\d+)", path)
+    if report_match and method == "PATCH":
+        rid = int(report_match.group(1))
+        status = str(h.read_json().get("status", "")).strip().lower()
+        if status not in {"reviewed", "dismissed", "new"}:
+            raise error(HTTPStatus.BAD_REQUEST, "Некорректный статус жалобы.")
+        if mongo: db.moderation_reports.update_one({"id":rid},{"$set":{"status":status,"reviewed_at":utc_timestamp()}})
+        else: db.execute("UPDATE moderation_reports SET status=?, reviewed_at=? WHERE id=?",(status,utc_timestamp(),rid))
+        return {"ok":True}, HTTPStatus.OK, []
+
+    delete_match = re.fullmatch(r"/api/admin/(users|books|photos)/(\\d+)", path)
+    if delete_match and method == "DELETE":
+        kind, raw_id = delete_match.groups()
+        item_id = int(raw_id)
+        if kind == "users":
+            target = db.users.find_one({"id":item_id}) if mongo else db.execute("SELECT id,email FROM users WHERE id=?",(item_id,)).fetchone()
+            if target is None: raise error(HTTPStatus.NOT_FOUND, "Аккаунт не найден.")
+            if str(target.get("email") if mongo else target["email"]).strip().lower() == admin_email:
+                raise error(HTTPStatus.FORBIDDEN, "Нельзя удалить аккаунт владельца сайта из панели.")
+            if mongo:
+                db.sessions.delete_many({"user_id":item_id})
+                db.users.delete_one({"id":item_id})
+                for collection, field in [
+                    ("books","owner_id"),("photographer_profiles","user_id"),("photographer_photos","user_id"),
+                    ("photographer_albums","user_id"),("photographer_follows","user_id"),("photographer_follows","target_user_id"),
+                    ("photographer_likes","user_id"),("photographer_favorites","user_id"),("photographer_comments","user_id"),
+                    ("follows","follower_id"),("follows","followed_id"),("notifications","recipient_id"),
+                    ("notifications","actor_id"),("user_book_library","user_id"),("bookmarks","user_id"),
+                    ("book_ratings","user_id"),("book_reviews","user_id"),("games","owner_id")
+                ]:
+                    try: db[collection].delete_many({field:item_id})
+                    except Exception: pass
+            else:
+                db.execute("DELETE FROM users WHERE id=?",(item_id,))
+        elif kind == "books":
+            if mongo:
+                db.books.delete_one({"id":item_id})
+                for collection in ("bookmarks","book_ratings","book_reviews","user_book_library"):
+                    db[collection].delete_many({"book_id":item_id})
+            else:
+                db.execute("DELETE FROM books WHERE id=?",(item_id,))
+        else:
+            if mongo:
+                db.photographer_photos.delete_one({"id":item_id})
+                for collection in ("photographer_likes","photographer_favorites","photographer_comments"):
+                    db[collection].delete_many({"photo_id":item_id})
+            else:
+                db.execute("DELETE FROM photographer_photos WHERE id=?",(item_id,))
+        return {"ok":True,"deleted":{"type":kind[:-1],"id":item_id}}, HTTPStatus.OK, []
+    raise error(HTTPStatus.NOT_FOUND, "Административный маршрут не найден.")
+
+
 class BiblioHandler(BaseHTTPRequestHandler):
     server_version = "Biblio/1.0"
 
@@ -1474,6 +1644,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_mongo_api(self, db, method, path, query=None):
         query = query or {}
+        admin_result = dispatch_moderation_api(self, db, method, path, query, APIError, True)
+        if admin_result is not None: return admin_result
         if path.startswith("/api/bunker/"):
             return dispatch_bunker_api(self, db, method, path, APIError, True)
         if path.startswith("/api/chess/"):
@@ -2906,6 +3078,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        admin_result = dispatch_moderation_api(self, db, method, path, query, APIError, False)
+        if admin_result is not None: return admin_result
         if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
