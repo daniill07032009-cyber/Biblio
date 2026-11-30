@@ -2113,51 +2113,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             })
             return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
 
-        review_match = re.fullmatch(r"/api/books/        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
-        if quote_match:
-            user = self.current_user(db, required=True)
-            book_id = int(quote_match.group(1))
-            book = db.execute(
-                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
-            ).fetchone()
-            if book is None:
-                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
-            selector = (user["id"], book_id)
-            if method == "GET":
-                rows = db.execute(
-                    "SELECT id, chapter, quote, created_at FROM book_quotes "
-                    "WHERE user_id = ? AND book_id = ? ORDER BY created_at DESC LIMIT 200",
-                    selector,
-                ).fetchall()
-                return {"quotes": [dict(row) for row in rows]}, HTTPStatus.OK, []
-            if method not in ("POST", "DELETE"):
-                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
-            data = self.read_json()
-            if method == "DELETE":
-                quote_id = data.get("id", "")
-                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
-                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
-                db.execute("DELETE FROM book_quotes WHERE id = ? AND user_id = ? AND book_id = ?", (quote_id, *selector))
-                return {"ok": True}, HTTPStatus.OK, []
-            chapter = data.get("chapter")
-            chapter_count = db.execute(
-                "SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)
-            ).fetchone()["total"]
-            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
-                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
-            quote = data.get("quote", "")
-            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
-                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
-            quote = quote.strip()
-            quote_id = secrets.token_hex(12)
-            now = utc_timestamp()
-            db.execute(
-                "INSERT INTO book_quotes (id, user_id, book_id, chapter, quote, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (quote_id, *selector, chapter, quote, now),
-            )
-            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
-
-        review_match = re.fullmatch(r"/api/books/        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
         if review_match:
             book_id = int(review_match.group(1))
             book = db.books.find_one({"id": book_id, "status": "published"}, {"owner_id": 1})
@@ -3704,6 +3660,50 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 (*bookmark_selector, note.strip(), now, now),
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
+        if quote_match:
+            user = self.current_user(db, required=True)
+            book_id = int(quote_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "GET":
+                rows = db.execute(
+                    "SELECT id, chapter, quote, created_at FROM book_quotes "
+                    "WHERE user_id = ? AND book_id = ? ORDER BY created_at DESC LIMIT 200",
+                    selector,
+                ).fetchall()
+                return {"quotes": [dict(row) for row in rows]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            if method == "DELETE":
+                quote_id = data.get("id", "")
+                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
+                db.execute("DELETE FROM book_quotes WHERE id = ? AND user_id = ? AND book_id = ?", (quote_id, *selector))
+                return {"ok": True}, HTTPStatus.OK, []
+            chapter = data.get("chapter")
+            chapter_count = db.execute(
+                "SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)
+            ).fetchone()["total"]
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            quote = data.get("quote", "")
+            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
+            quote = quote.strip()
+            quote_id = secrets.token_hex(12)
+            now = utc_timestamp()
+            db.execute(
+                "INSERT INTO book_quotes (id, user_id, book_id, chapter, quote, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (quote_id, *selector, chapter, quote, now),
+            )
+            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
 
         review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
         if review_match:
