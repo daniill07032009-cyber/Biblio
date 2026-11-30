@@ -1077,6 +1077,84 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
         self.assertEqual(status, 400)
 
+    def test_photographer_portfolio_upload_feed_likes_comments_and_albums(self):
+        photographer = self.register("photographer@example.com")
+        status, result = self.request("PATCH", "/api/photographers/profile", {
+            "bio": "Фотографирую природу.",
+            "specialty": "Пейзаж",
+            "location": "Тирасполь",
+            "website": "https://example.com",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profile"]["specialty"], "Пейзаж")
+
+        image_data = "data:image/png;base64,aGVsbG8="
+        status, result = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data,
+            "title": "Утренний свет",
+            "description": "Первый кадр портфолио.",
+            "category": "Природа",
+            "tags": ["утро", "свет"],
+        })
+        self.assertEqual(status, 201)
+        photo_id = result["photo"]["id"]
+        self.assertNotIn("image_data", result["photo"])
+        self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
+
+        status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profile"]["display_name"], "Книжный читатель")
+        self.assertEqual(len(result["photos"]), 1)
+        self.assertEqual(result["photos"][0]["title"], "Утренний свет")
+        self.assertNotIn("image_data", result["photos"][0])
+
+        status, result = self.request("GET", "/api/photographers/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["photos"][0]["display_name"], "Книжный читатель")
+        self.assertEqual(result["photos"][0]["specialty"], "Пейзаж")
+        self.assertEqual(result["photos"][0]["like_count"], 0)
+        self.assertNotIn("image_data", result["photos"][0])
+
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/like", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["active"])
+        self.assertEqual(result["count"], 1)
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/favorite", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["active"])
+
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/comments", {
+            "body": "Очень красивый кадр!"
+        })
+        self.assertEqual(status, 201)
+        status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/comments")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
+
+        status, result = self.request("POST", "/api/photographers/albums", {
+            "title": "Пейзажи", "description": "Лучшие виды"
+        })
+        self.assertEqual(status, 201)
+        album_id = result["album"]["id"]
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
+            "album_id": album_id
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 1)
+
+        request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
+        with self.client.open(request) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/png")
+            self.assertEqual(response.read(), b"hello")
+
+        self.request("POST", "/api/logout", {})
+        self.register("photo-outsider@example.com")
+        status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
+        self.assertEqual(status, 403)
+
     def test_public_profile_includes_only_published_books(self):
         author = self.register("profile-author@example.com")
         draft = {
