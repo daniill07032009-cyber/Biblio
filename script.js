@@ -4708,8 +4708,10 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache) 
   const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
   favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
   actions.append(favorite);side.append(actions);
-  const commentsCard=photographerNode("div","photographer-photo-card");commentsCard.append(photographerNode("h3","","Комментарии и отзывы"));
-  const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);
+  const commentsCard=photographerNode("div","photographers-photo-view__comments");
+  const commentsBody=photographerNode("div","photographer-photo-card__body");
+  commentsBody.append(photographerNode("h3","","Комментарии и отзывы"));
+  const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsBody.append(commentsButton);commentsCard.append(commentsBody);
   commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
   side.append(commentsCard);
   const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
