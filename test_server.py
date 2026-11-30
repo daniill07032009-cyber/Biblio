@@ -391,11 +391,24 @@ class BiblioServerTests(unittest.TestCase):
         try:
             server.initialize_db()
             first = self.register("mongo-social-first@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo feed book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
+            self.assertEqual(status, 201)
             self.request("POST", "/api/logout", {})
             second = self.register("mongo-social-second@example.com")
             status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
             self.assertEqual(status, 200)
             self.assertTrue(result["following"])
+            status, result = self.request("GET", "/api/feed")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["items"][0]["book"]["title"], "Mongo feed book")
             status, result = self.request("GET", f"/api/users/{first['id']}")
             self.assertEqual(status, 200)
             self.assertEqual(result["user"]["followers_count"], 1)
