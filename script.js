@@ -3626,6 +3626,7 @@ function applyPageLayout() {
     "/catalog": "catalog",
     "/authors": "authors",
     "/photographers": "photographers",
+    "/photographers/create": "photographers-create",
     "/club": "club",
     "/games": "games",
     "/library": "library",
@@ -3639,6 +3640,7 @@ function applyPageLayout() {
     catalog: ["#genres", "#popular"],
     authors: ["#authors"],
     photographers: ["#photographers-page"],
+    "photographers-create": ["#photographers-create-page"],
     club: ["#club", ".newsletter"],
     games: ["#games-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
@@ -3669,7 +3671,7 @@ function applyPageLayout() {
     }
   });
   document.querySelectorAll("[data-page-link]").forEach((link) => {
-    if (link.dataset.pageLink === page) link.setAttribute("aria-current", "page");
+    if (link.dataset.pageLink === page || (page === "photographers-create" && link.dataset.pageLink === "photographers")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
 
@@ -3678,6 +3680,7 @@ function applyPageLayout() {
     catalog: "Каталог книг — Biblio",
     authors: "Авторы — Biblio",
     photographers: "Фотографы — Biblio",
+    "photographers-create": "Создание публикаций — Фотографы Biblio",
     club: "Книжный клуб — Biblio",
     games: "Каталог игр — Biblio",
     library: "Моя библиотека — Biblio",
@@ -4659,15 +4662,9 @@ async function compressPhotographerImage(file) {
 
 function openPhotographersWorkspace() {
   if(!currentUser){openDialog("auth-dialog");return;}
-  const panel=document.querySelector("#photographers-workspace"),toggle=document.querySelector("#photographers-edit-toggle");
-  if(!panel)return;panel.hidden=false;toggle?.setAttribute("aria-expanded","true");
-  panel.scrollIntoView({behavior:"smooth",block:"start"});
+  window.location.assign("/photographers/create");
 }
-document.querySelector("#photographers-edit-toggle")?.addEventListener("click",()=>{
-  const panel=document.querySelector("#photographers-workspace");if(!panel)return;
-  if(panel.hidden)openPhotographersWorkspace();
-  else{panel.hidden=true;document.querySelector("#photographers-edit-toggle")?.setAttribute("aria-expanded","false");}
-});
+document.querySelector("#photographers-edit-toggle")?.addEventListener("click",openPhotographersWorkspace);
 document.querySelector("#photographers-gallery-back")?.addEventListener("click",()=>{document.querySelector("#photographers-gallery").hidden=true;activePhotographerId=null;});
 document.querySelector("#photographers-profile-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const message=document.querySelector("#photographers-profile-message");const data=Object.fromEntries(new FormData(form));
