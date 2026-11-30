@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import server
@@ -1027,7 +1028,7 @@ class BiblioServerTests(unittest.TestCase):
         first = self.register("directory-first@example.com")
         self.request("POST", "/api/logout", {})
         second = self.register("directory-second@example.com")
-        status, result = self.request("GET", "/api/users?q=Книжный")
+        status, result = self.request("GET", f"/api/users?q={quote('Книжный')}")
         self.assertEqual(status, 200)
         self.assertEqual(result["total"], 2)
         self.assertTrue(all("email" not in user for user in result["users"]))
