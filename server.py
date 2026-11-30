@@ -2837,7 +2837,20 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 for tag in tags if isinstance(tags, list) else []:
                     tag_weights[tag] = tag_weights.get(tag, 0) + 1
             candidates = db.execute(
-                "SELECT id, title, author, genre, description, tags, rating, rating_count, page_count FROM books WHERE status = 'published' ORDER BY rating DESC, rating_count DESC LIMIT 300"
+                """
+                SELECT books.id, books.title, books.author, books.genre, books.description,
+                       books.tags, books.page_count,
+                       COALESCE(ratings.rating, 0) AS rating,
+                       COALESCE(ratings.rating_count, 0) AS rating_count
+                FROM books
+                LEFT JOIN (
+                    SELECT book_id, ROUND(AVG(rating), 1) AS rating, COUNT(*) AS rating_count
+                    FROM book_ratings GROUP BY book_id
+                ) AS ratings ON ratings.book_id = books.id
+                WHERE books.status = 'published'
+                ORDER BY rating DESC, rating_count DESC
+                LIMIT 300
+                """
             ).fetchall()
             ranked = []
             for book in candidates:
