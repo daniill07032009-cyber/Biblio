@@ -2164,3 +2164,144 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
 .photographers-empty strong { display:block; font-size:18px; }
 .photographers-empty .button { margin-top:12px; }
 @media (max-width:760px) { .photographers-hero,.photographers-intro { grid-template-columns:1fr; } .photographers-hero__art { min-height:150px; } .photographers-empty { padding:24px 18px; } }
+
+
+/* Stage 1: mobile layout hardening for account, library and long-form pages. */
+@media (max-width: 760px) {
+  html, body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .section-wrap,
+  .settings-page,
+  .reading-library,
+  .library-login,
+  .photographers-page {
+    min-width: 0;
+  }
+
+  .settings-page {
+    padding: 34px 18px 52px;
+  }
+
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .settings-card,
+  .settings-card--account {
+    min-width: 0;
+    padding: 18px;
+  }
+
+  .settings-card--account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-card--account > * {
+    min-width: 0;
+  }
+
+  .settings-card .settings-form,
+  .settings-card .dialog-form,
+  .settings-card input,
+  .settings-card textarea,
+  .settings-card select,
+  .settings-card button {
+    max-width: 100%;
+  }
+
+  .reading-library {
+    padding: 34px 18px 18px;
+  }
+
+  .reading-library > .section-heading,
+  .settings-page__heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .reading-library > .section-heading h1,
+  .settings-page__heading h1,
+  .library-login h1 {
+    font-size: clamp(28px, 8vw, 36px);
+    overflow-wrap: anywhere;
+  }
+
+  .library-shelf-nav {
+    gap: 7px;
+    margin: 16px 0 22px;
+  }
+
+  .library-shelf-nav a {
+    min-height: 40px;
+  }
+
+  .dialog {
+    width: min(460px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 26px 18px 20px;
+    overscroll-behavior: contain;
+  }
+
+  .dialog-form input,
+  .dialog-form textarea,
+  .dialog-form select,
+  .settings-form input,
+  .settings-form textarea,
+  .settings-form select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+
+  .dialog-actions > button {
+    min-height: 42px;
+  }
+
+  .photographers-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 25px 20px;
+  }
+
+  .photographers-hero h1 {
+    font-size: clamp(36px, 11vw, 58px);
+    overflow-wrap: anywhere;
+  }
+
+  .photographers-hero__art {
+    min-height: 150px;
+  }
+}
+
+@media (max-width: 420px) {
+  .settings-page,
+  .reading-library,
+  .photographers-page {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .settings-card,
+  .settings-card--account {
+    padding: 15px;
+  }
+
+  .dialog {
+    width: calc(100vw - 16px);
+    padding-right: 15px;
+    padding-left: 15px;
+  }
+
+  .library-shelf-nav a {
+    padding: 8px 10px;
+    font-size: 9px;
+  }
+}
