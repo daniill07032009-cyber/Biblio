@@ -1785,6 +1785,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if method == "DELETE":
                 db.books.delete_one(selector)
                 db.book_ratings.delete_many({"book_id": book_id})
+                db.user_book_library.delete_many({"book_id": book_id})
+                db.bookmarks.delete_many({"book_id": book_id})
                 return {"ok": True}, HTTPStatus.OK, []
             book = self.valid_book(self.read_json())
             document = self.mongo_book_document(user["id"], book)
