@@ -2381,5 +2381,75 @@ class BiblioServerTests(unittest.TestCase):
 
 
 
+    def test_mongodb_chess_room_supports_legal_turns(self):
+        uri = "mongodb://biblio-mongo-chess-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            white = self.register("mongo-chess-white@example.com")
+            status, created = self.request("POST", "/api/chess/rooms", {"name": "Mongo chess", "time_control": "3+2"})
+            self.assertEqual(status, 201)
+            code = created["room"]["code"]
+            self.request("POST", "/api/logout", {})
+            black = self.register("mongo-chess-black@example.com")
+            status, joined = self.request("POST", f"/api/chess/rooms/{code}/join", {})
+            self.assertEqual(status, 200)
+            self.assertEqual(joined["room"]["status"], "active")
+            self.request("POST", "/api/logout", {})
+            self.request("POST", "/api/login", {"email": white["email"], "password": "secure-pass-123"})
+            status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e2e4"})
+            self.assertEqual(status, 200)
+            self.assertEqual(moved["room"]["turn"], "black")
+            self.request("POST", "/api/logout", {})
+            self.request("POST", "/api/login", {"email": black["email"], "password": "secure-pass-123"})
+            status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e7e5"})
+            self.assertEqual(status, 200)
+            self.assertEqual([move["san"] for move in moved["room"]["moves"]], ["e4", "e5"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_mongodb_dnd_solo_story_persists_and_advances(self):
+        uri = "mongodb://biblio-mongo-dnd-solo-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-solo-dnd@example.com")
+            status, created = self.request("POST", "/api/games", {
+                "name": "Mongo solo journey",
+                "access": "public",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            })
+            self.assertEqual(status, 201)
+            game_id = created["game"]["id"]
+            self.assertEqual(created["game"]["game_mode"], "solo")
+            self.assertEqual(created["game"]["access"], "private")
+            status, hero = self.request("POST", f"/api/games/{game_id}/characters", {"name": "Элиан", "race": "Эльф"})
+            self.assertEqual(status, 201)
+            self.assertEqual(hero["character"]["race"], "Эльф")
+            state = created["game"]["story_state"]
+            choice_id = state["current_scene"]["choices"][0]["id"]
+            status, advanced = self.request("POST", f"/api/games/{game_id}/story", {"choice_id": choice_id})
+            self.assertEqual(status, 200)
+            self.assertEqual(advanced["story_state"]["scene_index"], 1)
+            status, refreshed = self.request("GET", f"/api/games/{game_id}")
+            self.assertEqual(status, 200)
+            self.assertEqual(refreshed["game"]["story_state"]["scene_index"], 1)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
