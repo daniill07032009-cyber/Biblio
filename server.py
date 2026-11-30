@@ -129,6 +129,8 @@ def initialize_db():
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
+        db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
         db.books.create_index([("status", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.books.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
@@ -250,6 +252,17 @@ def initialize_db():
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE TABLE IF NOT EXISTS user_book_library (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('reading', 'completed', 'none')),
+                chapter INTEGER NOT NULL DEFAULT 0 CHECK (chapter >= 0),
+                is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (user_id, book_id)
+            );
+            CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
+                ON user_book_library(user_id, updated_at DESC);
             CREATE TABLE IF NOT EXISTS book_ratings (
                 id INTEGER PRIMARY KEY,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -1195,6 +1208,57 @@ class BiblioHandler(BaseHTTPRequestHandler):
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
+        if method == "GET" and path == "/api/library":
+            user = self.current_user_mongo(db, required=True)
+            items = list(db.user_book_library.find({"user_id": user["id"]}).sort("updated_at", DESCENDING))
+            return {"items": [{
+                "book_id": item["book_id"],
+                "status": item.get("status", "none"),
+                "chapter": item.get("chapter", 0),
+                "is_favorite": bool(item.get("is_favorite", False)),
+                "updated_at": item.get("updated_at", ""),
+            } for item in items]}, HTTPStatus.OK, []
+
+        library_item_match = re.fullmatch(r"/api/library/(\\d+)", path)
+        if library_item_match and method in ("PUT", "DELETE"):
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(library_item_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"id": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "DELETE":
+                db.user_book_library.delete_one(selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            data = self.read_json()
+            status = data.get("status", "none")
+            chapter = data.get("chapter", 0)
+            favorite = data.get("is_favorite", False)
+            if status not in ("reading", "completed", "none"):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный статус чтения.")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter <= 10000:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный номер главы.")
+            if not isinstance(favorite, bool):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Признак избранного должен быть логическим.")
+            if status == "none" and not favorite:
+                db.user_book_library.delete_one(selector)
+                return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            item = {
+                **selector,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": utc_timestamp(),
+            }
+            db.user_book_library.update_one(selector, {"$set": item}, upsert=True)
+            return {"item": {
+                "book_id": book_id,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": item["updated_at"],
+            }}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/users":
             viewer = self.current_user_mongo(db)
             try:
@@ -1721,6 +1785,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.books.delete_many({"owner_id": user["id"]})
             db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
             db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
+            db.user_book_library.delete_many({"user_id": user["id"]})
             db.sessions.delete_many({"user_id": user["id"]})
             db.users.delete_one({"id": user["id"]})
             expired_cookie = self.cookie_headers("", 0)
@@ -2370,6 +2435,70 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/library":
+            user = self.current_user(db, required=True)
+            rows = db.execute(
+                """
+                SELECT book_id, status, chapter, is_favorite, updated_at
+                FROM user_book_library WHERE user_id = ? ORDER BY updated_at DESC
+                """,
+                (user["id"],),
+            ).fetchall()
+            return {"items": [{
+                "book_id": row["book_id"],
+                "status": row["status"],
+                "chapter": row["chapter"],
+                "is_favorite": bool(row["is_favorite"]),
+                "updated_at": row["updated_at"],
+            } for row in rows]}, HTTPStatus.OK, []
+
+        library_item_match = re.fullmatch(r"/api/library/(\\d+)", path)
+        if library_item_match and method in ("PUT", "DELETE"):
+            user = self.current_user(db, required=True)
+            book_id = int(library_item_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "DELETE":
+                db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            data = self.read_json()
+            status = data.get("status", "none")
+            chapter = data.get("chapter", 0)
+            favorite = data.get("is_favorite", False)
+            if status not in ("reading", "completed", "none"):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный статус чтения.")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter <= 10000:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный номер главы.")
+            if not isinstance(favorite, bool):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Признак избранного должен быть логическим.")
+            if status == "none" and not favorite:
+                db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
+                return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            now = utc_timestamp()
+            db.execute(
+                """
+                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, book_id) DO UPDATE SET
+                    status = excluded.status,
+                    chapter = excluded.chapter,
+                    is_favorite = excluded.is_favorite,
+                    updated_at = excluded.updated_at
+                """,
+                (*selector, status, chapter, int(favorite), now),
+            )
+            return {"item": {
+                "book_id": book_id,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": now,
+            }}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/users":
             viewer = self.current_user(db)
