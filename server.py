@@ -1347,6 +1347,20 @@ class BiblioHandler(BaseHTTPRequestHandler):
             print(f"Photographer image error for {photo_id}: {exc}")
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
 
+    def do_HEAD(self):
+        path = urlsplit(self.path).path
+        if path == "/health":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
     def do_GET(self):
         path = urlsplit(self.path).path
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
