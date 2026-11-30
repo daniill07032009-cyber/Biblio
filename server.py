@@ -577,6 +577,29 @@ def initialize_db():
         for name in ("spell_slots_max", "spell_slots"):
             if name not in character_columns:
                 db.execute(f"ALTER TABLE game_characters ADD COLUMN {name} TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0,0,0]'")
+        report_schema = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='moderation_reports'").fetchone()
+        if report_schema and "'site'" not in (report_schema["sql"] or ""):
+            db.execute("ALTER TABLE moderation_reports RENAME TO moderation_reports_legacy")
+            db.execute("""
+                CREATE TABLE moderation_reports (
+                    id INTEGER PRIMARY KEY,
+                    reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    target_type TEXT NOT NULL,
+                    target_id INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    details TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','reviewed','dismissed')),
+                    created_at TEXT NOT NULL,
+                    reviewed_at TEXT
+                )
+            """)
+            db.execute("""
+                INSERT INTO moderation_reports(id,reporter_id,target_type,target_id,reason,details,status,created_at,reviewed_at)
+                SELECT id,reporter_id,target_type,target_id,reason,details,status,created_at,reviewed_at
+                FROM moderation_reports_legacy
+            """)
+            db.execute("DROP TABLE moderation_reports_legacy")
+            db.execute("CREATE INDEX IF NOT EXISTS moderation_reports_status_idx ON moderation_reports(status, created_at DESC)")
         game_columns = {row["name"] for row in db.execute("PRAGMA table_info(games)").fetchall()}
         if "combat_state" not in game_columns:
             db.execute("ALTER TABLE games ADD COLUMN combat_state TEXT NOT NULL DEFAULT '{}'")
