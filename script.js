@@ -3482,8 +3482,8 @@ async function renderPublicProfile() {
       books.forEach((book) => {
         const item = createCatalogCard({ ...book, author: book.author || person.display_name });
         item.classList.add("public-profile-catalog-card");
-        item.addEventListener("click", (event) => {
-          if (event.target.closest(".heart-button")) return;
+        item.querySelector(".heart-button")?.remove();
+        item.addEventListener("click", () => {
           showBookDetails(book.id).catch((error) => showToast(error.message));
         });
         item.addEventListener("keydown", (event) => {
