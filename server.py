@@ -124,6 +124,11 @@ def initialize_db():
         db = get_mongo_database()
         db.users.create_index([("id", ASCENDING)], unique=True)
         db.users.create_index([("email", ASCENDING)], unique=True)
+        db.follows.create_index([("follower_id", ASCENDING), ("followed_id", ASCENDING)], unique=True)
+        db.follows.create_index([("followed_id", ASCENDING), ("created_at", DESCENDING)])
+        db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
+        db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
+        db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
         db.books.create_index([("status", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.books.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
@@ -180,6 +185,26 @@ def initialize_db():
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE TABLE IF NOT EXISTS follows (
+                follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (follower_id, followed_id),
+                CHECK (follower_id <> followed_id)
+            );
+            CREATE INDEX IF NOT EXISTS follows_followed_idx ON follows(followed_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS follows_follower_idx ON follows(follower_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type TEXT NOT NULL,
+                target_id INTEGER,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                read_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
             CREATE TABLE IF NOT EXISTS pending_email_verifications (
                 email TEXT PRIMARY KEY COLLATE NOCASE,
                 display_name TEXT NOT NULL,
@@ -1170,6 +1195,115 @@ class BiblioHandler(BaseHTTPRequestHandler):
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
+        social_match = re.fullmatch(r"/api/users/(\\d+)(?:/(followers|following|follow))?", path)
+        if social_match:
+            target_id = int(social_match.group(1))
+            action = social_match.group(2)
+            viewer = self.current_user_mongo(db, required=method in ("POST", "DELETE"))
+            target = db.users.find_one({"id": target_id})
+            if target is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if action == "follow" and method in ("POST", "DELETE"):
+                if viewer["id"] == target_id:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя подписаться на собственный профиль.")
+                selector = {"follower_id": viewer["id"], "followed_id": target_id}
+                if method == "POST":
+                    now = utc_timestamp()
+                    changed = db.follows.update_one(
+                        selector,
+                        {"$setOnInsert": {**selector, "created_at": now}},
+                        upsert=True,
+                    )
+                    if changed.upserted_id is not None:
+                        db.notifications.insert_one({
+                            "id": next_mongo_id(db, "notifications"),
+                            "recipient_id": target_id,
+                            "actor_id": viewer["id"],
+                            "type": "new_follower",
+                            "target_id": viewer["id"],
+                            "created_at": now,
+                            "read_at": None,
+                        })
+                else:
+                    db.follows.delete_one(selector)
+                followers_count = db.follows.count_documents({"followed_id": target_id})
+                return {"following": method == "POST", "followers_count": followers_count}, HTTPStatus.OK, []
+            if method != "GET":
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            if action in ("followers", "following"):
+                try:
+                    limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                    offset = max(0, int((query.get("offset") or ["0"])[0]))
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+                field = "followed_id" if action == "followers" else "follower_id"
+                other = "follower_id" if action == "followers" else "followed_id"
+                selector = {field: target_id}
+                total = db.follows.count_documents(selector)
+                edges = list(db.follows.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+                ids = [edge[other] for edge in edges]
+                people = list(db.users.find({"id": {"$in": ids}})) if ids else []
+                by_id = {person["id"]: person for person in people}
+                users = []
+                for edge in edges:
+                    person = by_id.get(edge[other])
+                    if person:
+                        users.append({
+                            "id": person["id"],
+                            "display_name": person["display_name"],
+                            "bio": person.get("bio", ""),
+                            "avatar_url": person.get("avatar_url", ""),
+                            "followed_at": edge.get("created_at", ""),
+                        })
+                return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            viewer_id = viewer["id"] if viewer else None
+            followers_count = db.follows.count_documents({"followed_id": target_id})
+            following_count = db.follows.count_documents({"follower_id": target_id})
+            books_count = db.books.count_documents({"owner_id": target_id, "status": "published"})
+            is_following = bool(viewer_id and db.follows.find_one({"follower_id": viewer_id, "followed_id": target_id}))
+            return {"user": {
+                "id": target_id,
+                "display_name": target["display_name"],
+                "bio": target.get("bio", ""),
+                "avatar_url": target.get("avatar_url", ""),
+                "created_at": target.get("created_at", ""),
+                "followers_count": followers_count,
+                "following_count": following_count,
+                "books_count": books_count,
+                "is_following": is_following,
+                "is_self": viewer_id == target_id,
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/notifications":
+            viewer = self.current_user_mongo(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            selector = {"recipient_id": viewer["id"]}
+            total = db.notifications.count_documents(selector)
+            unread = db.notifications.count_documents({**selector, "read_at": None})
+            items = list(db.notifications.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            actor_ids = list({item["actor_id"] for item in items})
+            actors = {person["id"]: person for person in db.users.find({"id": {"$in": actor_ids}})} if actor_ids else {}
+            notifications = []
+            for item in items:
+                actor = actors.get(item["actor_id"])
+                if actor:
+                    notifications.append({
+                        "id": item["id"],
+                        "type": item["type"],
+                        "created_at": item["created_at"],
+                        "read_at": item.get("read_at"),
+                        "actor": {
+                            "id": actor["id"],
+                            "display_name": actor["display_name"],
+                            "avatar_url": actor.get("avatar_url", ""),
+                        },
+                    })
+            return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/stats":
             return {"registered_accounts": db.users.count_documents({})}, HTTPStatus.OK, []
 
@@ -1492,6 +1626,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.book_ratings.delete_many({"book_id": {"$in": owned_book_ids}})
             db.book_ratings.delete_many({"user_id": user["id"]})
             db.books.delete_many({"owner_id": user["id"]})
+            db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
+            db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
             db.sessions.delete_many({"user_id": user["id"]})
             db.users.delete_one({"id": user["id"]})
             expired_cookie = self.cookie_headers("", 0)
@@ -2141,6 +2277,111 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
+
+        social_match = re.fullmatch(r"/api/users/(\\d+)(?:/(followers|following|follow))?", path)
+        if social_match:
+            target_id = int(social_match.group(1))
+            action = social_match.group(2)
+            viewer = self.current_user(db, required=method in ("POST", "DELETE"))
+            target = db.execute("SELECT * FROM users WHERE id = ?", (target_id,)).fetchone()
+            if target is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if action == "follow" and method in ("POST", "DELETE"):
+                if viewer["id"] == target_id:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя подписаться на собственный профиль.")
+                selector = (viewer["id"], target_id)
+                if method == "POST":
+                    cursor = db.execute(
+                        "INSERT OR IGNORE INTO follows (follower_id, followed_id) VALUES (?, ?)",
+                        selector,
+                    )
+                    if cursor.rowcount:
+                        db.execute(
+                            "INSERT INTO notifications (recipient_id, actor_id, type, target_id) VALUES (?, ?, 'new_follower', ?)",
+                            (target_id, viewer["id"], viewer["id"]),
+                        )
+                else:
+                    db.execute("DELETE FROM follows WHERE follower_id = ? AND followed_id = ?", selector)
+                count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?", (target_id,)).fetchone()["total"]
+                return {"following": method == "POST", "followers_count": count}, HTTPStatus.OK, []
+            if method != "GET":
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            if action in ("followers", "following"):
+                try:
+                    limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                    offset = max(0, int((query.get("offset") or ["0"])[0]))
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+                if action == "followers":
+                    sql = """
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url, follows.created_at AS followed_at
+                        FROM follows JOIN users ON users.id = follows.follower_id
+                        WHERE follows.followed_id = ?
+                        ORDER BY follows.created_at DESC LIMIT ? OFFSET ?
+                    """
+                    count_sql = "SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?"
+                else:
+                    sql = """
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url, follows.created_at AS followed_at
+                        FROM follows JOIN users ON users.id = follows.followed_id
+                        WHERE follows.follower_id = ?
+                        ORDER BY follows.created_at DESC LIMIT ? OFFSET ?
+                    """
+                    count_sql = "SELECT COUNT(*) AS total FROM follows WHERE follower_id = ?"
+                people = db.execute(sql, (target_id, limit, offset)).fetchall()
+                total = db.execute(count_sql, (target_id,)).fetchone()["total"]
+                return {"users": [dict(person) for person in people], "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            viewer_id = viewer["id"] if viewer else None
+            followers_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?", (target_id,)).fetchone()["total"]
+            following_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE follower_id = ?", (target_id,)).fetchone()["total"]
+            books_count = db.execute("SELECT COUNT(*) AS total FROM books WHERE owner_id = ? AND status = 'published'", (target_id,)).fetchone()["total"]
+            is_following = bool(viewer_id and db.execute(
+                "SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?", (viewer_id, target_id)
+            ).fetchone())
+            return {"user": {
+                "id": target_id,
+                "display_name": target["display_name"],
+                "bio": target["bio"] if "bio" in target.keys() else "",
+                "avatar_url": target["avatar_url"] if "avatar_url" in target.keys() else "",
+                "created_at": target["created_at"],
+                "followers_count": followers_count,
+                "following_count": following_count,
+                "books_count": books_count,
+                "is_following": is_following,
+                "is_self": viewer_id == target_id,
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/notifications":
+            viewer = self.current_user(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            rows = db.execute(
+                """
+                SELECT notifications.id, notifications.type, notifications.created_at,
+                    notifications.read_at, users.id AS actor_id, users.display_name, users.avatar_url
+                FROM notifications JOIN users ON users.id = notifications.actor_id
+                WHERE notifications.recipient_id = ?
+                ORDER BY notifications.created_at DESC LIMIT ? OFFSET ?
+                """,
+                (viewer["id"], limit, offset),
+            ).fetchall()
+            total = db.execute("SELECT COUNT(*) AS total FROM notifications WHERE recipient_id = ?", (viewer["id"],)).fetchone()["total"]
+            unread = db.execute("SELECT COUNT(*) AS total FROM notifications WHERE recipient_id = ? AND read_at IS NULL", (viewer["id"],)).fetchone()["total"]
+            notifications = [{
+                "id": row["id"],
+                "type": row["type"],
+                "created_at": row["created_at"],
+                "read_at": row["read_at"],
+                "actor": {
+                    "id": row["actor_id"],
+                    "display_name": row["display_name"],
+                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                },
+            } for row in rows]
+            return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             count = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
