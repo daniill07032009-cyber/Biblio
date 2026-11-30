@@ -155,8 +155,12 @@ def initialize_db():
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
+        db.user_book_library.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("completed_at", DESCENDING)])
+        db.reading_goals.create_index([("user_id", ASCENDING), ("year", ASCENDING)], unique=True)
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
         db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
+        db.book_quotes.create_index([("id", ASCENDING)], unique=True)
+        db.book_quotes.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.book_reviews.create_index([("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
         db.book_reviews.create_index([("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
@@ -300,11 +304,19 @@ def initialize_db():
                 status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('reading', 'completed', 'none')),
                 chapter INTEGER NOT NULL DEFAULT 0 CHECK (chapter >= 0),
                 is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+                completed_at TEXT,
                 updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                 PRIMARY KEY (user_id, book_id)
             );
             CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
                 ON user_book_library(user_id, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS reading_goals (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                year INTEGER NOT NULL,
+                target_books INTEGER NOT NULL CHECK (target_books BETWEEN 1 AND 365),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (user_id, year)
+            );
             CREATE TABLE IF NOT EXISTS bookmarks (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -315,6 +327,16 @@ def initialize_db():
                 PRIMARY KEY (user_id, book_id, chapter)
             );
             CREATE INDEX IF NOT EXISTS bookmarks_book_chapter_idx ON bookmarks(book_id, chapter);
+            CREATE TABLE IF NOT EXISTS book_quotes (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                chapter INTEGER NOT NULL CHECK (chapter >= 0),
+                quote TEXT NOT NULL CHECK (length(quote) BETWEEN 1 AND 1200),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            );
+            CREATE INDEX IF NOT EXISTS book_quotes_user_book_created_idx
+                ON book_quotes(user_id, book_id, created_at DESC);
             CREATE TABLE IF NOT EXISTS book_ratings (
                 id INTEGER PRIMARY KEY,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -539,6 +561,13 @@ def initialize_db():
         for name in ("bio", "avatar_url"):
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        library_columns = {row["name"] for row in db.execute("PRAGMA table_info(user_book_library)")}
+        if "completed_at" not in library_columns:
+            db.execute("ALTER TABLE user_book_library ADD COLUMN completed_at TEXT")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS user_book_library_completed_idx "
+            "ON user_book_library(user_id, status, completed_at DESC)"
+        )
         columns = {row["name"] for row in db.execute("PRAGMA table_info(books)")}
         for name, declaration in (
             ("language", "TEXT NOT NULL DEFAULT 'Русский'"),
@@ -1564,12 +1593,18 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if status == "none" and not favorite:
                 db.user_book_library.delete_one(selector)
                 return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            now = utc_timestamp()
+            existing = db.user_book_library.find_one(selector, {"completed_at": 1}) or {}
+            completed_at = existing.get("completed_at") if status == "completed" else None
+            if status == "completed" and not completed_at:
+                completed_at = now
             item = {
                 **selector,
                 "status": status,
                 "chapter": chapter,
                 "is_favorite": favorite,
-                "updated_at": utc_timestamp(),
+                "completed_at": completed_at,
+                "updated_at": now,
             }
             db.user_book_library.update_one(selector, {"$set": item}, upsert=True)
             return {"item": {
@@ -1788,6 +1823,61 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     })
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
+        if path == "/api/reading/goal":
+            user = self.current_user_mongo(db, required=True)
+            year = datetime.datetime.now(datetime.timezone.utc).year
+            selector = {"user_id": user["id"], "year": year}
+            if method == "GET":
+                goal = db.reading_goals.find_one(selector) or {}
+                completed = db.user_book_library.count_documents({
+                    "user_id": user["id"], "status": "completed",
+                    "completed_at": {"$gte": f"{year}-01-01", "$lt": f"{year + 1}-01-01"},
+                })
+                return {"year": year, "target_books": int(goal.get("target_books", 12)), "completed_books": completed, "updated_at": goal.get("updated_at", "")}, HTTPStatus.OK, []
+            if method == "PUT":
+                payload = self.read_json()
+                target = payload.get("target_books")
+                if isinstance(target, bool) or not isinstance(target, int) or not 1 <= target <= 365:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Цель должна быть целым числом от 1 до 365 книг.")
+                now = utc_timestamp()
+                db.reading_goals.update_one(selector, {"$set": {**selector, "target_books": target, "updated_at": now}}, upsert=True)
+                return {"year": year, "target_books": target, "updated_at": now}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+
+        if method == "GET" and path == "/api/reading/history":
+            user = self.current_user_mongo(db, required=True)
+            try:
+                limit = min(30, max(1, int((query.get("limit") or ["12"])[0])))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный размер истории чтения.")
+            items = list(db.user_book_library.find(
+                {"user_id": user["id"], "status": {"$in": ["reading", "completed"]}}
+            ).sort("updated_at", DESCENDING).limit(limit))
+            book_ids = [int(item["book_id"]) for item in items]
+            books = {
+                int(book["id"]): book
+                for book in db.books.find(
+                    {"id": {"$in": book_ids}, "status": "published"},
+                    {"id": 1, "title": 1, "author": 1, "genre": 1, "chapters": 1},
+                )
+            } if book_ids else {}
+            history = []
+            for item in items:
+                book = books.get(int(item["book_id"]))
+                if not book:
+                    continue
+                history.append({
+                    "book_id": int(item["book_id"]),
+                    "title": book.get("title", ""),
+                    "author": book.get("author", ""),
+                    "genre": book.get("genre", ""),
+                    "status": item.get("status", "reading"),
+                    "chapter": max(0, int(item.get("chapter", 0))),
+                    "chapter_count": len(book.get("chapters", [])),
+                    "updated_at": item.get("updated_at", ""),
+                })
+            return {"items": history}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/reading/stats":
             user = self.current_user_mongo(db, required=True)
             items = list(db.user_book_library.find({"user_id": user["id"]}))
@@ -1984,6 +2074,44 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 upsert=True,
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
+        if quote_match:
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(quote_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"chapters": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "GET":
+                items = list(db.book_quotes.find(selector).sort("created_at", DESCENDING).limit(200))
+                return {"quotes": [{
+                    "id": item["id"], "chapter": item["chapter"],
+                    "quote": item["quote"], "created_at": item.get("created_at", ""),
+                } for item in items]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            if method == "DELETE":
+                quote_id = data.get("id", "")
+                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
+                db.book_quotes.delete_one({**selector, "id": quote_id})
+                return {"ok": True}, HTTPStatus.OK, []
+            chapter = data.get("chapter")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < len(book.get("chapters", [])):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            quote = data.get("quote", "")
+            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
+            quote = quote.strip()
+            quote_id = secrets.token_hex(12)
+            now = utc_timestamp()
+            db.book_quotes.insert_one({
+                "id": quote_id, **selector, "chapter": chapter,
+                "quote": quote, "created_at": now,
+            })
+            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
 
         review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
         if review_match:
@@ -3025,17 +3153,24 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
                 return {"ok": True, "deleted": True}, HTTPStatus.OK, []
             now = utc_timestamp()
+            existing = db.execute(
+                "SELECT completed_at FROM user_book_library WHERE user_id = ? AND book_id = ?", selector
+            ).fetchone()
+            completed_at = existing["completed_at"] if existing and status == "completed" else None
+            if status == "completed" and not completed_at:
+                completed_at = now
             db.execute(
                 """
-                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, completed_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(user_id, book_id) DO UPDATE SET
                     status = excluded.status,
                     chapter = excluded.chapter,
                     is_favorite = excluded.is_favorite,
+                    completed_at = excluded.completed_at,
                     updated_at = excluded.updated_at
                 """,
-                (*selector, status, chapter, int(favorite), now),
+                (*selector, status, chapter, int(favorite), completed_at, now),
             )
             return {"item": {
                 "book_id": book_id,
@@ -3255,6 +3390,61 @@ class BiblioHandler(BaseHTTPRequestHandler):
             } for row in rows]
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
+        if path == "/api/reading/goal":
+            user = self.current_user(db, required=True)
+            year = datetime.datetime.now(datetime.timezone.utc).year
+            if method == "GET":
+                goal = db.execute(
+                    "SELECT target_books, updated_at FROM reading_goals WHERE user_id = ? AND year = ?",
+                    (user["id"], year),
+                ).fetchone()
+                completed = db.execute(
+                    "SELECT COUNT(*) AS total FROM user_book_library WHERE user_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at < ?",
+                    (user["id"], f"{year}-01-01", f"{year + 1}-01-01"),
+                ).fetchone()["total"]
+                return {"year": year, "target_books": int(goal["target_books"]) if goal else 12, "completed_books": int(completed), "updated_at": goal["updated_at"] if goal else ""}, HTTPStatus.OK, []
+            if method == "PUT":
+                payload = self.read_json()
+                target = payload.get("target_books")
+                if isinstance(target, bool) or not isinstance(target, int) or not 1 <= target <= 365:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Цель должна быть целым числом от 1 до 365 книг.")
+                now = utc_timestamp()
+                db.execute(
+                    """
+                    INSERT INTO reading_goals (user_id, year, target_books, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(user_id, year) DO UPDATE SET
+                        target_books = excluded.target_books,
+                        updated_at = excluded.updated_at
+                    """,
+                    (user["id"], year, target, now),
+                )
+                return {"year": year, "target_books": target, "updated_at": now}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+
+        if method == "GET" and path == "/api/reading/history":
+            user = self.current_user(db, required=True)
+            try:
+                limit = min(30, max(1, int((query.get("limit") or ["12"])[0])))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный размер истории чтения.")
+            rows = db.execute(
+                """
+                SELECT library.book_id, books.title, books.author, books.genre,
+                       library.status, library.chapter,
+                       (SELECT COUNT(*) FROM chapters WHERE chapters.book_id = library.book_id) AS chapter_count,
+                       library.updated_at
+                FROM user_book_library AS library
+                JOIN books ON books.id = library.book_id
+                WHERE library.user_id = ? AND library.status IN ('reading', 'completed')
+                  AND books.status = 'published'
+                ORDER BY library.updated_at DESC
+                LIMIT ?
+                """,
+                (user["id"], limit),
+            ).fetchall()
+            return {"items": [dict(row) for row in rows]}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/reading/stats":
             user = self.current_user(db, required=True)
             row = db.execute(
@@ -3470,6 +3660,50 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 (*bookmark_selector, note.strip(), now, now),
             )
             return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        quote_match = re.fullmatch(r"/api/books/(\d+)/quotes", path)
+        if quote_match:
+            user = self.current_user(db, required=True)
+            book_id = int(quote_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "GET":
+                rows = db.execute(
+                    "SELECT id, chapter, quote, created_at FROM book_quotes "
+                    "WHERE user_id = ? AND book_id = ? ORDER BY created_at DESC LIMIT 200",
+                    selector,
+                ).fetchall()
+                return {"quotes": [dict(row) for row in rows]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            if method == "DELETE":
+                quote_id = data.get("id", "")
+                if not isinstance(quote_id, str) or not re.fullmatch(r"[a-f0-9]{24}", quote_id):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная цитата.")
+                db.execute("DELETE FROM book_quotes WHERE id = ? AND user_id = ? AND book_id = ?", (quote_id, *selector))
+                return {"ok": True}, HTTPStatus.OK, []
+            chapter = data.get("chapter")
+            chapter_count = db.execute(
+                "SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)
+            ).fetchone()["total"]
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            quote = data.get("quote", "")
+            if not isinstance(quote, str) or not 1 <= len(quote.strip()) <= 1200:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Цитата должна содержать от 1 до 1200 символов.")
+            quote = quote.strip()
+            quote_id = secrets.token_hex(12)
+            now = utc_timestamp()
+            db.execute(
+                "INSERT INTO book_quotes (id, user_id, book_id, chapter, quote, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (quote_id, *selector, chapter, quote, now),
+            )
+            return {"quote": {"id": quote_id, "chapter": chapter, "quote": quote, "created_at": now}}, HTTPStatus.CREATED, []
 
         review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
         if review_match:

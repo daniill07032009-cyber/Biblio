@@ -304,6 +304,8 @@ let editingBookId = null;
 let authMode = "login";
 let activeReaderBook = null;
 let activeReaderChapter = 0;
+let activeReaderBookmarks = [];
+let activeReaderQuotes = [];
 let gameCatalogGames = [];
 let activeCatalogGameSlug = "";
 let catalogPresenceTimer = 0;
@@ -713,15 +715,52 @@ async function refreshReadingInsights() {
     return;
   }
   try {
-    const [stats, recommendations] = await Promise.all([
+    const [stats, recommendations, goal, history] = await Promise.all([
       api("/api/reading/stats"),
       api("/api/reading/recommendations"),
+      api("/api/reading/goal"),
+      api("/api/reading/history?limit=8"),
     ]);
     panel.hidden = false;
     document.querySelector("#reading-stat-completed").textContent = stats.completed_books;
     document.querySelector("#reading-stat-reading").textContent = stats.reading_books;
     document.querySelector("#reading-stat-chapters").textContent = stats.chapters_read;
     document.querySelector("#reading-stat-favorites").textContent = stats.favorite_books;
+    const goalForm = document.querySelector("#reading-goal-form");
+    const goalTarget = Math.max(1, Number(goal.target_books) || 12);
+    const completed = Number(goal.completed_books) || 0;
+    const goalProgress = Math.min(100, Math.round((completed / goalTarget) * 100));
+    document.querySelector("#reading-goal-year").textContent = goal.year;
+    document.querySelector("#reading-goal-label").textContent =
+      `${completed} из ${goalTarget} книг · ${goalProgress}% цели`;
+    document.querySelector("#reading-goal-progress").value = goalProgress;
+    if (goalForm && document.activeElement !== goalForm.elements.target_books) {
+      goalForm.elements.target_books.value = String(goalTarget);
+    }
+    const historyList = document.querySelector("#reading-history-list");
+    historyList.replaceChildren();
+    (history.items || []).forEach((item) => {
+      const entry = createElement("button", "reading-history-item");
+      entry.type = "button";
+      const copy = createElement("span", "reading-history-item__copy");
+      copy.append(createElement("strong", "", item.title));
+      copy.append(createElement("small", "", `${item.author} · ${item.genre}`));
+      const statusLabel = item.status === "completed" ? "Прочитано" : `Глава ${item.chapter + 1} из ${Math.max(1, item.chapter_count)}`;
+      const meta = createElement("span", "reading-history-item__meta", statusLabel);
+      const date = item.updated_at ? new Date(item.updated_at) : null;
+      const dateLabel = date && !Number.isNaN(date.getTime())
+        ? date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+        : "";
+      if (dateLabel) meta.append(createElement("small", "", dateLabel));
+      entry.append(copy, meta);
+      entry.addEventListener("click", () => {
+        openBookById(item.book_id, true).catch((error) => showToast(error.message));
+      });
+      historyList.append(entry);
+    });
+    if (!historyList.children.length) {
+      historyList.append(createElement("p", "library-empty", "Здесь появятся книги, которые ты начнёшь читать."));
+    }
     const list = document.querySelector("#reading-recommendations-list");
     list.replaceChildren();
     (recommendations.books || []).forEach((book) => {
@@ -740,6 +779,30 @@ async function refreshReadingInsights() {
     console.warn("Не удалось загрузить читательскую статистику:", error);
   }
 }
+
+document.querySelector("#reading-goal-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type='submit']");
+  const target = Number(form.elements.target_books.value);
+  if (!Number.isInteger(target) || target < 1 || target > 365) {
+    showToast("Укажи цель от 1 до 365 книг.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api("/api/reading/goal", {
+      method: "PUT",
+      body: JSON.stringify({ target_books: target }),
+    });
+    await refreshReadingInsights();
+    showToast("Читательская цель сохранена");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function loadLibraryFromServer() {
   if (!currentUser) return;
@@ -1035,23 +1098,108 @@ function renderReaderChapter() {
   const isLastChapter = activeReaderChapter === chapters.length - 1;
   document.querySelector("#reader-mark-read").hidden = isCompleted || !isLastChapter;
   document.querySelector("#reader-mark-unread").hidden = !isCompleted;
+  syncReaderBookmarkEditor();
+  syncReaderQuoteSelection();
   saveReadingPosition(activeReaderBook);
 }
 
+function getSelectedReaderQuote() {
+  const selection = window.getSelection();
+  const root = document.querySelector("#reader-chapters");
+  if (!selection || selection.isCollapsed || !root || !selection.anchorNode || !selection.focusNode) return "";
+  if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return "";
+  return selection.toString().replace(/\s+/g, " ").trim().slice(0, 1200);
+}
+
+function syncReaderQuoteSelection() {
+  const button = document.querySelector("#reader-save-quote");
+  const hint = document.querySelector("#reader-quote-hint");
+  if (!button) return;
+  const selected = getSelectedReaderQuote();
+  button.disabled = !currentUser || !activeReaderBook || !selected;
+  if (hint) {
+    hint.textContent = !currentUser
+      ? "Войди в Biblio, чтобы сохранять личные цитаты."
+      : selected
+        ? `Выделено символов: ${selected.length}. Можно сохранить фрагмент.`
+        : "Выдели фрагмент текста в главе, затем сохрани его сюда.";
+  }
+}
+
+function syncReaderBookmarkEditor() {
+  const input = document.querySelector("#reader-bookmark-note-input");
+  const chapterLabel = document.querySelector("#reader-bookmark-note-chapter");
+  const button = document.querySelector("#reader-add-bookmark");
+  if (!input || !button) return;
+  const bookmark = activeReaderBookmarks.find((item) => item.chapter === activeReaderChapter);
+  input.value = bookmark?.note || "";
+  if (chapterLabel) chapterLabel.textContent = String(activeReaderChapter + 1);
+  button.textContent = bookmark ? "Обновить закладку" : "Сохранить главу";
+}
+
+async function refreshReaderQuotes() {
+  const list = document.querySelector("#reader-quotes-list");
+  if (!list) return;
+  if (!currentUser || !activeReaderBook) {
+    activeReaderQuotes = [];
+    list.replaceChildren();
+    return;
+  }
+  try {
+    const result = await api(`/api/books/${activeReaderBook.id}/quotes`);
+    activeReaderQuotes = Array.isArray(result.quotes) ? result.quotes : [];
+    list.replaceChildren();
+    activeReaderQuotes.forEach((item) => {
+      const row = createElement("article", "reader-quote-row");
+      const quote = createElement("blockquote", "reader-quote-row__text", `“${item.quote}”`);
+      const footer = createElement("div", "reader-quote-row__footer");
+      const chapter = createElement("button", "reader-bookmark-open", `Глава ${item.chapter + 1}`);
+      chapter.type = "button";
+      chapter.addEventListener("click", () => {
+        activeReaderChapter = item.chapter;
+        renderReaderChapter();
+        document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      const remove = createElement("button", "reader-bookmark-remove", "Удалить");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Удалить сохранённую цитату");
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await api(`/api/books/${activeReaderBook.id}/quotes`, {
+            method: "DELETE", body: JSON.stringify({ id: item.id }),
+          });
+          await refreshReaderQuotes();
+          showToast("Цитата удалена");
+        } catch (error) { showToast(error.message); remove.disabled = false; }
+      });
+      footer.append(chapter, remove);
+      row.append(quote, footer);
+      list.append(row);
+    });
+    if (!activeReaderQuotes.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохранённые фрагменты появятся здесь."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+  }
+}
 
 async function refreshReaderBookmarks() {
   const panel = document.querySelector("#reader-bookmarks");
   const list = document.querySelector("#reader-bookmarks-list");
   if (!panel || !list) return;
   if (!currentUser || !activeReaderBook) {
+    activeReaderBookmarks = [];
     panel.hidden = true;
+    syncReaderBookmarkEditor();
     return;
   }
   panel.hidden = false;
   try {
     const result = await api(`/api/books/${activeReaderBook.id}/bookmarks`);
+    activeReaderBookmarks = Array.isArray(result.bookmarks) ? result.bookmarks : [];
+    syncReaderBookmarkEditor();
     list.replaceChildren();
-    result.bookmarks.forEach((bookmark) => {
+    activeReaderBookmarks.forEach((bookmark) => {
       const row = createElement("div", "reader-bookmark-row");
       const open = createElement("button", "reader-bookmark-open", `Глава ${bookmark.chapter + 1}`);
       open.type = "button";
@@ -1081,6 +1229,8 @@ async function refreshReaderBookmarks() {
     });
     if (!result.bookmarks.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
   } catch (error) {
+    activeReaderBookmarks = [];
+    syncReaderBookmarkEditor();
     list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
   }
 }
@@ -1091,6 +1241,8 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     return;
   }
   activeReaderBook = book;
+  activeReaderBookmarks = [];
+  activeReaderQuotes = [];
   document.querySelector("#reader-title").textContent = book.title;
   document.querySelector("#reader-author").textContent =
     `${book.author} · ${book.genre} · ${book.age_rating}`;
@@ -1107,6 +1259,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
   renderReaderChapter();
   openDialog(readerDialog);
   await refreshReaderBookmarks();
+  await refreshReaderQuotes();
   if (updateHash && location.hash !== `#read/${book.id}`) {
     location.hash = `read/${book.id}`;
   }
@@ -3571,16 +3724,46 @@ document.querySelector("#reader-add-bookmark").addEventListener("click", async (
   const button = document.querySelector("#reader-add-bookmark");
   button.disabled = true;
   try {
+    const note = document.querySelector("#reader-bookmark-note-input").value.trim();
     await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
       method: "POST",
-      body: JSON.stringify({ chapter: activeReaderChapter, note: "" }),
+      body: JSON.stringify({ chapter: activeReaderChapter, note }),
     });
     await refreshReaderBookmarks();
-    showToast(`Закладка сохранена: глава ${activeReaderChapter + 1}`);
+    showToast(`Глава ${activeReaderChapter + 1}: закладка и заметка сохранены`);
   } catch (error) {
     showToast(error.message);
   } finally {
     button.disabled = false;
+  }
+});
+document.addEventListener("selectionchange", syncReaderQuoteSelection);
+document.querySelector("#reader-save-quote").addEventListener("click", async () => {
+  if (!activeReaderBook) return;
+  if (!currentUser) {
+    openDialog("auth-dialog", document.querySelector("#reader-save-quote"));
+    return;
+  }
+  const quote = getSelectedReaderQuote();
+  if (!quote) {
+    showToast("Сначала выдели фрагмент текста в главе.");
+    return;
+  }
+  const button = document.querySelector("#reader-save-quote");
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeReaderBook.id}/quotes`, {
+      method: "POST",
+      body: JSON.stringify({ chapter: activeReaderChapter, quote }),
+    });
+    window.getSelection()?.removeAllRanges();
+    syncReaderQuoteSelection();
+    await refreshReaderQuotes();
+    showToast("Цитата сохранена в твою коллекцию");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    syncReaderQuoteSelection();
   }
 });
 document.querySelector("#reader-mark-read").addEventListener("click", () => {

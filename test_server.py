@@ -1429,6 +1429,77 @@ class BiblioServerTests(unittest.TestCase):
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
 
+    def test_reading_goal_and_history_persist_in_sqlite(self):
+        self.register("reading-goal-reader@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Книга для истории", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "status": "published",
+            "chapters": [{"title": "Глава 1", "content": "Текст 1"}, {"title": "Глава 2", "content": "Текст 2"}],
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        status, default_goal = self.request("GET", "/api/reading/goal")
+        self.assertEqual(status, 200)
+        self.assertEqual(default_goal["target_books"], 12)
+        status, goal = self.request("PUT", "/api/reading/goal", {"target_books": 24})
+        self.assertEqual(status, 200)
+        self.assertEqual(goal["target_books"], 24)
+        status, saved_goal = self.request("GET", "/api/reading/goal")
+        self.assertEqual(saved_goal["target_books"], 24)
+        status, invalid = self.request("PUT", "/api/reading/goal", {"target_books": 0})
+        self.assertEqual(status, 400)
+        status, _ = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "completed", "chapter": 1, "is_favorite": False
+        })
+        self.assertEqual(status, 200)
+        status, annual_goal = self.request("GET", "/api/reading/goal")
+        self.assertEqual(annual_goal["completed_books"], 1)
+        status, history = self.request("GET", "/api/reading/history")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(history["items"]), 1)
+        self.assertEqual(history["items"][0]["book_id"], book_id)
+        self.assertEqual(history["items"][0]["chapter"], 1)
+        self.request("POST", "/api/logout", {})
+        self.register("reading-goal-other@example.com")
+        status, other_goal = self.request("GET", "/api/reading/goal")
+        self.assertEqual(other_goal["target_books"], 12)
+        status, other_history = self.request("GET", "/api/reading/history")
+        self.assertEqual(other_history["items"], [])
+
+    def test_reading_goal_and_history_persist_in_mongodb(self):
+        uri = "mongodb://biblio-reading-goal-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-reading-goal-reader@example.com")
+            status, created = self.request("POST", "/api/books", {
+                "title": "Mongo reader history", "author": "Mongo author",
+                "genre": "Фантастика", "age_rating": "12+", "status": "published",
+                "chapters": [{"title": "Глава 1", "content": "Текст 1"}, {"title": "Глава 2", "content": "Текст 2"}],
+            })
+            self.assertEqual(status, 201)
+            book_id = created["book"]["id"]
+            status, goal = self.request("PUT", "/api/reading/goal", {"target_books": 18})
+            self.assertEqual(status, 200)
+            self.assertEqual(goal["target_books"], 18)
+            status, _ = self.request("PUT", f"/api/library/{book_id}", {
+                "status": "completed", "chapter": 1, "is_favorite": False
+            })
+            self.assertEqual(status, 200)
+            status, annual_goal = self.request("GET", "/api/reading/goal")
+            self.assertEqual(annual_goal["completed_books"], 1)
+            status, history = self.request("GET", "/api/reading/history")
+            self.assertEqual(status, 200)
+            self.assertEqual(history["items"][0]["title"], "Mongo reader history")
+            self.assertEqual(history["items"][0]["status"], "completed")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_reader_bookmarks_create_update_delete_and_are_private(self):
         author = self.register("bookmark-author@example.com")
         status, result = self.request("POST", "/api/books", {
@@ -1467,6 +1538,25 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
         self.assertEqual(result["bookmarks"], [])
+        status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+            "chapter": 1, "quote": "Это важный фрагмент текста."
+        })
+        self.assertEqual(status, 201)
+        quote_id = result["quote"]["id"]
+        status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["quotes"][0]["quote"], "Это важный фрагмент текста.")
+        self.request("POST", "/api/logout", {})
+        self.register("another-reader@example.com")
+        status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["quotes"], [])
+        status, result = self.request("DELETE", f"/api/books/{book_id}/quotes", {"id": quote_id})
+        self.assertEqual(status, 200)
+        status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+            "chapter": 1, "quote": "x" * 1201
+        })
+        self.assertEqual(status, 400)
         status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
             "chapter": 9, "note": ""
         })
@@ -1498,6 +1588,18 @@ class BiblioServerTests(unittest.TestCase):
             status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
             self.assertEqual(status, 200)
             self.assertEqual(result["bookmarks"][0]["note"], "Заметка")
+            status, result = self.request("POST", f"/api/books/{book_id}/quotes", {
+                "chapter": 0, "quote": "Mongo quote fragment"
+            })
+            self.assertEqual(status, 201)
+            quote_id = result["quote"]["id"]
+            status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["quotes"][0]["quote"], "Mongo quote fragment")
+            status, result = self.request("DELETE", f"/api/books/{book_id}/quotes", {"id": quote_id})
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book_id}/quotes")
+            self.assertEqual(result["quotes"], [])
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
