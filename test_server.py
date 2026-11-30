@@ -896,6 +896,42 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["email"], "new@example.com")
 
+    def test_profile_bio_and_avatar_round_trip(self):
+        self.register()
+        avatar = "data:image/webp;base64,aGVsbG8="
+        status, result = self.request(
+            "PATCH",
+            "/api/account",
+            {
+                "display_name": "Читатель профиля",
+                "email": "reader@example.com",
+                "bio": "Люблю книги и фотографию.",
+                "avatar_url": avatar,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
+        self.assertEqual(result["user"]["avatar_url"], avatar)
+
+        status, result = self.request("GET", "/api/me")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
+        self.assertEqual(result["user"]["avatar_url"], avatar)
+
+        status, result = self.request(
+            "PATCH",
+            "/api/account",
+            {
+                "display_name": "Читатель профиля",
+                "email": "reader@example.com",
+                "bio": "",
+                "avatar_url": "",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "")
+        self.assertEqual(result["user"]["avatar_url"], "")
+
     def test_verification_email_is_sent_through_google_apps_script(self):
         original_url = server.GMAIL_SCRIPT_URL
         original_secret = server.GMAIL_SCRIPT_SECRET
