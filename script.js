@@ -658,6 +658,15 @@ async function persistLibraryItem(bookId) {
 
 async function loadLibraryFromServer() {
   if (!currentUser) return;
+  const ownerKey = "biblio-library-owner-id";
+  const previousOwner = localStorage.getItem(ownerKey);
+  if (previousOwner && previousOwner !== String(currentUser.id)) {
+    favoriteIds = new Set();
+    readingLibraryState = {};
+    localStorage.setItem("biblio-favorites", "[]");
+    persistReadingLibraryState({});
+  }
+  localStorage.setItem(ownerKey, String(currentUser.id));
   const result = await api("/api/library");
   const remoteIds = new Set();
   for (const item of result.items || []) {
@@ -679,7 +688,11 @@ async function loadLibraryFromServer() {
     ...Object.keys(readingLibraryState),
     ...[...favoriteIds],
   ]);
-  persistReadingLibraryState(readStoredObject("biblio-reading-progress"));
+  const progress = {};
+  Object.entries(readingLibraryState).forEach(([bookId, state]) => {
+    progress[bookId] = state.chapter;
+  });
+  persistReadingLibraryState(progress);
   persistFavorites();
   for (const key of localIds) {
     if (!remoteIds.has(key)) await persistLibraryItem(key);
