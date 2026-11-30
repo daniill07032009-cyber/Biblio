@@ -1089,6 +1089,66 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
 
+    def test_book_reviews_create_update_delete_and_public_visibility(self):
+        self.register("review-author@example.com")
+        book = self.request("POST", "/api/books", {
+            "title": "Книга для отзывов", "author": "Автор", "genre": "Романы",
+            "age_rating": "12+", "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        book_id = book["id"]
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Авторский отзыв"})
+        self.assertEqual(status, 403)
+        self.request("POST", "/api/logout", {})
+        self.register("review-reader@example.com")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Очень понравилась история!"})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["my_review"]["content"], "Очень понравилась история!")
+        self.assertEqual(result["reviews"][0]["author"]["display_name"], "Книжный читатель")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Новый текст отзыва"})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["reviews"][0]["content"], "Новый текст отзыва")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "нет"})
+        self.assertEqual(status, 400)
+        status, result = self.request("DELETE", f"/api/books/{book_id}/reviews", {})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(result["reviews"], [])
+
+    def test_mongodb_book_reviews(self):
+        uri = "mongodb://biblio-reviews-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-review-author@example.com")
+            book = self.request("POST", "/api/books", {
+                "title": "Mongo книга отзывов", "author": "Автор", "genre": "Романы",
+                "age_rating": "12+", "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            self.request("POST", "/api/logout", {})
+            self.register("mongo-review-reader@example.com")
+            status, result = self.request("POST", f"/api/books/{book['id']}/reviews", {
+                "content": "Хорошая книга!"
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book['id']}/reviews")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["my_review"]["content"], "Хорошая книга!")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_reading_stats_and_personalized_recommendations(self):
         self.register("reading-insights@example.com")
         first = self.request("POST", "/api/books", {

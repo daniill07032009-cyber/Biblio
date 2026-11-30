@@ -17,8 +17,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=22" />
-    <script src="/script.js?v=24" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=23" />
+    <script src="/script.js?v=25" defer></script>
   </head>
   <body>
     <div class="announcement">
@@ -669,6 +669,15 @@
             <button class="button button--secondary" id="details-favorite-button" type="button">В избранное</button>
             <button class="button button--secondary" id="details-download-button" type="button">Скачать TXT</button>
           </div>
+                    <section class="book-reviews" id="book-reviews">
+            <div class="book-reviews__heading"><h3>Отзывы читателей</h3><span id="book-reviews-count">0</span></div>
+            <div class="book-review-form" id="book-review-form">
+              <label for="book-review-content">Твой отзыв</label>
+              <textarea id="book-review-content" maxlength="1500" rows="3" placeholder="Поделись впечатлениями о книге..."></textarea>
+              <div class="book-review-form__footer"><small id="book-review-message">Войди, чтобы оставить отзыв</small><button class="button button--secondary" id="book-review-submit" type="button">Опубликовать отзыв</button></div>
+            </div>
+            <div class="book-reviews__list" id="book-reviews-list"></div>
+          </section>
         </div>
       </div>
       <section class="similar-books-section">
