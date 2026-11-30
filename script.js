@@ -4707,9 +4707,6 @@ async function refreshPhotographerFeed() {
       const imageLink=photographerNode("a","photographer-feed-card__image-link");imageLink.href="/photographers#photographer/"+photo.user_id;
       const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";imageLink.append(image);card.append(imageLink);
       const body=photographerNode("div","photographer-feed-card__body");
-      body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"),photographerNode("h3","",photo.title||"Без названия"));
-      if(photo.description)body.append(photographerNode("p","",photo.description));
-      if(Array.isArray(photo.tags)&&photo.tags.length)body.append(photographerNode("small","photographer-feed-card__tags",photo.tags.map(x=>"#"+x).join(" ")));
       const actions=photographerNode("div","photographer-feed-card__actions");
       const like=photographerNode("button","photographer-feed-action",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";like.setAttribute("aria-pressed",String(Boolean(photo.is_liked)));
       like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;like.setAttribute("aria-pressed",String(r.active));}catch(e){showToast(e.message);}finally{like.disabled=false;}});
