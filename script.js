@@ -3621,6 +3621,7 @@ async function loadPublicProfileConnections(userId, kind) {
 function applyPageLayout() {
   const routes = {
     "/community": "community",
+    "/search": "search",
     "/": "home",
     "/catalog": "catalog",
     "/authors": "authors",
@@ -3644,6 +3645,7 @@ function applyPageLayout() {
     settings: ["#settings-page"],
     community: ["#community-page"],
     profile: ["#public-profile-page"],
+    search: ["#global-search-page"],
   };
   const currentUserIsLoggedIn = Boolean(currentUser);
 
@@ -3682,6 +3684,7 @@ function applyPageLayout() {
     settings: "Настройки — Biblio",
     community: "Сообщество — Biblio",
     profile: "Профиль участника — Biblio",
+    search: "Поиск — Biblio",
   };
   document.title = pageTitles[page];
   if (page === "settings" && location.hash) {
@@ -4827,131 +4830,145 @@ if (communitySearch) {
 
 
 
-/* Global Biblio search: explicit book: and user: commands. */
+
+/* Dedicated cross-platform search page: books, people and published photos. */
 (() => {
-  const panel = document.querySelector("#global-search-panel");
-  const toggle = document.querySelector("#global-search-toggle");
-  const content = document.querySelector("#global-search-content");
-  const input = document.querySelector("#global-search-input");
   const form = document.querySelector("#global-search-form");
+  const input = document.querySelector("#global-search-input");
   const results = document.querySelector("#global-search-results");
-  const close = document.querySelector("#global-search-close");
-  if (!panel || !toggle || !input || !form || !results) return;
-
+  const status = document.querySelector("#global-search-status");
+  if (!form || !input || !results || !status) return;
+  let selectedType = "all";
   let timer = 0;
-  let requestToken = 0;
-  let activeKind = "book";
+  let sequence = 0;
+  let lastQuery = "";
 
-  const setOpen = (open) => {
-    content.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    panel.classList.toggle("is-open", open);
-    if (open) input.focus();
-  };
-  toggle.addEventListener("click", () => setOpen(content.hidden));
-  close?.addEventListener("click", () => setOpen(false));
-
-  function parseQuery(raw) {
-    const value = raw.trim();
-    const match = value.match(/^(book|user)\s*:\s*(.*)$/i);
-    if (match) return { kind: match[1].toLowerCase(), query: match[2].trim() };
-    return { kind: "book", query: value };
+  function setStatus(message) { status.textContent = message; }
+  function setEmpty(message) {
+    results.replaceChildren(createElement("p", "global-search-empty", message));
+  }
+  function updateFilters(type) {
+    selectedType = type;
+    document.querySelectorAll("[data-search-type]").forEach((button) => {
+      const active = button.dataset.searchType === type;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    if (lastQuery) runSearch(lastQuery);
   }
 
-  function showMessage(message) {
-    results.replaceChildren(createElement("p", "global-search__empty", message));
-  }
-
-  function renderBookResult(book) {
-    const item = createElement("button", "global-search__result", "");
-    item.type = "button";
-    const cover = createElement("span", "global-search__book-cover", "✦");
-    if (book.cover_url || book.cover_image) {
-      const img = document.createElement("img");
-      img.alt = "";
-      img.loading = "lazy";
-      img.src = book.cover_url || book.cover_image;
-      img.addEventListener("error", () => img.remove(), { once: true });
-      cover.replaceChildren(img);
-    }
-    const copy = createElement("span", "global-search__result-copy");
-    copy.append(createElement("strong", "", book.title || "Без названия"));
-    copy.append(createElement("small", "", book.author || "Автор не указан"));
-    item.append(cover, copy);
-    item.addEventListener("click", async () => {
+  function bookCard(book) {
+    const card = createElement("button", "global-search-result global-search-result--book");
+    card.type = "button";
+    const cover = createElement("span", "global-search-result__cover", "✦");
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", book.title || "Без названия"));
+    body.append(createElement("small", "", book.author || "Автор не указан"));
+    card.append(cover, body);
+    card.addEventListener("click", async () => {
       try {
-        setOpen(false);
         await showBookDetails(book.id);
         openDialog("book-details-dialog");
       } catch (error) { showToast(error.message || "Не удалось открыть книгу"); }
     });
-    return item;
+    return card;
   }
 
-  function renderUserResult(person) {
-    const item = createElement("a", "global-search__result", "");
-    item.href = `/users/${encodeURIComponent(person.id)}`;
-    const avatar = createElement("span", "global-search__avatar", (person.display_name || "?").trim().charAt(0).toLocaleUpperCase("ru") || "?");
+  function userCard(person) {
+    const card = createElement("a", "global-search-result global-search-result--user");
+    card.href = "/users/" + encodeURIComponent(person.id);
+    const avatar = createElement("span", "global-search-result__avatar", (person.display_name || "B").trim().slice(0,1).toLocaleUpperCase("ru"));
     if (person.avatar_url) {
-      const img = document.createElement("img");
-      img.alt = "";
-      img.loading = "lazy";
-      img.src = person.avatar_url;
-      img.addEventListener("error", () => img.remove(), { once: true });
-      avatar.replaceChildren(img);
+      const image = document.createElement("img");
+      image.src = person.avatar_url; image.alt = ""; image.loading = "lazy";
+      image.addEventListener("error", () => image.remove(), { once: true });
+      avatar.replaceChildren(image);
     }
-    const copy = createElement("span", "global-search__result-copy");
-    copy.append(createElement("strong", "", person.display_name || "Пользователь"));
-    copy.append(createElement("small", "", person.bio || "Участник Biblio"));
-    item.append(avatar, copy);
-    item.addEventListener("click", () => setOpen(false));
-    return item;
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", person.display_name || "Пользователь"));
+    body.append(createElement("small", "", person.bio || "Участник Biblio"));
+    card.append(avatar, body);
+    return card;
   }
 
-  async function runSearch() {
-    const { kind, query } = parseQuery(input.value);
-    activeKind = kind;
-    const token = ++requestToken;
-    if (!query) {
-      showMessage("Укажи запрос после book: или user:");
+  function photoCard(photo) {
+    const card = createElement("a", "global-search-result global-search-result--photo");
+    card.href = "/photographers#photographer/" + encodeURIComponent(photo.user_id);
+    const image = document.createElement("img");
+    image.src = photo.thumbnail_url || photo.image_url;
+    image.alt = photo.title || "Фотография";
+    image.loading = "lazy";
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", photo.title || "Без названия"));
+    body.append(createElement("small", "", (photo.display_name || "Фотограф") + (photo.category ? " · " + photo.category : "")));
+    card.append(image, body);
+    return card;
+  }
+
+  async function runSearch(query = input.value.trim()) {
+    lastQuery = query.trim();
+    const current = ++sequence;
+    if (!lastQuery) {
+      setStatus("Введи запрос и выбери, где искать.");
+      setEmpty("Начни с названия книги, имени пользователя или названия фотографии.");
       return;
     }
-    if (query.length < 2) {
-      showMessage("Введи хотя бы 2 символа.");
+    if (lastQuery.length < 2) {
+      setStatus("Запрос слишком короткий.");
+      setEmpty("Введи хотя бы 2 символа.");
       return;
     }
-    showMessage("Ищем…");
-    try {
-      const endpoint = kind === "user"
-        ? `/api/users?limit=12&q=${encodeURIComponent(query)}`
-        : `/api/books?limit=12&q=${encodeURIComponent(query)}`;
-      const data = await api(endpoint);
-      if (token !== requestToken) return;
-      const found = kind === "user" ? (data.users || []) : (data.books || []);
-      results.replaceChildren();
-      if (!found.length) {
-        showMessage(kind === "user" ? "Пользователи не найдены. Попробуй другой ник." : "Книги не найдены. Попробуй изменить запрос.");
-        return;
+    setStatus("Ищем совпадения…");
+    results.replaceChildren();
+    const types = selectedType === "all" ? ["books","users","photos"] : [selectedType];
+    const tasks = types.map(async (type) => {
+      if (type === "books") {
+        const data = await api("/api/books?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.books || [], total: data.total || 0 };
       }
-      results.append(createElement("p", "global-search__count", kind === "user" ? `Людей найдено: ${data.total ?? found.length}` : `Книг найдено: ${data.total ?? found.length}`));
-      found.forEach((entry) => results.append(kind === "user" ? renderUserResult(entry) : renderBookResult(entry)));
-    } catch (error) {
-      if (token === requestToken) showMessage(error.message || "Не удалось выполнить поиск.");
-    }
+      if (type === "users") {
+        const data = await api("/api/users?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.users || [], total: data.total || 0 };
+      }
+      const data = await api("/api/photographers/feed?limit=24&q=" + encodeURIComponent(lastQuery));
+      return { type, items: data.photos || [], total: data.total || (data.photos || []).length };
+    });
+    const settled = await Promise.allSettled(tasks);
+    if (current !== sequence) return;
+    let shown = 0;
+    let total = 0;
+    const labels = { books: "Книги", users: "Пользователи", photos: "Фотографии" };
+    settled.forEach((result) => {
+      if (result.status !== "fulfilled") return;
+      const group = result.value;
+      total += Number(group.total) || group.items.length;
+      if (!group.items.length) return;
+      const section = createElement("section", "global-search-group");
+      const heading = createElement("div", "global-search-group__heading");
+      heading.append(createElement("h2", "", labels[group.type]));
+      heading.append(createElement("span", "", String(group.total || group.items.length)));
+      section.append(heading);
+      const grid = createElement("div", "global-search-group__grid");
+      group.items.forEach((item) => {
+        grid.append(group.type === "books" ? bookCard(item) : group.type === "users" ? userCard(item) : photoCard(item));
+        shown += 1;
+      });
+      section.append(grid);
+      results.append(section);
+    });
+    const errors = settled.filter((result) => result.status === "rejected");
+    if (!shown) setEmpty(errors.length ? "Не удалось загрузить часть результатов. Попробуй ещё раз." : "Ничего не найдено. Попробуй изменить запрос или фильтр.");
+    setStatus(shown ? "Найдено результатов: " + total : "По запросу «" + lastQuery + "» ничего не найдено.");
   }
 
+  form.addEventListener("submit", (event) => { event.preventDefault(); window.clearTimeout(timer); runSearch(); });
   input.addEventListener("input", () => {
     window.clearTimeout(timer);
-    const { query } = parseQuery(input.value);
-    if (!query) { showMessage("Например: book:Маленький принц или user:alex"); return; }
-    timer = window.setTimeout(runSearch, 280);
+    timer = window.setTimeout(() => runSearch(), 320);
   });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    window.clearTimeout(timer);
-    runSearch();
+  document.querySelectorAll("[data-search-type]").forEach((button) => {
+    button.addEventListener("click", () => updateFilters(button.dataset.searchType));
   });
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setOpen(false);
-  });
+  const params = new URLSearchParams(location.search);
+  if (params.get("q")) { input.value = params.get("q"); runSearch(); }
 })();
