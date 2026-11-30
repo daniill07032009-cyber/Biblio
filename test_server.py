@@ -1023,6 +1023,18 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
         self.assertEqual(status, 400)
 
+    def test_public_user_directory_search_and_privacy(self):
+        first = self.register("directory-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("directory-second@example.com")
+        status, result = self.request("GET", "/api/users?q=Книжный")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(all("email" not in user for user in result["users"]))
+        status, result = self.request("GET", "/api/users?q=not-a-real-name")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["users"], [])
+
     def test_social_routes_require_auth_for_following(self):
         first = self.register("social-auth-first@example.com")
         self.request("POST", "/api/logout", {})
