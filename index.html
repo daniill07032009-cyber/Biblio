@@ -505,14 +505,10 @@
 
 
       <section class="photographers-page section-wrap" id="photographers-page" hidden>
-        <div class="photographers-page-toolbar">
-          <div><span class="eyebrow">Творческое сообщество Biblio</span><h1>Фотографии</h1><p>Смотри работы участников, находи вдохновение и открывай новых авторов.</p></div>
-          <button class="button button--primary" id="photographers-edit-toggle" type="button" aria-expanded="false">Моя панель <span aria-hidden="true">↗</span></button>
+        <div class="photographers-page-toolbar photographers-page-toolbar--minimal">
+          <button class="photographers-edit-icon" id="photographers-edit-toggle" type="button" aria-label="Создать публикацию" title="Создать публикацию" aria-expanded="false"><span aria-hidden="true">✎</span></button>
         </div>
         <section class="photographers-page-feed photographers-feed-section">
-          <div class="section-heading photographers-feed-heading">
-            <div><span class="eyebrow">Сообщество Biblio</span><h2>Лента фотографий</h2><p>Новые снимки пользователей Biblio</p></div>
-          </div>
           <div class="photographers-home-feed" id="photographers-page-feed" aria-live="polite"><p class="photographers-feed-loading">Загружаем фотографии сообщества…</p></div>
         </section>
         <section class="photographers-workspace" id="photographers-workspace" hidden>
@@ -546,10 +542,6 @@
               <div id="photographers-albums" class="photographers-albums"></div>
             </form>
           </div>
-        </section>
-        <section class="photographers-community">
-          <div class="photographers-section-heading"><div><span class="eyebrow">Сообщество Biblio</span><h2>Знакомься с фотографами</h2></div><span id="photographers-count" class="photographers-count"></span></div>
-          <div class="photographers-people" id="photographers-people" aria-live="polite"><p>Загружаем фотографов…</p></div>
         </section>
         <section class="photographers-gallery" id="photographers-gallery" hidden>
           <div class="photographers-section-heading"><div><span class="eyebrow">Портфолио</span><h2 id="photographers-gallery-title">Фотографии</h2><p id="photographers-gallery-meta"></p></div><button type="button" class="button button--secondary" id="photographers-gallery-back">← Все фотографы</button></div>
