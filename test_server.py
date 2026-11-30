@@ -391,11 +391,24 @@ class BiblioServerTests(unittest.TestCase):
         try:
             server.initialize_db()
             first = self.register("mongo-social-first@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo feed book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
+            self.assertEqual(status, 201)
             self.request("POST", "/api/logout", {})
             second = self.register("mongo-social-second@example.com")
             status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
             self.assertEqual(status, 200)
             self.assertTrue(result["following"])
+            status, result = self.request("GET", "/api/feed")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["items"][0]["book"]["title"], "Mongo feed book")
             status, result = self.request("GET", f"/api/users/{first['id']}")
             self.assertEqual(status, 200)
             self.assertEqual(result["user"]["followers_count"], 1)
@@ -411,6 +424,9 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(result["unread"], 1)
             self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+            status, result = self.request("POST", "/api/notifications/read", {})
+            self.assertEqual(status, 200)
+            self.assertEqual(result["marked_read"], 1)
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
@@ -1010,6 +1026,11 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["unread"], 1)
         self.assertEqual(result["notifications"][0]["type"], "new_follower")
         self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+        status, result = self.request("POST", "/api/notifications/read", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["marked_read"], 1)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(result["unread"], 0)
 
         self.request("POST", "/api/logout", {})
         status, result = self.request("POST", "/api/login", {
@@ -1035,6 +1056,30 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("GET", "/api/users?q=not-a-real-name")
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
+
+    def test_followed_author_publications_appear_in_activity_feed(self):
+        author = self.register("feed-author@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Новая история в ленте",
+            "author": "Автор ленты",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [{"title": "Глава 1", "content": "Начало истории"}],
+        })
+        self.assertEqual(status, 201)
+        self.request("POST", "/api/logout", {})
+        reader = self.register("feed-reader@example.com")
+        status, result = self.request("GET", "/api/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"], [])
+        status, result = self.request("POST", f"/api/users/{author['id']}/follow", {})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["items"][0]["book"]["title"], "Новая история в ленте")
+        self.assertEqual(result["items"][0]["user"]["id"], author["id"])
 
     def test_social_routes_require_auth_for_following(self):
         first = self.register("social-auth-first@example.com")

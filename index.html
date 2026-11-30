@@ -17,8 +17,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=19" />
-    <script src="/script.js?v=21" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20" />
+    <script src="/script.js?v=22" defer></script>
   </head>
   <body>
     <div class="announcement">
@@ -93,10 +93,19 @@
         </div>
         <div class="community-grid" id="community-people" aria-live="polite"></div>
         <p class="community-empty" id="community-empty" hidden>Пока никого не нашли. Попробуй изменить запрос.</p>
+        <section class="community-feed" id="community-feed">
+          <div class="section-heading section-heading--compact">
+            <div><span class="eyebrow">От тех, на кого ты подписан</span><h2>Лента публикаций</h2></div>
+          </div>
+          <div id="community-feed-list" class="community-feed-list"></div>
+        </section>
         <div class="community-notifications" id="community-notifications">
           <div class="section-heading section-heading--compact">
             <div><span class="eyebrow">Твои обновления</span><h2>Уведомления</h2></div>
-            <span id="community-unread-count" class="community-unread"></span>
+            <div class="community-notification-actions">
+              <span id="community-unread-count" class="community-unread"></span>
+              <button class="text-link" id="community-mark-read" type="button" hidden>Отметить прочитанными</button>
+            </div>
           </div>
           <div id="community-notification-list" class="community-notification-list"></div>
         </div>
