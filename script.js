@@ -3484,12 +3484,12 @@ async function renderPublicProfile() {
         item.classList.add("public-profile-catalog-card");
         item.querySelector(".heart-button")?.remove();
         item.addEventListener("click", () => {
-          showBookDetails(book.id).catch((error) => showToast(error.message));
+          openBookById(book.id, true).catch((error) => showToast(error.message));
         });
         item.addEventListener("keydown", (event) => {
           if (event.target === item && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
-            showBookDetails(book.id).catch((error) => showToast(error.message));
+            openBookById(book.id, true).catch((error) => showToast(error.message));
           }
         });
         item.tabIndex = 0;
