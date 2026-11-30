@@ -306,6 +306,9 @@ let activeReaderBook = null;
 let activeReaderChapter = 0;
 let gameCatalogGames = [];
 let activeCatalogGameSlug = "";
+let activeGameRoomId = "";
+let activeGameRoomSnapshot = "";
+let gameRoomSyncPending = false;
 let catalogPresenceTimer = 0;
 let catalogPresenceToken = "";
 let catalogPresenceRequestPending = false;
@@ -1926,9 +1929,7 @@ function renderGameRoomsPage(game) {
   );
   const backButton = createElement("a", "button button--secondary", "← К игре");
   backButton.href = `/games/${encodeURIComponent(game.slug)}`;
-  const exitLink = createElement("a", "button button--secondary", "В Biblio");
-  exitLink.href = "/games";
-  header.append(heading, backButton, exitLink);
+  header.append(heading, backButton);
 
   const roomsSection = createElement("section", "game-catalog-rooms");
   const roomsHeading = createElement("div", "game-catalog-rooms__heading");
@@ -1963,6 +1964,7 @@ function renderGameRoomsPage(game) {
     roomsSection.append(loginButton);
   }
   panel.append(header, roomsSection);
+  wrapDndWorkspace(panel, "Игровые комнаты", "rooms");
   panel.hidden = false;
   panel.focus();
   document.title = `Игровые комнаты — ${game.title}`;
@@ -1982,6 +1984,23 @@ function createGameRoomForm() {
   );
 
   const details = createElement("div", "game-room-create__details");
+  if (activeCatalogGameSlug === "dnd") {
+    const modeLabel = createElement("label", "game-room-create__field", "Формат приключения");
+    const modeSelect = createElement("select");
+    modeSelect.name = "game_mode";
+    [["gm", "С ведущим — игроки и живой ведущий"], ["solo", "Без ведущего — сценарий ведёт система"]].forEach(([value, label]) => {
+      const option = createElement("option", "", label); option.value = value; modeSelect.append(option);
+    });
+    modeLabel.append(modeSelect);
+    const scenarioLabel = createElement("label", "game-room-create__field", "Сценарий");
+    const scenarioSelect = createElement("select");
+    scenarioSelect.name = "scenario_id";
+    [["ashfall", "Пепел над Вальдхеймом"], ["sunken-crypt", "Крипта забытого короля"], ["wild-road", "Последний караван"]].forEach(([value, label]) => {
+      const option = createElement("option", "", label); option.value = value; scenarioSelect.append(option);
+    });
+    scenarioLabel.append(scenarioSelect);
+    details.append(modeLabel, scenarioLabel);
+  }
   const nameLabel = createElement("label", "game-room-create__field", "Название комнаты");
   const nameInput = createElement("input");
   nameInput.name = "name";
@@ -2207,6 +2226,33 @@ window.setInterval(() => {
   }
 }, GAME_CATALOG_PRESENCE_INTERVAL_MS);
 
+window.setInterval(async () => {
+  const panel = document.querySelector("#game-detail-panel");
+  if (!activeGameRoomId || document.hidden || !panel || panel.hidden || gameRoomSyncPending) return;
+  const focused = panel.querySelector(":focus");
+  if (focused && focused.matches("input, textarea, select, [contenteditable='true']")) return;
+  gameRoomSyncPending = true;
+  try {
+    const result = await api("/api/games/" + encodeURIComponent(activeGameRoomId));
+    if (String(result.game?.id) !== activeGameRoomId) return;
+    const snapshot = JSON.stringify(result.game);
+    if (snapshot !== activeGameRoomSnapshot) {
+      const scrollPosition = window.scrollY;
+      renderGameDetail(result.game);
+      window.scrollTo(0, scrollPosition);
+    }
+  } catch {
+    // A temporary network interruption must not interrupt the game.
+  } finally {
+    gameRoomSyncPending = false;
+  }
+}, 3000);
+
+window.addEventListener("pagehide", () => {
+  activeGameRoomId = "";
+  activeGameRoomSnapshot = "";
+});
+
 async function openGameRoom(gameId) {
   try {
     const result = await api(`/api/games/${gameId}`);
@@ -2228,6 +2274,10 @@ function escapeHtml(value) {
 function renderGameDetail(game) {
   const panel = document.querySelector("#game-detail-panel");
   if (!panel) return;
+  activeGameRoomId = String(game.id);
+  activeGameRoomSnapshot = JSON.stringify(game);
+  panel._dndSectionObserver?.disconnect();
+  panel._dndSectionObserver = null;
   document.querySelector("#game-catalog-layout").hidden = true;
   document.querySelector("#game-catalog-detail-panel").hidden = true;
   panel.hidden = false;
@@ -2235,7 +2285,8 @@ function renderGameDetail(game) {
   const members = Array.isArray(game.participants) ? game.participants : [];
   const heroes = Array.isArray(game.heroes) ? game.heroes : [];
   const sessions = Array.isArray(game.sessions) ? game.sessions : [];
-  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id);
+  const isSoloAdventure = game.game_mode === "solo";
+  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id) && !isSoloAdventure;
   const currentHero = currentUser && Array.isArray(heroes)
     ? heroes.find((hero) => Number(hero.user_id) === Number(currentUser.id)) || null
     : null;
@@ -2250,7 +2301,7 @@ function renderGameDetail(game) {
         .filter((member) => Number(member.user_id) !== Number(game.owner_id))
         .map((member) => {
           const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
-          const label = hero ? `${hero.name} (${hero.level} ур.)` : `Игрок #${member.user_id}`;
+          const label = hero ? `${hero.name} (${hero.level} ур.)` : (member.display_name || "Участник Biblio");
           return `<option value="${member.user_id}">${escapeHtml(label)}</option>`;
         })
         .join("")
@@ -2260,16 +2311,107 @@ function renderGameDetail(game) {
       <input type="number" name="${field.key}" min="${field.min}" max="${field.max}" value="${Number(hero[field.key] ?? field.value)}" required />
     </label>
   `).join("");
+  const races = ["Человек","Эльф","Высший эльф","Лесной эльф","Дроу","Полуэльф","Дварф","Холмовой дварф","Горный дварф","Дуэргар","Халфлинг","Легконогий халфлинг","Коренастый халфлинг","Гном","Лесной гном","Скальный гном","Глубинный гном","Полуорк","Орк","Тифлинг","Аасимар","Драконорождённый","Гитъянки","Гитцерай","Табакси","Кенку","Ааракокра","Генази воздуха","Генази воды","Генази земли","Генази огня","Голиаф","Фирболг","Сатир","Кентавр","Минотавр","Леонин","Тритон","Локсодон","Ведалкен","Симик-гибрид","Калаштар","Перевёртыш","Шифтер","Варфорджед","Черепаха-тортл","Грунг","Харенгон","Аулин","Фея","Плазмоид","Автогном","Возрождённый","Дампир","Хексблад","Астральный эльф","Арлинг","Хобгоблин","Багбир","Кобольд","Гоблин","Юань-ти","Ящеролюд","Тэнгу","Огненный генази","Морской эльф","Эладрин","Морской полуэльф","Крылатый тифлинг","Сумеречный эльф"];
   const heroStats = (hero) => GAME_STAT_FIELDS.map((field) =>
     `<span>${field.label}: ${Number(hero[field.key] ?? field.value)}</span>`
   ).join("");
 
+  const gmRosterMarkup = members
+    .filter((member) => Number(member.user_id) !== Number(game.owner_id))
+    .map((member) => {
+      const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
+      const status = member.status === "active" ? "В комнате" : (member.status || "Участник");
+      return `<li class="dnd-gm-roster__item">
+        <span class="dnd-gm-roster__avatar">${member.avatar_url ? `<img src="${escapeHtml(member.avatar_url)}" alt="" loading="lazy" />` : escapeHtml((member.display_name || hero?.name || "И").slice(0, 1).toUpperCase())}</span>
+        <span class="dnd-gm-roster__identity"><strong>${escapeHtml(hero?.name || member.display_name || "Участник Biblio")}</strong><small>${escapeHtml(hero ? [hero.class_name, hero.race].filter(Boolean).join(" · ") || "Класс не указан" : "Персонаж ещё не создан")} · ${escapeHtml(status)}</small></span>
+        ${hero ? `<span class="dnd-gm-roster__vitals">${Number(hero.hp || 0)}/${Number(hero.max_hp || 10)} HP · ур. ${Number(hero.level || 1)}</span>` : "<span class=\"dnd-gm-roster__vitals\">Ожидает героя</span>"}
+      </li>`;
+    }).join("");
+  const gmRewardOptions = heroes.map((hero) => `<option value="${Number(hero.user_id)}">${escapeHtml(hero.name || ("Герой #" + hero.user_id))} · ${Number(hero.level || 1)} ур.</option>`).join("");
+  const gmCombatants = game.combat?.active ? (game.combat.combatants || []) : [];
+  const gmCurrentFighter = gmCombatants[Number(game.combat?.current_index || 0)];
+  const gmNotesKey = "biblio-dnd-gm-notes-" + game.id;
+  const gmSceneKey = "biblio-dnd-gm-scene-" + game.id;
+  let gmPrivateNotes = "";
+  let gmSceneTitle = "";
+  try {
+    gmPrivateNotes = localStorage.getItem(gmNotesKey) || "";
+    gmSceneTitle = localStorage.getItem(gmSceneKey) || "";
+  } catch {}
+  const gmDashboardMarkup = isGameMaster ? `
+    <section class="game-detail__section dnd-gm-dashboard" aria-label="Панель ведущего">
+      <div class="dnd-gm-dashboard__heading">
+        <div><span class="eyebrow">DUNGEON MASTER</span><strong>Панель ведущего</strong><p>Управляй партией, сценой и ходом приключения из одного места</p></div>
+        <span class="dnd-gm-dashboard__role">♛ Ведущий</span>
+      </div>
+      <div class="dnd-gm-dashboard__stats">
+        <div><span>Игроки</span><strong>${Math.max(0, members.length - 1)}</strong><small>в комнате</small></div>
+        <div><span>Персонажи</span><strong>${heroes.length}</strong><small>создано героя</small></div>
+        <div><span>Сессии</span><strong>${sessions.length}</strong><small>проведено</small></div>
+        <div><span>Сражение</span><strong>${game.combat?.active ? "Идёт" : "Не начато"}</strong><small>${game.combat?.active ? "Раунд " + Number(game.combat.round || 1) : "Можно подготовить"}</small></div>
+      </div>
+      <div class="dnd-gm-dashboard__columns">
+        <section class="dnd-gm-box">
+          <div class="dnd-gm-box__heading"><strong>Твоя партия</strong><a href="#dnd-area-party">Все персонажи →</a></div>
+          ${gmRosterMarkup ? `<ul class="dnd-gm-roster">${gmRosterMarkup}</ul>` : "<p class=\"dnd-gm-empty\">Пока нет игроков. Отправь друзьям ссылку или код комнаты.</p>"}
+        </section>
+        <section class="dnd-gm-box dnd-gm-encounter">
+          <div class="dnd-gm-box__heading"><strong>Контроль игры</strong><a href="#dnd-area-combat">Боевая сцена →</a></div>
+          ${game.combat?.active ? `
+            <div class="dnd-gm-encounter__current"><span>Сейчас ходит</span><strong>${escapeHtml(gmCurrentFighter?.name || "—")}</strong><small>Раунд ${Number(game.combat.round || 1)} · ${gmCombatants.length} участников боя</small></div>
+            <div class="dnd-gm-quick-actions"><button class="button button--primary" type="button" data-combat-action="next">Следующий ход</button><button class="button button--secondary" type="button" data-combat-action="end">Завершить бой</button></div>
+          ` : `
+            <p class="dnd-gm-empty">Боевая сцена ещё не запущена. Добавь противников и определи инициативу.</p>
+            <a class="button button--primary" href="#dnd-area-combat">Подготовить бой</a>
+          `}
+          <div class="dnd-gm-shortcuts"><a href="#dnd-area-session">Записать сессию и XP</a><a href="#dnd-area-access">Настроить доступ к комнате</a></div>
+        </section>
+      </div>
+      <section class="dnd-gm-box dnd-gm-notes">
+        <div class="dnd-gm-box__heading"><strong>Заметки ведущего</strong><span>Личные · только в этом браузере</span></div>
+        <label>Текущая сцена<input type="text" maxlength="120" data-gm-scene value="${escapeHtml(gmSceneTitle)}" placeholder="Например: Заброшенная башня у Чёрного леса"></label>
+        <label>Сюжет, NPC, секреты и подсказки<textarea rows="4" maxlength="8000" data-gm-notes placeholder="Записывай здесь то, что не должны видеть игроки…">${escapeHtml(gmPrivateNotes)}</textarea></label>
+        <small data-gm-save-status>Заметки сохраняются автоматически на этом устройстве и не видны игрокам.</small>
+      </section>
+      <section class="dnd-gm-box dnd-gm-reward">
+        <div class="dnd-gm-box__heading"><strong>Быстрая награда</strong><a href="#dnd-area-session">Журнал сессий →</a></div>
+        <form class="games-form dnd-gm-reward__form" id="game-gm-xp-form">
+          <label>Кому<select name="user_id">${gmRewardOptions}</select></label>
+          <label>Количество XP<input type="number" name="amount" min="1" max="5000" value="25" required></label>
+          <label>За что<input type="text" name="reason" maxlength="200" value="Награда за приключение" required></label>
+          <button class="button button--primary" type="submit" ${heroes.length ? "" : "disabled"}>Выдать опыт</button>
+        </form>
+        ${heroes.length ? "" : "<small>Сначала игрокам нужно создать персонажей.</small>"}
+      </section>
+    </section>
+  ` : "";
+  
+  const soloScenarioTitles = { "ashfall": "Пепел над Вальдхеймом", "sunken-crypt": "Крипта забытого короля", "wild-road": "Последний караван" };
+  const soloStoryState = game.story_state || {};
+  const soloScene = soloStoryState.current_scene || null;
+  const soloStoryMarkup = isSoloAdventure ? `
+    <section class="game-detail__section dnd-solo-story" aria-label="Приключение без ведущего">
+      <div class="dnd-solo-story__heading"><span class="eyebrow">АВТОМАТИЧЕСКИЙ ВЕДУЩИЙ</span><h4>${escapeHtml(soloScenarioTitles[game.scenario_id] || "Сценарное приключение")}</h4><p>Система описывает сцены, проводит проверки d20 и сохраняет последствия твоих решений.</p></div>
+      ${!currentHero ? "<p class='dnd-solo-story__notice'>Сначала создай персонажа в разделе «Мой герой», чтобы начать приключение.</p>" : soloStoryState.completed ? "<div class='dnd-solo-story__ending'><strong>Приключение завершено</strong><p>Все главы пройдены. История и результаты проверок сохранены.</p></div>" : soloScene ? `
+        <article class="dnd-solo-story__scene"><span>ГЛАВА ${Number(soloStoryState.scene_index || 0) + 1} / 3</span><h5>${escapeHtml(soloScene.title)}</h5><p>${escapeHtml(soloScene.text)}</p></article>
+        <div class="dnd-solo-story__choices">${(soloScene.choices || []).map((choice) => `<button class="button button--secondary" type="button" data-solo-choice="${escapeHtml(choice.id)}">${escapeHtml(choice.label)}</button>`).join("")}</div>
+      ` : "<p>Сценарий готов. Создай героя, чтобы начать.</p>"}
+      ${soloStoryState.last_outcome ? `<div class="dnd-solo-story__outcome"><strong>${soloStoryState.last_outcome.success ? "Проверка пройдена" : "Проверка не пройдена"}</strong><span>d20: ${Number(soloStoryState.last_outcome.roll)} ${Number(soloStoryState.last_outcome.modifier) >= 0 ? "+" : ""}${Number(soloStoryState.last_outcome.modifier)} = ${Number(soloStoryState.last_outcome.total)} · СЛ ${Number(soloStoryState.last_outcome.dc)}</span><p>${escapeHtml(soloStoryState.last_outcome.narration)}</p></div>` : ""}
+      ${(soloStoryState.history || []).length ? `<details class="dnd-solo-story__history"><summary>Журнал приключения · ${soloStoryState.history.length} решений</summary><ol>${soloStoryState.history.map((entry) => `<li><strong>${escapeHtml(entry.scene)}</strong><span>${escapeHtml(entry.choice)} · ${Number(entry.total)}/${Number(entry.dc)}</span><p>${escapeHtml(entry.narration)}</p></li>`).join("")}</ol></details>` : ""}
+    </section>` : "";
+
   panel.innerHTML = `
     <div class="game-detail__header">
-      <div><span class="eyebrow">${isGameMaster ? "Ведущий" : "Игрок"} · Игровая комната</span><h3>${escapeHtml(title)}</h3></div>
-      <button class="button button--secondary" type="button" data-game-action="back">${/\/play\/?$/.test(location.pathname) ? "← К комнатам" : "← К игре"}</button>
-      <a class="button button--secondary" href="/games">Вернуться в Biblio</a>
+      <div><span class="eyebrow">${isSoloAdventure ? "Сценарий без ведущего" : isGameMaster ? "Ведущий" : "Игрок"} · Игровая комната</span><h3>${escapeHtml(title)}</h3></div>
+      <div class="game-detail__header-actions">
+        ${canJoin && !currentHero ? `<button class="button button--primary" type="button" data-game-action="create-hero">✦ Создать персонажа</button>` : ""}
+        ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join" ${currentHero ? "" : "disabled title=\"Сначала создай героя\""}>${currentHero ? "Вступить" : "Сначала создай героя"}</button>` : ""}
+        ${canLeave ? `<button class="button button--secondary" type="button" data-game-action="leave">Покинуть</button>` : ""}
+        <button class="button button--secondary" type="button" data-game-action="back">${/\/play\/?$/.test(location.pathname) ? "← К комнатам" : "← К игре"}</button>
+      </div>
     </div>
+    ${gmDashboardMarkup}
+    ${soloStoryMarkup}
     <p>${escapeHtml(game.description || "Без описания.")}</p>
     <ul class="game-detail-list">
       <li>Доступ: ${game.access === "public" ? "Публичная" : game.access === "private" ? "По коду" : "По приглашениям"}</li>
@@ -2350,9 +2492,20 @@ function renderGameDetail(game) {
           `).join("")}
         </div>
         <div class="game-dice__roll">
+          <div class="game-dice__advanced-controls">
+            <label>Модификатор
+              <input type="number" min="-30" max="30" value="0" data-dice-modifier aria-label="Модификатор броска" />
+            </label>
+            <div class="game-dice__modes" role="group" aria-label="Режим броска">
+              <button type="button" class="is-selected" data-dice-mode="normal" aria-pressed="true">Обычный</button>
+              <button type="button" data-dice-mode="advantage" aria-pressed="false">Преимущество</button>
+              <button type="button" data-dice-mode="disadvantage" aria-pressed="false">Помеха</button>
+            </div>
+          </div>
           <div class="game-dice__face" aria-live="polite" aria-atomic="true">—</div>
           <div class="game-dice__result" role="status">Выбери кубик и брось его</div>
           <button type="button" class="button button--primary" data-dice-roll>Бросить d20</button>
+          <div class="game-dice__history-wrap"><strong>Последние броски</strong><div class="game-dice__history" data-dice-history></div></div>
         </div>
       </div>
     </div>
@@ -2406,19 +2559,21 @@ function renderGameDetail(game) {
         ${game.is_owner ? `<p>Чтобы участники нашли комнату, сообщи им также свой ник: ${escapeHtml(currentUser.display_name)}.</p>` : ""}
       </div>
     ` : ""}
-    ${currentUser && game.is_member && !isGameMaster ? `
-      <div class="game-detail__section">
-        <strong>${currentHero ? "Мой персонаж" : "Создать персонажа"}</strong>
-        <form id="game-hero-form" class="games-form">
-          <label>Имя героя<input name="hero_name" maxlength="80" value="${escapeHtml(heroName)}" required /></label>
-          <label>Класс<input name="hero_class" maxlength="60" value="${escapeHtml(heroClass)}" /></label>
-          <label>Раса<input name="race" maxlength="60" value="${escapeHtml(heroRace)}" /></label>
-          ${currentHero ? "" : `<div class="game-stat-grid">${statInputs()}</div>`}
-          <button class="button button--primary" type="submit">Сохранить героя</button>
+    ${currentUser && (game.is_member || canJoin) && !isGameMaster ? `
+      <div class="game-detail__section" id="game-hero-section">
+        <strong>${currentHero ? "Мой персонаж" : "Создание персонажа"}</strong>
+        ${canJoin && !currentHero ? "<p>Чтобы вступить в приключение, сначала создай персонажа. Ведущий комнаты исключение — ему герой не нужен.</p>" : ""}
+        <form id="game-hero-form" class="games-form game-hero-create-form">
+          <div class="game-hero-account"><span>НИК АККАУНТА BIBLIO</span><strong>${escapeHtml(currentUser.display_name || currentUser.username || "Игрок")}</strong><small>Подставлен автоматически из твоего профиля</small></div>
+          <label>Имя героя<input name="hero_name" maxlength="80" value="${escapeHtml(heroName)}" placeholder="Например, Элиан Серебряный Лист" required /></label>
+          <label>Раса <small>Выбери одну из 70 рас</small><select name="race" required>${races.map((race) => `<option value="${escapeHtml(race)}" ${heroRace === race ? "selected" : ""}>${escapeHtml(race)}</option>`).join("")}</select></label>
+          <p class="game-hero-random-note">✦ Характеристики и очки навыков будут распределены случайно при создании. Повторно они не перебрасываются.</p>
+          <button class="button button--primary" type="submit">${currentHero ? "Сохранить имя и расу" : "✦ Создать персонажа"}</button>
         </form>
       </div>
     ` : ""}
-    ${canJoin && game.access !== "public" ? `
+    ${canJoin && game.access !== "public" && !currentHero ? `<div class="game-detail__section"><strong>Вступление пока закрыто</strong><p>Сохрани героя выше — после этого появится форма входа.</p></div>` : ""}
+    ${canJoin && game.access !== "public" && currentHero ? `
       <div class="game-detail__section">
         <strong>Вступить в комнату</strong>
         <form id="game-join-form" class="games-form">
@@ -2428,7 +2583,7 @@ function renderGameDetail(game) {
         </form>
       </div>
     ` : ""}
-    ${currentUser && Number(game.owner_id) === Number(currentUser.id) ? `
+    ${!isSoloAdventure && currentUser && Number(game.owner_id) === Number(currentUser.id) ? `
       <div class="game-detail__section">
         <strong>Провести сессию</strong>
         <form id="game-session-form" class="games-form">
@@ -2442,14 +2597,144 @@ function renderGameDetail(game) {
         </form>
       </div>
     ` : ""}
-    <div class="game-detail__section game-detail__actions">
-      ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join">Вступить</button>` : ""}
-      ${canLeave ? `<button class="button button--secondary" type="button" data-game-action="leave">Покинуть</button>` : ""}
-      ${currentUser && Number(game.owner_id) === Number(currentUser.id) ? `<button class="button button--secondary" type="button" data-game-action="refresh">Обновить</button>` : ""}
-    </div>
-  `;
 
-  panel.querySelector('[data-game-action="back"]')?.addEventListener("click", () => {
+  `;
+  if (isSoloAdventure) {
+    panel.querySelector(".game-combat")?.remove();
+    panel.querySelector("#game-session-form")?.closest(".game-detail__section")?.remove();
+    const sessionsHeading = [...panel.querySelectorAll(".game-detail__section > strong")].find((node) => node.textContent.trim() === "Недавние сессии");
+    sessionsHeading?.closest(".game-detail__section")?.remove();
+    panel.querySelectorAll("[data-solo-choice]").forEach((button) => button.addEventListener("click", async () => {
+      panel.querySelectorAll("[data-solo-choice]").forEach((item) => { item.disabled = true; });
+      try {
+        await api("/api/games/" + game.id + "/story", { method: "POST", body: JSON.stringify({ choice_id: button.dataset.soloChoice }) });
+        const refreshed = await api("/api/games/" + game.id);
+        renderGameDetail(refreshed.game);
+      } catch (error) {
+        showToast(error.message);
+        panel.querySelectorAll("[data-solo-choice]").forEach((item) => { item.disabled = false; });
+      }
+    }));
+  }
+  const introText = panel.querySelector(":scope > p");
+  const detailList = panel.querySelector(":scope > .game-detail-list");
+  if (introText || detailList) {
+    const summary = createElement("section", "dnd-play-summary");
+    summary.setAttribute("aria-label", "Сводка игровой комнаты");
+    if (introText) summary.append(introText);
+    if (detailList) summary.append(detailList);
+    panel.insertBefore(summary, panel.querySelector(":scope > .game-detail__section"));
+  }
+
+  const dndAreaSpecs = [
+    { key: "gm", label: "Панель ведущего", icon: "♛", match: /панель ведущего/i },
+    { key: "progress", label: "Прогресс", icon: "✦", match: /лидерборд|прогресс|уровень/i },
+    { key: "party", label: "Персонажи", icon: "♙", match: /герои|персонаж/i },
+    { key: "dice", label: "Кубики", icon: "⚄", match: /кубик|бросок/i },
+    { key: "combat", label: "Сражение", icon: "⚔", match: /боевая сцена|сражение|бой/i },
+    { key: "journal", label: "Журнал", icon: "▤", match: /сессии|журнал/i },
+    { key: "access", label: "Доступ", icon: "⌑", match: /код доступа|вступить в комнату/i },
+    { key: "hero", label: "Мой герой", icon: "♟", match: /мой персонаж|создать персонажа/i },
+    { key: "session", label: "Сессия", icon: "✎", match: /провести сессию/i },
+  ];
+  const detailSections = [...panel.querySelectorAll(":scope > .game-detail__section")];
+  const usedKeys = new Set();
+  const sectionEntries = detailSections.map((section, index) => {
+    const heading = section.querySelector(":scope > strong, :scope > .game-combat__heading strong, :scope > .dnd-gm-dashboard__heading strong");
+    const headingText = (heading?.textContent || "").trim();
+    let spec = dndAreaSpecs.find((item) => item.match.test(headingText));
+    if (!spec) spec = { key: "extra-" + index, label: headingText || "Дополнительно", icon: "·" };
+    let key = spec.key;
+    if (usedKeys.has(key)) key = key + "-" + index;
+    usedKeys.add(key);
+    const entry = { ...spec, key, section };
+    section.id = "dnd-area-" + key;
+    section.dataset.dndArea = key;
+    section.classList.add("dnd-play-card");
+    if (["party", "combat", "journal", "session"].includes(spec.key)) section.classList.add("dnd-play-card--wide");
+    return entry;
+  });
+  const playNav = createElement("nav", "dnd-play-nav");
+  playNav.setAttribute("aria-label", "Разделы игрового стола");
+  const navLinks = [];
+  sectionEntries.forEach(({ key, label, icon, section }, index) => {
+    const link = createElement("a", index === 0 ? "is-active" : "");
+    link.href = "#dnd-area-" + key;
+    link.setAttribute("aria-controls", section.id);
+    if (index === 0) link.setAttribute("aria-current", "location");
+    link.append(createElement("span", "dnd-play-nav__icon", icon), createElement("span", "", label));
+    link.addEventListener("click", () => {
+      playNav.querySelectorAll("a").forEach((item) => {
+        const active = item === link;
+        item.classList.toggle("is-active", active);
+        if (active) item.setAttribute("aria-current", "location");
+        else item.removeAttribute("aria-current");
+      });
+    });
+    navLinks.push(link);
+    playNav.append(link);
+  });
+  const playGrid = createElement("div", "dnd-play-grid");
+  detailSections.forEach((section) => playGrid.append(section));
+  panel.append(playNav, playGrid);
+
+  if ("IntersectionObserver" in window && sectionEntries.length) {
+    panel._dndSectionObserver = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((first, second) => second.intersectionRatio - first.intersectionRatio)[0];
+      if (!visible) return;
+      const activeKey = visible.target.dataset.dndArea;
+      navLinks.forEach((link) => {
+        const active = link.getAttribute("href") === "#dnd-area-" + activeKey;
+        link.classList.toggle("is-active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    }, { rootMargin: "-18% 0px -62% 0px", threshold: [0, 0.15, 0.35, 0.6] });
+    sectionEntries.forEach(({ section }) => panel._dndSectionObserver.observe(section));
+  }
+  wrapDndWorkspace(panel, title, "rooms");
+
+  if (isGameMaster) {
+    const sceneInput = panel.querySelector("[data-gm-scene]");
+    const notesInput = panel.querySelector("[data-gm-notes]");
+    const saveStatus = panel.querySelector("[data-gm-save-status]");
+    const savePrivateNotes = () => {
+      try {
+        localStorage.setItem(gmSceneKey, sceneInput?.value || "");
+        localStorage.setItem(gmNotesKey, notesInput?.value || "");
+        if (saveStatus) saveStatus.textContent = "Сохранено на этом устройстве · " + new Date().toLocaleTimeString("ru-RU", {hour:"2-digit",minute:"2-digit"});
+      } catch {
+        if (saveStatus) saveStatus.textContent = "Браузер не разрешил сохранить заметки. Скопируй их отдельно.";
+      }
+    };
+    sceneInput?.addEventListener("input", savePrivateNotes);
+    notesInput?.addEventListener("input", savePrivateNotes);
+    const xpForm = panel.querySelector("#game-gm-xp-form");
+    xpForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(xpForm);
+      const amount = Number(data.get("amount"));
+      if (!Number.isInteger(amount) || amount < 1 || amount > 5000) {
+        showToast("Количество XP должно быть от 0 до 5000");
+        return;
+      }
+      try {
+        await api("/api/games/" + game.id + "/xp", {
+          method: "POST",
+          body: JSON.stringify({ user_id: Number(data.get("user_id")), amount, reason: String(data.get("reason") || "Награда").trim() }),
+        });
+        const refreshedGame = await api("/api/games/" + game.id);
+        renderGameDetail(refreshedGame.game);
+        showToast("Опыт выдан персонажу");
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+  }
+
+    panel.querySelector('[data-game-action="back"]')?.addEventListener("click", () => {
     const gamePath = game.catalog_game_slug
       ? `/games/${encodeURIComponent(game.catalog_game_slug)}`
       : "/games";
@@ -2531,6 +2816,15 @@ function renderGameDetail(game) {
     }
   });
 
+  const createHeroButton = panel.querySelector('[data-game-action="create-hero"]');
+  if (createHeroButton) {
+    createHeroButton.addEventListener("click", () => {
+      const heroSection = panel.querySelector("#game-hero-section");
+      heroSection?.scrollIntoView({ behavior: "smooth", block: "center" });
+      heroSection?.querySelector('input[name="hero_name"]')?.focus({ preventScroll: true });
+    });
+  }
+
   const joinButton = panel.querySelector('[data-game-action="join"]');
   if (joinButton) {
     joinButton.addEventListener("click", async () => {
@@ -2584,15 +2878,6 @@ function renderGameDetail(game) {
     });
   }
 
-  const refreshButton = panel.querySelector('[data-game-action="refresh"]');
-  if (refreshButton) {
-    refreshButton.addEventListener("click", async () => {
-      const refreshedGame = await api(`/api/games/${game.id}`);
-      renderGameDetail(refreshedGame.game);
-      showToast("Комната обновлена");
-    });
-  }
-
   const regenerateCodeButton = panel.querySelector('[data-game-action="regenerate-code"]');
   if (regenerateCodeButton) {
     regenerateCodeButton.addEventListener("click", async () => {
@@ -2615,14 +2900,8 @@ function renderGameDetail(game) {
       try {
         const payload = {
           name: formData.get("hero_name") || "",
-          class_name: formData.get("hero_class") || "",
           race: formData.get("race") || "",
         };
-        if (!currentHero) {
-          GAME_STAT_FIELDS.forEach((field) => {
-            payload[field.key] = Number(formData.get(field.key));
-          });
-        }
         const result = await api(`/api/games/${game.id}/characters`, { method: "POST", body: JSON.stringify(payload) });
         if (result.character) {
           const refreshedGame = await api(`/api/games/${game.id}`);
@@ -2745,10 +3024,42 @@ function renderGameDetail(game) {
   const dicePanel = panel.querySelector(".game-dice");
   if (dicePanel) {
     let selectedSides = 20;
+    let selectedMode = "normal";
     let rolling = false;
     const face = dicePanel.querySelector(".game-dice__face");
     const result = dicePanel.querySelector(".game-dice__result");
     const rollButton = dicePanel.querySelector("[data-dice-roll]");
+    const modifierInput = dicePanel.querySelector("[data-dice-modifier]");
+    const historyNode = dicePanel.querySelector("[data-dice-history]");
+    const historyKey = "biblio-dnd-roll-history-" + game.id;
+    let history = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey) || "[]");
+      if (Array.isArray(saved)) history = saved.slice(0, 12);
+    } catch { history = []; }
+    const randomDie = (sides) => {
+      if (globalThis.crypto?.getRandomValues) {
+        const limit = Math.floor(0x100000000 / sides) * sides;
+        const randomValue = new Uint32Array(1);
+        do { globalThis.crypto.getRandomValues(randomValue); } while (randomValue[0] >= limit);
+        return (randomValue[0] % sides) + 1;
+      }
+      return Math.floor(Math.random() * sides) + 1;
+    };
+    const renderHistory = () => {
+      if (!historyNode) return;
+      historyNode.replaceChildren();
+      if (!history.length) {
+        historyNode.append(createElement("p", "game-dice__history-empty", "Здесь появятся последние броски на этом устройстве."));
+        return;
+      }
+      history.forEach((entry) => {
+        const item = createElement("div", "game-dice__history-item");
+        item.append(createElement("span", "", entry.label), createElement("strong", "", String(entry.total)), createElement("small", "", entry.time));
+        historyNode.append(item);
+      });
+    };
+    renderHistory();
     dicePanel.querySelectorAll("[data-die-sides]").forEach((button) => {
       button.addEventListener("click", () => {
         selectedSides = Number(button.dataset.dieSides);
@@ -2757,35 +3068,49 @@ function renderGameDetail(game) {
           option.classList.toggle("is-selected", selected);
           option.setAttribute("aria-pressed", String(selected));
         });
-        rollButton.textContent = `Бросить d${selectedSides}`;
+        rollButton.textContent = "Бросить d" + selectedSides;
+      });
+    });
+    dicePanel.querySelectorAll("[data-dice-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectedMode = button.dataset.diceMode;
+        dicePanel.querySelectorAll("[data-dice-mode]").forEach((option) => {
+          const selected = option === button;
+          option.classList.toggle("is-selected", selected);
+          option.setAttribute("aria-pressed", String(selected));
+        });
       });
     });
     rollButton.addEventListener("click", () => {
       if (rolling) return;
+      const modifier = Number(modifierInput?.value || 0);
+      if (!Number.isInteger(modifier) || modifier < -30 || modifier > 30) {
+        showToast("Модификатор должен быть от −30 до +30");
+        return;
+      }
       rolling = true;
       rollButton.disabled = true;
       result.textContent = "Кубик катится…";
       face.classList.remove("is-rolling");
       void face.offsetWidth;
       face.classList.add("is-rolling");
-      let value;
-      if (globalThis.crypto?.getRandomValues) {
-        const limit = Math.floor(0x100000000 / selectedSides) * selectedSides;
-        const randomValue = new Uint32Array(1);
-        do {
-          globalThis.crypto.getRandomValues(randomValue);
-        } while (randomValue[0] >= limit);
-        value = (randomValue[0] % selectedSides) + 1;
-      } else {
-        value = Math.floor(Math.random() * selectedSides) + 1;
-      }
+      const rolls = selectedMode === "normal" ? [randomDie(selectedSides)] : [randomDie(selectedSides), randomDie(selectedSides)];
+      const value = selectedMode === "advantage" ? Math.max(...rolls) : selectedMode === "disadvantage" ? Math.min(...rolls) : rolls[0];
+      const total = value + modifier;
+      const modifierLabel = modifier > 0 ? " + " + modifier : modifier < 0 ? " − " + Math.abs(modifier) : "";
+      const modeLabel = selectedMode === "advantage" ? " · преимущество" : selectedMode === "disadvantage" ? " · помеха" : "";
+      const rollLabel = "d" + selectedSides + (rolls.length > 1 ? " [" + rolls.join(", ") + "]" : "") + modifierLabel + modeLabel;
       window.setTimeout(() => {
         face.classList.remove("is-rolling");
-        face.textContent = String(value);
-        result.textContent = `Результат броска d${selectedSides}: ${value}`;
+        face.textContent = String(total);
+        result.textContent = "Бросок " + rollLabel + " = " + total + (selectedSides === 20 && value === 20 ? " · критический успех!" : selectedSides === 20 && value === 1 ? " · критический провал!" : "");
+        history.unshift({ label: rollLabel, total, time: new Date().toLocaleTimeString("ru-RU", {hour:"2-digit",minute:"2-digit"}) });
+        history = history.slice(0, 12);
+        try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch {}
+        renderHistory();
         rolling = false;
         rollButton.disabled = false;
-      }, 850);
+      }, 650);
     });
   }
 
@@ -2829,6 +3154,8 @@ async function createGameRoom(event) {
     access: formData.get("access") || "public",
     join_code: formData.get("join_code") || "",
     catalog_game_slug: activeCatalogGameSlug,
+    game_mode: formData.get("game_mode") || "gm",
+    scenario_id: formData.get("scenario_id") || "ashfall",
   };
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
@@ -2871,8 +3198,7 @@ async function joinPrivateGame(event) {
   }
 }
 
-
-async function renderCommunityPeople(search = "") {
+function renderCommunityPeople(search = "") {
   const list = document.querySelector("#community-people");
   const empty = document.querySelector("#community-empty");
   const count = document.querySelector("#community-result-count");
