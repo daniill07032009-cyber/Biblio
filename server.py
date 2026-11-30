@@ -308,8 +308,6 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
                 ON user_book_library(user_id, updated_at DESC);
-            CREATE INDEX IF NOT EXISTS user_book_library_completed_idx
-                ON user_book_library(user_id, status, completed_at DESC);
             CREATE TABLE IF NOT EXISTS reading_goals (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 year INTEGER NOT NULL,
@@ -554,6 +552,10 @@ def initialize_db():
         library_columns = {row["name"] for row in db.execute("PRAGMA table_info(user_book_library)")}
         if "completed_at" not in library_columns:
             db.execute("ALTER TABLE user_book_library ADD COLUMN completed_at TEXT")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS user_book_library_completed_idx "
+            "ON user_book_library(user_id, status, completed_at DESC)"
+        )
         columns = {row["name"] for row in db.execute("PRAGMA table_info(books)")}
         for name, declaration in (
             ("language", "TEXT NOT NULL DEFAULT 'Русский'"),
