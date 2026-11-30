@@ -3494,3 +3494,63 @@ hr { border: 0; border-top: 1px solid var(--nook-border); }
   .chess-board-tools { gap:5px; }
   .chess-control, .chess-tool-button { padding:8px 9px; font-size:10px; }
 }
+
+
+/* Final component coverage and theme-safe light-mode compatibility. */
+.photographers-hero__copy { position:relative; z-index:1; color:var(--nook-text); }
+.library-sort-dialog { border:1px solid var(--nook-border); border-radius:14px; background:var(--nook-panel); color:var(--nook-text); }
+.dnd-gm-roster__identity { display:grid; min-width:0; gap:3px; color:var(--nook-text); }
+.dnd-gm-dashboard__columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.dnd-solo-story__heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; color:var(--nook-text); }
+.dnd-solo-story__notice { padding:12px 14px; border:1px solid #514566; border-radius:9px; background:#292437; color:#e8def7; }
+.dnd-solo-story__choices { display:grid; gap:9px; }
+.game-detail__header-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.game-hero-account { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--nook-border); border-radius:10px; background:var(--nook-panel-2); color:var(--nook-text); }
+.chess-square.is-premove { box-shadow:inset 0 0 0 4px #c7b1ff; background-image:linear-gradient(#c7b1ff55,#c7b1ff55); }
+.chess-square.is-check { background-image:radial-gradient(circle,#e36c8b99 0,transparent 72%); }
+.chess-playerbar.is-active-turn { border-color:#a78bfa; box-shadow:0 0 0 1px #a78bfa33; }
+.chess-captured { color:var(--chess-muted); font-size:10px; }
+.chess-you-tag { display:inline-block; margin-left:4px; padding:2px 5px; border-radius:4px; background:#44365b; color:#eee5fb; font-size:8px; }
+.chess-invite { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.chess-control:disabled, .chess-tool-button:disabled, .chess-square:disabled { cursor:not-allowed; opacity:.62; }
+.chess-move-empty { padding:12px; color:var(--chess-muted); text-align:center; }
+.chess-draw-response { display:flex; gap:8px; flex-wrap:wrap; }
+@media(max-width:700px) {
+ .dnd-gm-dashboard__columns { grid-template-columns:1fr; }
+}
+html[data-theme="light"] body { background:#fbfaf6; color:#282722; }
+html[data-theme="light"] .game-detail__section,
+html[data-theme="light"] .game-catalog-detail,
+html[data-theme="light"] .game-catalog-layout,
+html[data-theme="light"] .game-detail-panel { color:#282722; }
+html[data-theme="light"] .game-detail__section,
+html[data-theme="light"] .game-catalog-detail .game-detail__section,
+html[data-theme="light"] .dnd-gm-box,
+html[data-theme="light"] .dnd-gm-dashboard,
+html[data-theme="light"] .game-combat,
+html[data-theme="light"] .game-dice,
+html[data-theme="light"] .game-hero-card,
+html[data-theme="light"] .game-spellbook,
+html[data-theme="light"] .game-leaderboard { background:#fff; color:#282722; border-color:#e7e2ef; }
+html[data-theme="light"] .game-detail input,
+html[data-theme="light"] .game-detail select,
+html[data-theme="light"] .game-detail textarea,
+html[data-theme="light"] .game-catalog-detail input,
+html[data-theme="light"] .game-catalog-detail select,
+html[data-theme="light"] .game-catalog-detail textarea { background:#fff; color:#282722; border-color:#ded7e9; }
+html[data-theme="light"] .chess-home,
+html[data-theme="light"] .chess-arena { --chess-bg:#fbfaf6; --chess-panel:#fff; --chess-raised:#f3eff8; --chess-line:#e7e2ef; --chess-text:#282722; --chess-muted:#77766f; }
+html[data-theme="light"] .chess-home__sidebar,
+html[data-theme="light"] .chess-home__topbar,
+html[data-theme="light"] .chess-arena__topbar,
+html[data-theme="light"] .chess-side-card,
+html[data-theme="light"] .chess-playerbar,
+html[data-theme="light"] .chess-home__card,
+html[data-theme="light"] .chess-home__rooms { background:#fff; color:#282722; }
+html[data-theme="light"] .chess-home__welcome { background:linear-gradient(135deg,#f1edf7,#fff); }
+html[data-theme="light"] .chess-home__welcome h1,
+html[data-theme="light"] .chess-home__section-heading h2,
+html[data-theme="light"] .chess-home__card h3,
+html[data-theme="light"] .chess-home__rooms h3 { color:#282722; }
+html[data-theme="light"] .chess-home input,
+html[data-theme="light"] .chess-home select { background:#fff; color:#282722; }
