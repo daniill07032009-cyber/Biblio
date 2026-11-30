@@ -1077,6 +1077,37 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
         self.assertEqual(status, 400)
 
+    def test_public_profile_includes_only_published_books(self):
+        author = self.register("profile-author@example.com")
+        draft = {
+            "title": "Закрытый черновик",
+            "author": "Автор",
+            "genre": "Фэнтези",
+            "age_rating": "12+",
+            "description": "Этот текст не должен попасть в публичный профиль.",
+            "status": "draft",
+            "chapters": [],
+        }
+        self.assertEqual(self.request("POST", "/api/books", draft)[0], 201)
+        published = {
+            **draft,
+            "title": "Открытая история",
+            "description": "Книга автора для читателей.",
+            "status": "published",
+            "chapters": [{"title": "Начало", "content": "Текст опубликованной главы."}],
+        }
+        self.assertEqual(self.request("POST", "/api/books", published)[0], 201)
+        self.request("POST", "/api/logout", {})
+        self.register("profile-visitor@example.com")
+        status, result = self.request("GET", f"/api/users/{author['id']}")
+        self.assertEqual(status, 200)
+        profile = result["user"]
+        self.assertEqual(profile["books_count"], 1)
+        self.assertEqual(len(profile["books"]), 1)
+        self.assertEqual(profile["books"][0]["title"], "Открытая история")
+        self.assertNotIn("chapters", profile["books"][0])
+        self.assertNotIn("Закрытый черновик", json.dumps(profile, ensure_ascii=False))
+
     def test_public_user_directory_search_and_privacy(self):
         first = self.register("directory-first@example.com")
         self.request("POST", "/api/logout", {})
