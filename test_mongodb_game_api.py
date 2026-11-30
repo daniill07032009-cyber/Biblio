@@ -80,7 +80,7 @@ class MongoGameApiTests(unittest.TestCase):
         before = self.db.chess_rooms.find_one({"code": code})["fen"]
 
         with self.assertRaises(MongoAPIError) as raised:
-            self.chess_call(self.white, "POST", f"/api/chess/rooms/{code}/move", {"move": "e7e5"})
+            self.chess_call(self.black, "POST", f"/api/chess/rooms/{code}/move", {"move": "e7e5"})
         self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
         self.assertEqual(before, self.db.chess_rooms.find_one({"code": code})["fen"])
 
