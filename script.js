@@ -36,7 +36,7 @@ const DEFAULT_READING_SETTINGS = {
   line_height: 1.8,
   width: "standard",
 };
-const DEFAULT_SITE_SETTINGS = { theme: "light", language: "ru" };
+const DEFAULT_SITE_SETTINGS = { theme: "dark", language: "ru" };
 const GAME_STAT_FIELDS = [
   { key: "strength", label: "Сила", min: 1, max: 30, value: 10 },
   { key: "dexterity", label: "Ловкость", min: 1, max: 30, value: 10 },
