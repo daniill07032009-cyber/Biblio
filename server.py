@@ -1219,7 +1219,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "updated_at": item.get("updated_at", ""),
             } for item in items]}, HTTPStatus.OK, []
 
-        library_item_match = re.fullmatch(r"/api/library/(\\d+)", path)
+        library_item_match = re.fullmatch(r"/api/library/(\d+)", path)
         if library_item_match and method in ("PUT", "DELETE"):
             user = self.current_user_mongo(db, required=True)
             book_id = int(library_item_match.group(1))
@@ -2453,7 +2453,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "updated_at": row["updated_at"],
             } for row in rows]}, HTTPStatus.OK, []
 
-        library_item_match = re.fullmatch(r"/api/library/(\\d+)", path)
+        library_item_match = re.fullmatch(r"/api/library/(\d+)", path)
         if library_item_match and method in ("PUT", "DELETE"):
             user = self.current_user(db, required=True)
             book_id = int(library_item_match.group(1))
