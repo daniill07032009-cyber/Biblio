@@ -1663,7 +1663,12 @@ async function refreshGameCatalog() {
 
 async function openCatalogGame(slug) {
   if (slug === "chess") {
-    window.BiblioChess?.init();
+    try {
+      if (window.__biblioChessLoadPromise) await window.__biblioChessLoadPromise;
+      window.BiblioChess?.init();
+    } catch (error) {
+      showToast(error.message || "Не удалось открыть шахматы.");
+    }
     return;
   }
   window.BiblioChess?.destroy();
@@ -4275,6 +4280,10 @@ function loadPageSpecificAssets(page) {
     const chess = document.createElement("script");
     chess.src = "/chess.js?v=11";
     chess.async = true;
+    window.__biblioChessLoadPromise = new Promise((resolve, reject) => {
+      chess.addEventListener("load", resolve, { once: true });
+      chess.addEventListener("error", () => reject(new Error("Не удалось загрузить шахматный модуль.")), { once: true });
+    });
     document.head.append(chess);
   }
 }
