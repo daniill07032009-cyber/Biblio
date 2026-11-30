@@ -1904,6 +1904,16 @@ function renderCommunityGameDetail(game, panel) {
   startCatalogPresence(game.slug);
 }
 
+function wrapDndWorkspace(panel, title, active = 'rooms') {
+  const existing = [...panel.childNodes]; const shell = createElement('div','dnd-workspace');
+  const rail = createElement('aside','dnd-workspace__rail'); const brand = createElement('a','dnd-workspace__brand'); brand.href='/games/dnd';
+  brand.append(createElement('span','dnd-workspace__brand-mark','✧')); const copy=createElement('span','','КРИТИЧЕСКИЙ УСПЕХ'); copy.append(createElement('small','','DUNGEONS · DRAGONS · STORIES')); brand.append(copy);
+  const nav=createElement('nav','dnd-workspace__nav'); [['overview','✦','Обзор','/games/dnd'],['rooms','⚔','Игровые комнаты','/games/dnd/play']].forEach(([key,mark,label,href])=>{const link=createElement('a',active===key?'is-active':'');link.href=href;link.append(createElement('span','dnd-workspace__nav-icon',mark),createElement('span','',label));if(active===key)link.setAttribute('aria-current','page');nav.append(link);});
+  const bottom=createElement('div','dnd-workspace__rail-bottom');bottom.append(createElement('span','dnd-workspace__rail-seal','D20'),createElement('span','','ТВОЯ ИСТОРИЯ. ТВОИ ПРАВИЛА.'));rail.append(brand,createElement('span','dnd-workspace__rail-label','ТВОЙ МИР'),nav,bottom);
+  const main=createElement('div','dnd-workspace__main');const top=createElement('header','dnd-workspace__topbar');const crumbs=createElement('div','dnd-workspace__crumbs');const home=createElement('a','','D&D');home.href='/games/dnd';crumbs.append(home,createElement('span','','／'),createElement('strong','',title));
+  const actions=createElement('div','dnd-workspace__top-actions');actions.append(createElement('span','dnd-workspace__world-badge','✦ МИР ПРИКЛЮЧЕНИЙ'));const back=createElement('a','dnd-workspace__top-back','Biblio ↗');back.href='/games';actions.append(back);top.append(crumbs,actions);
+  const body=createElement('div','dnd-workspace__body');existing.forEach(node=>body.append(node));main.append(top,body);shell.append(rail,main);panel.replaceChildren(shell);panel.classList.add('dnd-workspace-panel');
+}
 function renderGameRoomsPage(game) {
   const panel = document.querySelector("#game-catalog-detail-panel");
   if (!panel) return;
@@ -1959,6 +1969,7 @@ function renderGameRoomsPage(game) {
     roomsSection.append(loginButton);
   }
   panel.append(header, roomsSection);
+  if (game.slug === "dnd") wrapDndWorkspace(panel, "Игровые комнаты", "rooms");
   panel.hidden = false;
   panel.focus();
   document.title = `Игровые комнаты — ${game.title}`;
@@ -1978,6 +1989,16 @@ function createGameRoomForm() {
   );
 
   const details = createElement("div", "game-room-create__details");
+  if (activeCatalogGameSlug === "dnd") {
+    const modeLabel = createElement("label", "game-room-create__field", "Формат приключения");
+    const modeSelect = createElement("select"); modeSelect.name = "game_mode";
+    [["gm", "С ведущим — игроки и живой ведущий"], ["solo", "Без ведущего — сценарий ведёт система"]].forEach(([value, label]) => { const option = createElement("option", "", label); option.value = value; modeSelect.append(option); });
+    modeLabel.append(modeSelect);
+    const scenarioLabel = createElement("label", "game-room-create__field", "Сценарий");
+    const scenarioSelect = createElement("select"); scenarioSelect.name = "scenario_id";
+    [["ashfall", "Пепел над Вальдхеймом"], ["sunken-crypt", "Крипта забытого короля"], ["wild-road", "Последний караван"]].forEach(([value, label]) => { const option = createElement("option", "", label); option.value = value; scenarioSelect.append(option); });
+    scenarioLabel.append(scenarioSelect); details.append(modeLabel, scenarioLabel);
+  }
   const nameLabel = createElement("label", "game-room-create__field", "Название комнаты");
   const nameInput = createElement("input");
   nameInput.name = "name";
@@ -2231,7 +2252,8 @@ function renderGameDetail(game) {
   const members = Array.isArray(game.participants) ? game.participants : [];
   const heroes = Array.isArray(game.heroes) ? game.heroes : [];
   const sessions = Array.isArray(game.sessions) ? game.sessions : [];
-  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id);
+  const isSoloAdventure = game.game_mode === "solo";
+  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id) && !isSoloAdventure;
   const currentHero = currentUser && Array.isArray(heroes)
     ? heroes.find((hero) => Number(hero.user_id) === Number(currentUser.id)) || null
     : null;
@@ -2240,6 +2262,7 @@ function renderGameDetail(game) {
   const heroName = currentHero?.name || "";
   const heroClass = currentHero?.class_name || "";
   const heroRace = currentHero?.race || "";
+  const dndRaces = ["Человек","Эльф","Высший эльф","Лесной эльф","Дроу","Полуэльф","Дварф","Холмовой дварф","Горный дварф","Дуэргар","Халфлинг","Легконогий халфлинг","Коренастый халфлинг","Гном","Лесной гном","Скальный гном","Глубинный гном","Полуорк","Орк","Тифлинг","Аасимар","Драконорождённый","Гитъянки","Гитцерай","Табакси","Кенку","Ааракокра","Генази воздуха","Генази воды","Генази земли","Генази огня","Голиаф","Фирболг","Сатир","Кентавр","Минотавр","Леонин","Тритон","Локсодон","Ведалкен","Симик-гибрид","Калаштар","Перевёртыш","Шифтер","Варфорджед","Черепаха-тортл","Грунг","Харенгон","Аулин","Фея","Плазмоид","Автогном","Возрождённый","Дампир","Хексблад","Астральный эльф","Арлинг","Хобгоблин","Багбир","Кобольд","Гоблин","Юань-ти","Ящеролюд","Тэнгу","Огненный генази","Морской эльф","Эладрин","Морской полуэльф","Крылатый тифлинг","Сумеречный эльф"];
   const rankedHeroes = [...heroes].sort((first, second) => (second.xp || 0) - (first.xp || 0) || (second.level || 0) - (first.level || 0));
   const ownerOptions = members.length
     ? members
@@ -2402,25 +2425,21 @@ function renderGameDetail(game) {
         ${game.is_owner ? `<p>Чтобы участники нашли комнату, сообщи им также свой ник: ${escapeHtml(currentUser.display_name)}.</p>` : ""}
       </div>
     ` : ""}
-    ${currentUser && game.is_member && !isGameMaster ? `
-      <div class="game-detail__section">
-        <strong>${currentHero ? "Мой персонаж" : "Создать персонажа"}</strong>
-        <form id="game-hero-form" class="games-form">
-          <label>Имя героя<input name="hero_name" maxlength="80" value="${escapeHtml(heroName)}" required /></label>
-          <label>Класс<input name="hero_class" maxlength="60" value="${escapeHtml(heroClass)}" /></label>
-          <label>Раса<input name="race" maxlength="60" value="${escapeHtml(heroRace)}" /></label>
-          ${currentHero ? "" : `<div class="game-stat-grid">${statInputs()}</div>`}
-          <button class="button button--primary" type="submit">Сохранить героя</button>
-        </form>
-      </div>
-    ` : ""}
+    ${currentUser && ((game.catalog_game_slug === 'dnd' && (game.is_member || canJoin) && !isGameMaster) || (game.is_member && !isGameMaster)) ? `
+      <div class='game-detail__section'><strong>${currentHero ? 'Мой персонаж' : 'Создать персонажа'}</strong>
+        <form id='game-hero-form' class='games-form'>
+          <label>Имя героя<input name='hero_name' maxlength='80' value='${escapeHtml(heroName)}' required /></label>
+          ${game.catalog_game_slug === 'dnd' ? `<label>Раса<select name='race' required>${dndRaces.map((race) => `<option value='${escapeHtml(race)}' ${race === heroRace ? 'selected' : ''}>${escapeHtml(race)}</option>`).join('')}</select></label><p class='game-host-note'>Характеристики и здоровье генерируются автоматически. Выбери только имя и расу.</p>` : `<label>Класс<input name='hero_class' maxlength='60' value='${escapeHtml(heroClass)}' /></label><label>Раса<input name='race' maxlength='60' value='${escapeHtml(heroRace)}' /></label>${currentHero ? '' : `<div class='game-stat-grid'>${statInputs()}</div>`}`}
+          <button class='button button--primary' type='submit'>${currentHero ? 'Сохранить героя' : 'Создать героя'}</button>
+        </form></div>
+    ` : ''}
     ${canJoin && game.access !== "public" ? `
       <div class="game-detail__section">
         <strong>Вступить в комнату</strong>
         <form id="game-join-form" class="games-form">
           <label>Код доступа<input name="join_code" maxlength="32" placeholder="Введите код" required /></label>
           <label>Ник владельца<input name="owner_name" maxlength="60" placeholder="Имя из профиля владельца" required /></label>
-          <button class="button button--primary" type="submit">Подтвердить вход</button>
+          <button class="button button--primary" type="submit" ${game.catalog_game_slug === "dnd" && !currentHero ? "disabled" : ""}>Подтвердить вход</button>
         </form>
       </div>
     ` : ""}
@@ -2439,12 +2458,50 @@ function renderGameDetail(game) {
       </div>
     ` : ""}
     <div class="game-detail__section game-detail__actions">
-      ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join">Вступить</button>` : ""}
+      ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join" ${game.catalog_game_slug === "dnd" && !currentHero ? "disabled title='Сначала создай героя'" : ""}>${game.catalog_game_slug === "dnd" && !currentHero ? "Сначала создай героя" : "Вступить"}</button>` : ""}
       ${canLeave ? `<button class="button button--secondary" type="button" data-game-action="leave">Покинуть</button>` : ""}
       ${currentUser && Number(game.owner_id) === Number(currentUser.id) ? `<button class="button button--secondary" type="button" data-game-action="refresh">Обновить</button>` : ""}
     </div>
   `;
-
+  if (game.catalog_game_slug === "dnd") {
+    const heroForm = panel.querySelector("#game-hero-form");
+    if (heroForm) {
+      heroForm.querySelector("input[name='hero_class']")?.closest("label")?.remove();
+      heroForm.querySelector(".game-stat-grid")?.remove();
+      const raceInput = heroForm.querySelector("input[name='race']");
+      if (raceInput) {
+        const raceSelect = createElement("select"); raceSelect.name = "race"; raceSelect.required = true;
+        dndRaces.forEach((race) => { const option = createElement("option", "", race); option.value = race; option.selected = race === heroRace; raceSelect.append(option); });
+        raceInput.replaceWith(raceSelect);
+      }
+    }
+    if (isSoloAdventure) {
+      const story = createElement("section", "game-detail__section dnd-solo-story");
+      story.append(createElement("span", "eyebrow", "АВТОМАТИЧЕСКИЙ ВЕДУЩИЙ"));
+      story.append(createElement("h4", "", game.scenario_id === "wild-road" ? "Последний караван" : game.scenario_id === "sunken-crypt" ? "Крипта забытого короля" : "Пепел над Вальдхеймом"));
+      const state = game.story_state || {};
+      if (!currentHero) story.append(createElement("p", "dnd-solo-story__notice", "Сначала создай героя, чтобы начать приключение."));
+      else if (state.completed) story.append(createElement("p", "dnd-solo-story__ending", "Приключение завершено. История сохранена."));
+      else if (state.current_scene) {
+        const scene = createElement("article", "dnd-solo-story__scene");
+        scene.append(createElement("h5", "", state.current_scene.title || "Сцена"), createElement("p", "", state.current_scene.text || ""));
+        story.append(scene);
+        (state.current_scene.choices || []).forEach((choice) => {
+          const button = createElement("button", "button button--secondary", choice.label || "Выбрать");
+          button.type = "button"; button.dataset.soloChoice = choice.id; story.append(button);
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            try {
+              await api("/api/games/" + game.id + "/story", { method: "POST", body: JSON.stringify({ choice_id: choice.id }) });
+              const refreshed = await api("/api/games/" + game.id); renderGameDetail(refreshed.game);
+            } catch (error) { showToast(error.message); button.disabled = false; }
+          });
+        });
+      }
+      panel.querySelector(".game-detail__header")?.after(story);
+    }
+    wrapDndWorkspace(panel, title, "rooms");
+  }
   panel.querySelector('[data-game-action="back"]')?.addEventListener("click", () => {
     const gamePath = game.catalog_game_slug
       ? `/games/${encodeURIComponent(game.catalog_game_slug)}`
@@ -2609,15 +2666,10 @@ function renderGameDetail(game) {
       event.preventDefault();
       const formData = new FormData(heroForm);
       try {
-        const payload = {
-          name: formData.get("hero_name") || "",
-          class_name: formData.get("hero_class") || "",
-          race: formData.get("race") || "",
-        };
-        if (!currentHero) {
-          GAME_STAT_FIELDS.forEach((field) => {
-            payload[field.key] = Number(formData.get(field.key));
-          });
+        const payload = { name: formData.get("hero_name") || "", race: formData.get("race") || "" };
+        if (game.catalog_game_slug !== "dnd") {
+          payload.class_name = formData.get("hero_class") || "";
+          if (!currentHero) GAME_STAT_FIELDS.forEach((field) => { payload[field.key] = Number(formData.get(field.key)); });
         }
         const result = await api(`/api/games/${game.id}/characters`, { method: "POST", body: JSON.stringify(payload) });
         if (result.character) {
@@ -2825,6 +2877,8 @@ async function createGameRoom(event) {
     access: formData.get("access") || "public",
     join_code: formData.get("join_code") || "",
     catalog_game_slug: activeCatalogGameSlug,
+    game_mode: formData.get("game_mode") || "gm",
+    scenario_id: formData.get("scenario_id") || "ashfall",
   };
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
