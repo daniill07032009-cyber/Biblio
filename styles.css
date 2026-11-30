@@ -3778,3 +3778,17 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
   transform:none;
 }
 
+
+
+/* Dedicated photographer publishing page */
+.photographers-create-page {
+  padding-top: clamp(24px, 4vw, 48px);
+  padding-bottom: clamp(48px, 7vw, 88px);
+}
+.photographers-create-back {
+  display: inline-flex;
+  margin-bottom: 22px;
+}
+.photographers-create-page .photographers-workspace {
+  margin-top: 24px;
+}
