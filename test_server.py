@@ -1155,6 +1155,33 @@ class BiblioServerTests(unittest.TestCase):
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
         self.assertEqual(status, 403)
 
+    def test_mongodb_author_directory_links_account_and_lists_published_works(self):
+        uri = "mongodb://biblio-author-directory-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            author = self.register("mongo-author-directory@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "История в MongoDB",
+                "author": "Имя автора",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст."}],
+            })
+            self.assertEqual(status, 201)
+            status, result = self.request("GET", "/api/authors")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["authors"][0]["id"], author["id"])
+            self.assertEqual(result["authors"][0]["book_count"], 1)
+            self.assertIn("Имя автора", result["authors"][0]["author_names"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+
     def test_mongodb_photographer_gallery_and_social_actions(self):
         uri = "mongodb://biblio-photographer-test/"
         client = mongomock.MongoClient()
@@ -1212,6 +1239,26 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
+
+    def test_author_directory_links_account_and_lists_published_works(self):
+        author = self.register("author-directory@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "История под псевдонимом",
+            "author": "Тихий Автор",
+            "genre": "Проза",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [{"title": "Начало", "content": "Текст первой главы."}],
+        })
+        self.assertEqual(status, 201)
+        status, result = self.request("GET", "/api/authors")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["authors"]), 1)
+        profile = result["authors"][0]
+        self.assertEqual(profile["id"], author["id"])
+        self.assertEqual(profile["display_name"], "Книжный читатель")
+        self.assertEqual(profile["book_count"], 1)
+        self.assertIn("Тихий Автор", profile["author_names"])
 
     def test_public_profile_includes_only_published_books(self):
         author = self.register("profile-author@example.com")
