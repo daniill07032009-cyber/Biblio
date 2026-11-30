@@ -155,6 +155,7 @@ def initialize_db():
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
+        db.user_book_library.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("completed_at", DESCENDING)])
         db.reading_goals.create_index([("user_id", ASCENDING), ("year", ASCENDING)], unique=True)
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
         db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
@@ -307,6 +308,8 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
                 ON user_book_library(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS user_book_library_completed_idx
+                ON user_book_library(user_id, status, completed_at DESC);
             CREATE TABLE IF NOT EXISTS reading_goals (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 year INTEGER NOT NULL,
