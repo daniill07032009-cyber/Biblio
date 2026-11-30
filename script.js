@@ -1335,15 +1335,25 @@ function updateAccountUI() {
     const avatar = document.querySelector(selector);
     if (!avatar) return;
     avatar.replaceChildren();
+    const fallbackText =
+      currentUser.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
     if (currentUser.avatar_url) {
       const image = document.createElement("img");
-      image.src = currentUser.avatar_url;
       image.alt = "Аватар профиля";
       image.decoding = "async";
       image.loading = "lazy";
+      image.addEventListener(
+        "error",
+        () => {
+          avatar.replaceChildren();
+          avatar.textContent = fallbackText;
+        },
+        { once: true },
+      );
       avatar.append(image);
+      image.src = currentUser.avatar_url;
     } else {
-      avatar.textContent = currentUser.display_name.trim().charAt(0).toLocaleUpperCase("ru");
+      avatar.textContent = fallbackText;
     }
   });
   const profileForm = document.querySelector("#profile-form");
