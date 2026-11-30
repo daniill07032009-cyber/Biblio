@@ -1473,6 +1473,54 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     })
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
+        if method == "GET" and path == "/api/reading/stats":
+            user = self.current_user_mongo(db, required=True)
+            items = list(db.user_book_library.find({"user_id": user["id"]}))
+            return {
+                "books_in_library": len(items),
+                "completed_books": sum(1 for item in items if item.get("status") == "completed"),
+                "reading_books": sum(1 for item in items if item.get("status") == "reading"),
+                "favorite_books": sum(1 for item in items if item.get("is_favorite")),
+                "chapters_read": sum(max(0, int(item.get("chapter", 0))) + 1 for item in items if item.get("status") in ("reading", "completed")),
+            }, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/recommendations":
+            user = self.current_user_mongo(db, required=True)
+            library = list(db.user_book_library.find({"user_id": user["id"]}))
+            saved_ids = {int(item["book_id"]) for item in library}
+            genre_weights, tag_weights = {}, {}
+            for item in library:
+                if item.get("status") not in ("reading", "completed") and not item.get("is_favorite"):
+                    continue
+                book = db.books.find_one({"id": int(item["book_id"])}, {"genre": 1, "tags": 1})
+                if not book:
+                    continue
+                genre = book.get("genre", "")
+                if genre:
+                    genre_weights[genre] = genre_weights.get(genre, 0) + (2 if item.get("status") == "completed" else 1)
+                tags = book.get("tags", [])
+                for tag in tags if isinstance(tags, list) else []:
+                    tag_weights[tag] = tag_weights.get(tag, 0) + 1
+            candidates = list(db.books.find(
+                {"status": "published", "id": {"$nin": list(saved_ids)}},
+                {"id": 1, "title": 1, "author": 1, "genre": 1, "description": 1, "tags": 1, "rating": 1, "rating_count": 1, "page_count": 1},
+            ).limit(300))
+            ranked = []
+            for book in candidates:
+                score = genre_weights.get(book.get("genre", ""), 0) * 2
+                tags = book.get("tags", []) if isinstance(book.get("tags"), list) else []
+                score += sum(tag_weights.get(tag, 0) for tag in tags)
+                score += min(float(book.get("rating", 0) or 0), 5) * 0.15
+                ranked.append((score, book))
+            ranked.sort(key=lambda pair: (pair[0], pair[1].get("rating", 0), pair[1].get("rating_count", 0)), reverse=True)
+            return {"books": [{
+                "id": book["id"], "title": book.get("title", ""), "author": book.get("author", ""),
+                "genre": book.get("genre", ""), "description": book.get("description", ""),
+                "rating": round(float(book.get("rating", 0) or 0), 1),
+                "rating_count": int(book.get("rating_count", 0) or 0),
+                "page_count": int(book.get("page_count", 0) or 0),
+            } for score, book in ranked[:8] if score > 0]}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/stats":
             return {"registered_accounts": db.users.count_documents({})}, HTTPStatus.OK, []
 
@@ -2750,6 +2798,67 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 },
             } for row in rows]
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/stats":
+            user = self.current_user(db, required=True)
+            row = db.execute(
+                """
+                SELECT COUNT(*) AS books_in_library,
+                       SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_books,
+                       SUM(CASE WHEN status = 'reading' THEN 1 ELSE 0 END) AS reading_books,
+                       SUM(CASE WHEN is_favorite = 1 THEN 1 ELSE 0 END) AS favorite_books,
+                       SUM(CASE WHEN status IN ('reading', 'completed') THEN chapter + 1 ELSE 0 END) AS chapters_read
+                FROM user_book_library WHERE user_id = ?
+                """,
+                (user["id"],),
+            ).fetchone()
+            return {key: int(row[key] or 0) for key in ("books_in_library", "completed_books", "reading_books", "favorite_books", "chapters_read")}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/recommendations":
+            user = self.current_user(db, required=True)
+            library = db.execute(
+                "SELECT book_id, status, is_favorite FROM user_book_library WHERE user_id = ?",
+                (user["id"],),
+            ).fetchall()
+            saved_ids = {int(item["book_id"]) for item in library}
+            genre_weights, tag_weights = {}, {}
+            for item in library:
+                if item["status"] not in ("reading", "completed") and not item["is_favorite"]:
+                    continue
+                book = db.execute("SELECT genre, tags FROM books WHERE id = ?", (item["book_id"],)).fetchone()
+                if not book:
+                    continue
+                if book["genre"]:
+                    genre_weights[book["genre"]] = genre_weights.get(book["genre"], 0) + (2 if item["status"] == "completed" else 1)
+                try:
+                    tags = json.loads(book["tags"] or "[]")
+                except (TypeError, ValueError):
+                    tags = []
+                for tag in tags if isinstance(tags, list) else []:
+                    tag_weights[tag] = tag_weights.get(tag, 0) + 1
+            candidates = db.execute(
+                "SELECT id, title, author, genre, description, tags, rating, rating_count, page_count FROM books WHERE status = 'published' ORDER BY rating DESC, rating_count DESC LIMIT 300"
+            ).fetchall()
+            ranked = []
+            for book in candidates:
+                if int(book["id"]) in saved_ids:
+                    continue
+                try:
+                    tags = json.loads(book["tags"] or "[]")
+                except (TypeError, ValueError):
+                    tags = []
+                score = genre_weights.get(book["genre"], 0) * 2
+                score += sum(tag_weights.get(tag, 0) for tag in tags if isinstance(tags, list))
+                score += min(float(book["rating"] or 0), 5) * 0.15
+                ranked.append((score, book))
+            ranked.sort(key=lambda pair: (pair[0], pair[1]["rating"] or 0, pair[1]["rating_count"] or 0), reverse=True)
+            return {"books": [{
+                "id": book["id"], "title": book["title"], "author": book["author"],
+                "genre": book["genre"], "description": book["description"],
+                "rating": round(float(book["rating"] or 0), 1),
+                "rating_count": int(book["rating_count"] or 0),
+                "page_count": int(book["page_count"] or 0),
+            } for score, book in ranked[:8] if score > 0]}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             count = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
