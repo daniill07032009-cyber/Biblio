@@ -1583,7 +1583,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
             }, HTTPStatus.OK, []
 
-        bookmark_match = re.fullmatch(r"/api/books/(\\d+)/bookmarks", path)
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
         if bookmark_match:
             user = self.current_user_mongo(db, required=True)
             book_id = int(bookmark_match.group(1))
@@ -2843,7 +2843,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 row["user_rating"] = own_rating["rating"] if own_rating else 0
             return {"book": book_record(db, row, include_chapters=True)}, HTTPStatus.OK, []
 
-        bookmark_match = re.fullmatch(r"/api/books/(\\d+)/bookmarks", path)
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
         if bookmark_match:
             user = self.current_user(db, required=True)
             book_id = int(bookmark_match.group(1))
