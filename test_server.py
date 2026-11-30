@@ -380,6 +380,41 @@ class BiblioServerTests(unittest.TestCase):
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
 
+
+    def test_mongodb_social_graph_and_notifications(self):
+        uri = "mongodb://biblio-social-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            first = self.register("mongo-social-first@example.com")
+            self.request("POST", "/api/logout", {})
+            second = self.register("mongo-social-second@example.com")
+            status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(result["following"])
+            status, result = self.request("GET", f"/api/users/{first['id']}")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["followers_count"], 1)
+            status, result = self.request("GET", f"/api/users/{first['id']}/followers")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["users"][0]["id"], second["id"])
+            self.request("POST", "/api/logout", {})
+            status, result = self.request("POST", "/api/login", {
+                "email": "mongo-social-first@example.com", "password": "secure-pass-123"
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", "/api/notifications")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["unread"], 1)
+            self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_game_room_flow_supports_private_access_and_xp(self):
         owner = self.register("owner-games@example.com")
         status, result = self.request(
@@ -931,6 +966,72 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "")
         self.assertEqual(result["user"]["avatar_url"], "")
+
+
+    def test_social_follow_profile_lists_and_notifications(self):
+        first = self.register("social-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("social-second@example.com")
+        status, result = self.request("GET", f"/api/users/{first['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["display_name"], "Книжный читатель")
+        self.assertFalse(result["user"]["is_following"])
+        self.assertNotIn("email", result["user"])
+
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["following"])
+        self.assertEqual(result["followers_count"], 1)
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["followers_count"], 1)
+
+        status, result = self.request("GET", f"/api/users/{first['id']}")
+        self.assertEqual(status, 200)
+        self.assertTrue(result["user"]["is_following"])
+        self.assertEqual(result["user"]["followers_count"], 1)
+        status, result = self.request("GET", f"/api/users/{first['id']}/followers")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["users"][0]["id"], second["id"])
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 0)
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-first@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["unread"], 1)
+        self.assertEqual(result["notifications"][0]["type"], "new_follower")
+        self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-second@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("DELETE", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(result["following"])
+        self.assertEqual(result["followers_count"], 0)
+
+        status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
+        self.assertEqual(status, 400)
+
+    def test_social_routes_require_auth_for_following(self):
+        first = self.register("social-auth-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("social-auth-second@example.com")
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 401)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 401)
 
     def test_verification_email_is_sent_through_google_apps_script(self):
         original_url = server.GMAIL_SCRIPT_URL
