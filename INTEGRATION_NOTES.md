@@ -1,29 +1,26 @@
 # Biblio platform integration — Stage 6
 
-This branch is a staging branch created from the current `main`, not from the Render production branch.
+This staging branch is based on the current `main` and combines the newer platform work with the game modules from `feature/games-dnd-settings-redesign`.
 
-## Integrated in this pass
-- Chess API dispatch is connected to both MongoDB and SQLite.
-- SQLite chess-room persistence schema and indexes are created.
-- MongoDB chess and Bunker Online room indexes are created.
-- Bunker Online API dispatch is connected to MongoDB-backed Biblio accounts.
-- D&D solo scenario engine and story endpoint are connected to MongoDB and SQLite.
-- D&D room creation now stores game mode, scenario, and initial story state.
-- Game API responses expose D&D mode/story state and combat state.
-- The current frontend game section now includes D&D solo-mode selection and solo story progression UI.
-- Chess client loading is wired into the current Biblio game page and waits for the module before initialization.
+## Integrated
+- Chess API connected to MongoDB and SQLite, including SQLite room schema and indexes.
+- Bunker Online API connected to MongoDB-backed Biblio accounts.
+- D&D solo scenario engine, room creation mode, and story progression connected to MongoDB and SQLite.
+- Current frontend game section includes D&D solo-mode selection and story progression UI.
+- Chess client loader is connected to the current Biblio game page and waits for the module before initialization.
+- Game catalog includes Chess and describes Bunker Online as a real multiplayer game.
 - Docker image includes the game modules and static assets; runtime dependencies include python-chess and Pillow.
+- Frontend asset versions were bumped to avoid stale immutable browser caches.
 
 ## Preserved from current main
-The current `main` remains the base for the newer social graph, notifications, book library, reviews, author pages, photographer profiles/feed, account settings, and existing reading workflows. This branch does not replace the main server or frontend with the older game-feature branch.
+The current `main` remains the base for the social graph, notifications, book library, reviews, author pages, photographer profiles/feed, account settings, and reading workflows.
 
-## Verification gate
-- [ ] Complete Python test suite passes on this integrated branch.
-- [ ] JavaScript syntax check passes.
-- [ ] Confirm SQLite schema initialization and chess API integration tests.
-- [ ] Confirm D&D solo creation and story progression tests.
-- [ ] Confirm Bunker Online API tests with MongoDB.
-- [ ] Build Docker image.
-- [ ] Deploy a test version and verify health, games, and current platform workflows.
+## Verification
+- [x] Python test suite: 66 tests passed.
+- [x] JavaScript syntax: `script.js`, `chess.js`, and `games/bunker-online.js`.
+- [x] Docker image build passed.
+- [ ] Render staging deployment and live end-to-end checks.
+- [ ] Confirm production migration and cutover plan.
 
-Do not deploy this branch to the production Render service until all checks above pass. The current production service remains unchanged.
+## Deployment safety
+The Render production service is still configured to deploy `feature/games-dnd-settings-redesign`; it was not changed during this integration. The feature branch and `main` have diverged, so this PR must not be merged or deployed to production as a blind branch switch. First provision a staging service with the required Biblio database configuration, verify all game and platform flows, then plan the production cutover deliberately.
