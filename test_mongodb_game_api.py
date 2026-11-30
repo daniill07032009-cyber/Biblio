@@ -27,6 +27,8 @@ class FakeMongoHandler:
     def read_json(self):
         return self.payload
 
+    valid_text = staticmethod(server.BiblioHandler.valid_text)
+
 
 class MongoGameApiTests(unittest.TestCase):
     def setUp(self):
