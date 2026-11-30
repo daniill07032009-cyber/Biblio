@@ -4682,45 +4682,65 @@ document.querySelector("#photographers-album-form")?.addEventListener("submit",a
 });
 
 
+let photographerFeedCache = [];
+
+async function openPhotographerPhotoView(photo, photos = photographerFeedCache) {
+  const view=document.querySelector("#photographers-photo-view");
+  const visual=document.querySelector("#photographers-photo-view-visual");
+  const side=document.querySelector("#photographers-photo-view-side");
+  const similar=document.querySelector("#photographers-similar-grid");
+  if(!view||!visual||!side||!similar)return;
+  document.querySelector("#photographers-page-feed").closest(".photographers-page-feed").hidden=true;
+  document.querySelector("#photographers-edit-toggle").hidden=true;
+  document.querySelector("#photographers-gallery").hidden=true;
+  view.hidden=false;visual.replaceChildren();side.replaceChildren();similar.replaceChildren();
+  const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
+  visual.append(image);
+  side.append(photographerNode("h1","",photo.title||"Фотография"));
+  const author=photographerNode("a","photographers-photo-view__author",photo.display_name||"Фотограф Biblio");
+  author.href="/photographers#photographer/"+photo.user_id;side.append(author);
+  if(photo.description)side.append(photographerNode("p","",photo.description));
+  const meta=photographerNode("p","photographers-photo-view__meta",[photo.category,...(photo.tags||[]).map(t=>"#"+t)].filter(Boolean).join(" · "));side.append(meta);
+  const actions=photographerNode("div","photographers-photo-view__actions");
+  const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
+  like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
+  actions.append(like);
+  const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
+  favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
+  actions.append(favorite);side.append(actions);
+  const commentsCard=photographerNode("div","photographer-photo-card");commentsCard.append(photographerNode("h3","","Комментарии и отзывы"));
+  const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);
+  commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
+  side.append(commentsCard);
+  const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos));similar.append(b);});
+  if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
+  view.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
+  document.querySelector("#photographers-photo-view").hidden=true;
+  document.querySelector(".photographers-page-feed").hidden=false;
+  document.querySelector("#photographers-edit-toggle").hidden=false;
+  document.querySelector(".photographers-page-feed").scrollIntoView({behavior:"smooth",block:"start"});
+});
+
 async function refreshPhotographerFeed() {
-  const feeds = [...document.querySelectorAll("#photographers-home-feed, #photographers-page-feed")];
-  if (!feeds.length) return;
-  const renderFeed = (feed, photos) => {
+  const feeds=[...document.querySelectorAll("#photographers-home-feed, #photographers-page-feed")];
+  if(!feeds.length)return;
+  const renderFeed=(feed,photos,isPage=false)=>{
     feed.replaceChildren();
-    if (!photos.length) {
-      const empty = photographerNode("div","photographers-feed-empty");
-      empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));
-      empty.append(photographerNode("p","","Поделись первым кадром с сообществом Biblio."));
-      const link = photographerNode("button","button button--primary","Опубликовать фотографию ↗");
-      link.type = "button"; link.addEventListener("click", openPhotographersWorkspace);
-      empty.append(link); feed.append(empty); return;
-    }
-    photos.forEach((photo) => {
-      const card=photographerNode("article","photographer-feed-card");
-      const author=photographerNode("div","photographer-feed-card__author");
-      const avatar=photographerNode("span","photographer-feed-card__avatar");
-      if(photo.avatar_url){const img=document.createElement("img");img.src=photo.avatar_url;img.alt="";avatar.append(img);}
-      else avatar.textContent=(photo.display_name||"Ф").slice(0,1).toUpperCase();
-      const authorLink=photographerNode("a","photographer-feed-card__author-name",photo.display_name||"Фотограф");authorLink.href="/photographers#photographer/"+photo.user_id;
-      const authorMeta=photographerNode("span","photographer-feed-card__author-meta",photo.specialty||"Фотограф Biblio");
-      const authorText=photographerNode("span","photographer-feed-card__author-text");authorText.append(authorLink,authorMeta);author.append(avatar,authorText);card.append(author);
-      const imageLink=photographerNode("a","photographer-feed-card__image-link");imageLink.href="/photographers#photographer/"+photo.user_id;
-      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";imageLink.append(image);card.append(imageLink);
-      const body=photographerNode("div","photographer-feed-card__body");
-      const actions=photographerNode("div","photographer-feed-card__actions");
-      const like=photographerNode("button","photographer-feed-action",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";like.setAttribute("aria-pressed",String(Boolean(photo.is_liked)));
-      like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;like.setAttribute("aria-pressed",String(r.active));}catch(e){showToast(e.message);}finally{like.disabled=false;}});
-      actions.append(like);
-      const favorite=photographerNode("button","photographer-feed-action",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";favorite.setAttribute("aria-pressed",String(Boolean(photo.is_favorite)));
-      favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}favorite.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";favorite.setAttribute("aria-pressed",String(r.active));}catch(e){showToast(e.message);}finally{favorite.disabled=false;}});
-      actions.append(favorite);
-      const profile=photographerNode("a","photographer-feed-profile-link","Портфолио автора ↗");profile.href="/photographers#photographer/"+photo.user_id;actions.append(profile);body.append(actions);
-      if(currentUser){const comments=photographerNode("button","photographer-feed-comments","Комментарии");comments.type="button";comments.addEventListener("click",()=>showPhotographerComments(card,photo.id));body.append(comments);}
-      card.append(body);feed.append(card);
+    if(!photos.length){const empty=photographerNode("div","photographers-feed-empty");empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));empty.append(photographerNode("p","","Поделись первым кадром с сообществом Biblio."));const link=photographerNode("button","button button--primary","Опубликовать фотографию");link.type="button";link.addEventListener("click",openPhotographersWorkspace);empty.append(link);feed.append(empty);return;}
+    photos.forEach(photo=>{
+      const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
+      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
+      if(isPage)card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
+      else card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
+      feed.append(card);
     });
   };
   feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…")));
-  try{const result=await api("/api/photographers/feed?limit=24");const photos=result.photos||[];feeds.forEach(feed=>renderFeed(feed,photos));}
+  try{const result=await api("/api/photographers/feed?limit=24");photographerFeedCache=result.photos||[];feeds.forEach(feed=>renderFeed(feed,photographerFeedCache,feed.id==="photographers-page-feed"));}
   catch(error){feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту.")));}
 }
 
