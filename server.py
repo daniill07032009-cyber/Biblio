@@ -1358,6 +1358,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 })
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
+        if method == "POST" and path == "/api/notifications/read":
+            viewer = self.current_user_mongo(db, required=True)
+            now = utc_timestamp()
+            changed = db.notifications.update_many(
+                {"recipient_id": viewer["id"], "read_at": None},
+                {"$set": {"read_at": now}},
+            )
+            return {"ok": True, "marked_read": changed.modified_count}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/notifications":
             viewer = self.current_user_mongo(db, required=True)
             try:
