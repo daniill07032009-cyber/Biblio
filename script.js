@@ -4414,6 +4414,10 @@ function loadPageSpecificAssets(page) {
   unifiedTheme.rel = "stylesheet";
   unifiedTheme.href = "/redesign.css?v=1";
   document.head.append(unifiedTheme);
+  const phaseTwoTheme = document.createElement("link");
+  phaseTwoTheme.rel = "stylesheet";
+  phaseTwoTheme.href = "/redesign-phase2.css?v=1";
+  document.head.append(phaseTwoTheme);
 }
 
 async function initialize() {
