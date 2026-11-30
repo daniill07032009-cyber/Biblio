@@ -1387,6 +1387,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             viewer_id = viewer["id"] if viewer else None
             followers_count = db.follows.count_documents({"followed_id": target_id})
             following_count = db.follows.count_documents({"follower_id": target_id})
+            published_books = list(db.books.find(
+                {"owner_id": target_id, "status": "published"},
+                {"_id": 0, "id": 1, "title": 1, "author": 1, "genre": 1,
+                 "description": 1, "age_rating": 1, "page_count": 1, "updated_at": 1},
+            ).sort("updated_at", DESCENDING).limit(24))
             books_count = db.books.count_documents({"owner_id": target_id, "status": "published"})
             is_following = bool(viewer_id and db.follows.find_one({"follower_id": viewer_id, "followed_id": target_id}))
             return {"user": {
@@ -1398,6 +1403,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "followers_count": followers_count,
                 "following_count": following_count,
                 "books_count": books_count,
+                "books": published_books,
                 "is_following": is_following,
                 "is_self": viewer_id == target_id,
             }}, HTTPStatus.OK, []
@@ -2753,6 +2759,18 @@ class BiblioHandler(BaseHTTPRequestHandler):
             viewer_id = viewer["id"] if viewer else None
             followers_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?", (target_id,)).fetchone()["total"]
             following_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE follower_id = ?", (target_id,)).fetchone()["total"]
+            published_books = [
+                dict(book) for book in db.execute(
+                    """
+                    SELECT id, title, author, genre, description, age_rating, page_count, updated_at
+                    FROM books
+                    WHERE owner_id = ? AND status = 'published'
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT 24
+                    """,
+                    (target_id,),
+                ).fetchall()
+            ]
             books_count = db.execute("SELECT COUNT(*) AS total FROM books WHERE owner_id = ? AND status = 'published'", (target_id,)).fetchone()["total"]
             is_following = bool(viewer_id and db.execute(
                 "SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?", (viewer_id, target_id)
@@ -2766,6 +2784,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "followers_count": followers_count,
                 "following_count": following_count,
                 "books_count": books_count,
+                "books": published_books,
                 "is_following": is_following,
                 "is_self": viewer_id == target_id,
             }}, HTTPStatus.OK, []

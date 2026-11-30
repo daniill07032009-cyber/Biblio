@@ -3028,6 +3028,37 @@ async function renderPublicProfile() {
     } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
     card.append(avatar, info);
     content.append(card);
+
+    const works = createElement("section", "public-profile-works");
+    const worksHeading = createElement("div", "section-heading");
+    worksHeading.append(
+      createElement("div", "", ""),
+    );
+    const worksTitle = createElement("h2", "", "Опубликованные книги");
+    worksHeading.replaceChildren(worksTitle);
+    works.append(worksHeading);
+    const books = Array.isArray(person.books) ? person.books : [];
+    if (books.length) {
+      const grid = createElement("div", "public-profile-book-grid");
+      books.forEach((book) => {
+        const item = createElement("article", "public-profile-book");
+        item.append(
+          createElement("span", "eyebrow", book.genre || "Книга"),
+          createElement("h3", "", book.title || "Без названия"),
+          createElement("p", "public-profile-book-author", book.author || person.display_name),
+          createElement("p", "public-profile-book-description", book.description || "Автор пока не добавил описание."),
+        );
+        const meta = createElement("small", "public-profile-book-meta",
+          [book.age_rating, book.page_count ? book.page_count + " стр." : ""].filter(Boolean).join(" · "));
+        if (meta.textContent) item.append(meta);
+        grid.append(item);
+      });
+      works.append(grid);
+    } else {
+      works.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
+    }
+    content.append(works);
+
     if (location.hash === "#followers" || location.hash === "#following") {
       await loadPublicProfileConnections(person.id, location.hash.slice(1));
     }

@@ -2442,3 +2442,17 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
   .book-review-form__footer { align-items: flex-start; flex-direction: column; }
   .book-review-form__footer .button { width: 100%; }
 }
+
+
+/* Stage 4 — published works on author profiles */
+.public-profile-works { margin-top: 34px; }
+.public-profile-works > .section-heading { margin-bottom: 16px; }
+.public-profile-works h2 { margin: 0; font: 500 clamp(24px, 4vw, 32px)/1.2 var(--serif); }
+.public-profile-book-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.public-profile-book { min-width: 0; padding: 20px; border: 1px solid var(--line, #e5e0da); border-radius: 18px; background: var(--surface, #fff); }
+.public-profile-book h3 { margin: 9px 0 5px; overflow-wrap: anywhere; font: 600 19px/1.25 var(--serif); }
+.public-profile-book-author, .public-profile-book-description { color: var(--muted, #777); font-size: 13px; line-height: 1.55; }
+.public-profile-book-description { margin-bottom: 12px; }
+.public-profile-book-meta { color: var(--muted, #777); font-size: 11px; }
+@media (max-width: 800px) { .public-profile-book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .public-profile-book-grid { grid-template-columns: minmax(0, 1fr); } .public-profile-book { padding: 16px; } }
