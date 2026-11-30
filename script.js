@@ -3367,6 +3367,8 @@ async function renderPublicProfile() {
   try {
     const result = await api(`/api/users/${match[1]}`);
     const person = result.user;
+    const photographerResult = await api("/api/photographers/" + person.id).catch(() => ({ photos: [] }));
+    const publishedPhotos = Array.isArray(photographerResult.photos) ? photographerResult.photos : [];
     content.replaceChildren();
     const card = createElement("article", "public-profile-card");
     const avatar = createElement("span", "public-profile-avatar");
@@ -3409,14 +3411,23 @@ async function renderPublicProfile() {
     content.append(card);
 
     const works = createElement("section", "public-profile-works");
-    const worksHeading = createElement("div", "section-heading");
-    worksHeading.append(
-      createElement("div", "", ""),
-    );
-    const worksTitle = createElement("h2", "", "Опубликованные книги");
-    worksHeading.replaceChildren(worksTitle);
-    works.append(worksHeading);
     const books = Array.isArray(person.books) ? person.books : [];
+    const tabs = createElement("div", "public-profile-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Публикации пользователя");
+    const booksTab = createElement("button", "public-profile-tab is-active", "Опубликованные книги");
+    const photosTab = createElement("button", "public-profile-tab", "Опубликованные фотографии");
+    [booksTab, photosTab].forEach((tab) => {
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", tab === booksTab ? "true" : "false");
+    });
+    const booksPanel = createElement("div", "public-profile-tab-panel");
+    booksPanel.setAttribute("role", "tabpanel");
+    const photosPanel = createElement("div", "public-profile-tab-panel");
+    photosPanel.setAttribute("role", "tabpanel");
+    booksTab.append(createElement("span", "public-profile-tab-count", String(books.length)));
+    photosTab.append(createElement("span", "public-profile-tab-count", String(publishedPhotos.length)));
     if (books.length) {
       const grid = createElement("div", "public-profile-book-grid");
       books.forEach((book) => {
@@ -3432,10 +3443,50 @@ async function renderPublicProfile() {
         if (meta.textContent) item.append(meta);
         grid.append(item);
       });
-      works.append(grid);
+      booksPanel.append(grid);
     } else {
-      works.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
+      booksPanel.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
     }
+    if (publishedPhotos.length) {
+      const grid = createElement("div", "public-profile-photo-grid");
+      publishedPhotos.forEach((photo) => {
+        const item = createElement("article", "public-profile-photo");
+        const link = createElement("a", "public-profile-photo__image");
+        link.href = photo.image_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.setAttribute("aria-label", "Открыть фотографию: " + (photo.title || "Без названия"));
+        const image = document.createElement("img");
+        image.src = photo.thumbnail_url || photo.image_url;
+        image.alt = photo.title || "Фотография пользователя";
+        image.loading = "lazy";
+        link.append(image);
+        item.append(link);
+        const details = createElement("div", "public-profile-photo__details");
+        details.append(
+          createElement("h3", "", photo.title || "Без названия"),
+          createElement("p", "", photo.description || photo.category || "Опубликованная фотография"),
+        );
+        item.append(details);
+        grid.append(item);
+      });
+      photosPanel.append(grid);
+    } else {
+      photosPanel.append(createElement("p", "community-empty", "Пока нет опубликованных фотографий."));
+    }
+    const activateTab = (showPhotos) => {
+      booksTab.classList.toggle("is-active", !showPhotos);
+      photosTab.classList.toggle("is-active", showPhotos);
+      booksTab.setAttribute("aria-selected", showPhotos ? "false" : "true");
+      photosTab.setAttribute("aria-selected", showPhotos ? "true" : "false");
+      booksPanel.hidden = showPhotos;
+      photosPanel.hidden = !showPhotos;
+    };
+    booksTab.addEventListener("click", () => activateTab(false));
+    photosTab.addEventListener("click", () => activateTab(true));
+    tabs.append(booksTab, photosTab);
+    works.append(tabs, booksPanel, photosPanel);
+    photosPanel.hidden = true;
     content.append(works);
 
     if (location.hash === "#followers" || location.hash === "#following") {
