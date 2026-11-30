@@ -505,15 +505,16 @@
 
 
       <section class="photographers-page section-wrap" id="photographers-page" hidden>
-        <div class="photographers-hero">
-          <div class="photographers-hero__copy">
-            <span class="eyebrow">Творческое сообщество Biblio</span>
-            <h1>Фотографы</h1>
-            <p>Публикуй свои кадры, собирай портфолио, открывай авторов и вдохновляйся работами сообщества.</p>
-            <button class="button button--light" id="photographers-edit-toggle" type="button">Моё портфолио <span>↗</span></button>
-          </div>
-          <div class="photographers-hero__art" aria-hidden="true"><span>✳</span><b>ВИДЕТЬ<br>ПО-НОВОМУ</b></div>
+        <div class="photographers-page-toolbar">
+          <div><span class="eyebrow">Творческое сообщество Biblio</span><h1>Фотографии</h1><p>Смотри работы участников, находи вдохновение и открывай новых авторов.</p></div>
+          <button class="button button--primary" id="photographers-edit-toggle" type="button" aria-expanded="false">Моя панель <span aria-hidden="true">↗</span></button>
         </div>
+        <section class="photographers-page-feed photographers-feed-section">
+          <div class="section-heading photographers-feed-heading">
+            <div><span class="eyebrow">Сообщество Biblio</span><h2>Лента фотографий</h2><p>Новые снимки пользователей Biblio</p></div>
+          </div>
+          <div class="photographers-home-feed" id="photographers-page-feed" aria-live="polite"><p class="photographers-feed-loading">Загружаем фотографии сообщества…</p></div>
+        </section>
         <section class="photographers-workspace" id="photographers-workspace" hidden>
           <div class="photographers-workspace__heading"><div><span class="eyebrow">Твой профиль</span><h2>Настроить портфолио</h2></div><span class="photographers-note">Профиль связан с аккаунтом Biblio</span></div>
           <form class="photographers-profile-form" id="photographers-profile-form">
