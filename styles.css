@@ -302,6 +302,9 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
 [hidden] { display: none !important; }
+
+/* Keep the reading shelf confined to the personal-library route, even if another script toggles it. */
+body:not([data-page="library"]) #reading-library { display: none !important; }
 .settings-page { padding-top: 58px; padding-bottom: 70px; }
 .settings-page__heading { align-items: start; margin-bottom: 30px; }
 .settings-page__heading h1, .library-login h1 { margin: 8px 0; font: 500 36px/1.2 var(--serif); letter-spacing: -.035em; }
