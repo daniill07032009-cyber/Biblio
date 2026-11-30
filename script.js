@@ -3627,6 +3627,7 @@ function applyPageLayout() {
     "/authors": "authors",
     "/photographers": "photographers",
     "/photographers/create": "photographers-create",
+    "/admin": "admin",
     "/club": "club",
     "/games": "games",
     "/library": "library",
@@ -3641,6 +3642,7 @@ function applyPageLayout() {
     authors: ["#authors"],
     photographers: ["#photographers-page"],
     "photographers-create": ["#photographers-create-page"],
+    admin: ["#admin-page"],
     club: ["#club", ".newsletter"],
     games: ["#games-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
@@ -4135,6 +4137,19 @@ authForm.addEventListener("submit", async (event) => {
     }
     currentUser = result.user;
     updateAccountUI();
+    if (currentUser) {
+      try {
+        await api("/api/admin/me");
+        document.querySelector("#admin-panel-link").hidden = false;
+        if (location.pathname === "/admin") await loadAdminPage();
+      } catch (adminError) {
+        document.querySelector("#admin-panel-link").hidden = true;
+        if (location.pathname === "/admin") showAdminAccessDenied(adminError.message);
+      }
+    } else if (location.pathname === "/admin") {
+      showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+    }
+
     closeDialog(authDialog);
     authForm.reset();
     resetBookForm();
@@ -4814,6 +4829,102 @@ async function initialize() {
     renderReadingLibrary();
   }
 }
+
+
+function showAdminAccessDenied(message) {
+  const stats = document.querySelector("#admin-stats");
+  const search = document.querySelector("#admin-search-results");
+  const reports = document.querySelector("#admin-reports");
+  if (stats) stats.replaceChildren();
+  if (search) search.replaceChildren(createElement("p","admin-access-denied",message));
+  if (reports) reports.replaceChildren();
+}
+function renderAdminStats(counts) {
+  const target=document.querySelector("#admin-stats"); if(!target)return;
+  target.replaceChildren();
+  [["Пользователи",counts.users],["Книги",counts.books],["Фотографии",counts.photos],["Новые жалобы",counts.reports]].forEach(([label,value])=>{
+    const card=createElement("article","admin-stat-card");
+    card.append(createElement("span","",label),createElement("strong","",String(value ?? 0)));
+    target.append(card);
+  });
+}
+function renderAdminSearch(results) {
+  const target=document.querySelector("#admin-search-results"); if(!target)return;
+  target.replaceChildren();
+  if(!results.length){target.append(createElement("p","admin-empty","Ничего не найдено."));return;}
+  results.forEach(item=>{
+    const row=createElement("article","admin-result");
+    const info=createElement("div","admin-result-info");
+    const kind={user:"Аккаунт",book:"Книга",photo:"Фотография"}[item.type]||item.type;
+    info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
+    info.append(createElement("strong","",item.title||"Без названия"));
+    info.append(createElement("small","",item.subtitle||""));
+    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
+    remove.type="button";
+    remove.addEventListener("click",async()=>{
+      const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
+      if(!await askForConfirmation("Удалить "+label+" «"+(item.title||"")+"»? Это действие нельзя отменить.","Подтверждение удаления","Удалить"))return;
+      try{
+        await api("/api/admin/"+(item.type==="user"?"users":item.type==="book"?"books":"photos")+"/"+item.id,{method:"DELETE"});
+        showToast("Объект удалён.");
+        await loadAdminPage();
+        const q=document.querySelector("#admin-search-input").value.trim();
+        if(q.length>=2){const data=await api("/api/admin/search?q="+encodeURIComponent(q));renderAdminSearch(data.results);}
+      }catch(error){showToast(error.message);}
+    });
+    row.append(info,remove);target.append(row);
+  });
+}
+async function loadAdminReports() {
+  const target=document.querySelector("#admin-reports");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загрузка жалоб…"));
+  try{
+    const {reports}=await api("/api/admin/reports");target.replaceChildren();
+    if(!reports.length){target.append(createElement("p","admin-empty","Новых жалоб пока нет."));return;}
+    reports.forEach(report=>{
+      const row=createElement("article","admin-report");
+      const details=createElement("div","admin-report-info");
+      const reason={spam:"Спам или мошенничество",abuse:"Оскорбления или травля",copyright:"Авторские права",inappropriate:"Неприемлемый контент",fraud:"Обман",other:"Другая проблема"}[report.reason]||report.reason;
+      details.append(createElement("strong","",reason+" · "+({book:"Книга",photo:"Фото",user:"Аккаунт",site:"Сайт"}[report.target_type]||"Объект")));
+      details.append(createElement("p","",report.details||"Описание не добавлено."));
+      details.append(createElement("small","", "Отправитель: "+(report.reporter||("аккаунт #"+report.reporter_id))+" · "+(report.created_at||"")));
+      const controls=createElement("div","admin-report-actions");
+      [["reviewed","Рассмотрено"],["dismissed","Отклонить"]].forEach(([status,label])=>{
+        const button=createElement("button","button button--secondary",label);button.type="button";
+        button.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status})});await loadAdminReports();}catch(error){showToast(error.message);}});
+        controls.append(button);
+      });
+      row.append(details,controls);target.append(row);
+    });
+  }catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
+async function loadAdminPage() {
+  try{
+    const {counts}=await api("/api/admin/me");renderAdminStats(counts);await loadAdminReports();
+  }catch(error){showAdminAccessDenied(error.message);}
+}
+document.querySelector("#admin-search-input")?.addEventListener("input",()=>{
+  const input=document.querySelector("#admin-search-input"),target=document.querySelector("#admin-search-results");
+  if(input.value.trim().length<2){target.replaceChildren(createElement("p","admin-empty","Введи минимум два символа для поиска."));return;}
+  window.clearTimeout(window.adminSearchTimer);
+  window.adminSearchTimer=window.setTimeout(async()=>{try{const data=await api("/api/admin/search?q="+encodeURIComponent(input.value.trim()));renderAdminSearch(data.results);}catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}},250);
+});
+document.querySelector("#admin-refresh-reports")?.addEventListener("click",loadAdminReports);
+document.querySelector("#report-site-button")?.addEventListener("click",()=>{
+  if(!currentUser){openDialog("auth-dialog");return;}
+  openDialog("report-dialog");
+});
+document.querySelector("#report-form")?.addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=document.querySelector("#report-message"),button=form.querySelector('button[type="submit"]');
+  button.disabled=true;message.textContent="Отправляем…";
+  try{
+    const data=Object.fromEntries(new FormData(form));
+    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,target_type:"site",target_id:0})});
+    message.textContent="Жалоба отправлена. Спасибо за обратную связь.";form.reset();
+    window.setTimeout(()=>closeDialog(document.querySelector("#report-dialog")),1200);
+  }catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
+});
 
 initialize();
 
