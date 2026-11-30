@@ -3198,7 +3198,7 @@ async function joinPrivateGame(event) {
   }
 }
 
-function renderCommunityPeople(search = "") {
+async function renderCommunityPeople(search = "") {
   const list = document.querySelector("#community-people");
   const empty = document.querySelector("#community-empty");
   const count = document.querySelector("#community-result-count");
