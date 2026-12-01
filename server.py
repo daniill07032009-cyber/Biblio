@@ -1343,7 +1343,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             ).fetchall()]
         return {"reports": reports}, HTTPStatus.OK, []
 
-    report_match = re.fullmatch(r"/api/admin/reports/(\\d+)", path)
+    report_match = re.fullmatch(r"/api/admin/reports/(\d+)", path)
     if report_match and method == "PATCH":
         rid = int(report_match.group(1))
         status = str(h.read_json().get("status", "")).strip().lower()
@@ -1353,7 +1353,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
         else: db.execute("UPDATE moderation_reports SET status=?, reviewed_at=? WHERE id=?",(status,utc_timestamp(),rid))
         return {"ok":True}, HTTPStatus.OK, []
 
-    delete_match = re.fullmatch(r"/api/admin/(users|books|photos)/(\\d+)", path)
+    delete_match = re.fullmatch(r"/api/admin/(users|books|photos)/(\d+)", path)
     if delete_match and method == "DELETE":
         kind, raw_id = delete_match.groups()
         item_id = int(raw_id)
