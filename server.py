@@ -1281,6 +1281,8 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 "books": db.books.count_documents({}),
                 "photos": db.photographer_photos.count_documents({}),
                 "reports": db.moderation_reports.count_documents({"status": "new"}),
+                "reviewed": db.moderation_reports.count_documents({"status": "reviewed"}),
+                "dismissed": db.moderation_reports.count_documents({"status": "dismissed"}),
             }
         else:
             counts = {
@@ -1288,6 +1290,8 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 "books": db.execute("SELECT COUNT(*) n FROM books").fetchone()["n"],
                 "photos": db.execute("SELECT COUNT(*) n FROM photographer_photos").fetchone()["n"],
                 "reports": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='new'").fetchone()["n"],
+                "reviewed": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='reviewed'").fetchone()["n"],
+                "dismissed": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='dismissed'").fetchone()["n"],
             }
         return {"admin": True, "counts": counts}, HTTPStatus.OK, []
 
@@ -1341,6 +1345,19 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             reports = [dict(r) for r in db.execute(
                 "SELECT r.*,u.display_name AS reporter FROM moderation_reports r LEFT JOIN users u ON u.id=r.reporter_id ORDER BY r.created_at DESC LIMIT 100"
             ).fetchall()]
+        for report in reports:
+            target_type = report.get("target_type")
+            target_id = report.get("target_id")
+            if not target_id or target_type not in {"user", "book", "photo"}:
+                continue
+            if mongo:
+                collection = {"user": db.users, "book": db.books, "photo": db.photographer_photos}[target_type]
+                target = collection.find_one({"id": target_id}, {"display_name": 1, "title": 1})
+                report["target_title"] = (target or {}).get("display_name" if target_type == "user" else "title", "Объект удалён")
+            else:
+                table, field = {"user": ("users", "display_name"), "book": ("books", "title"), "photo": ("photographer_photos", "title")}[target_type]
+                target = db.execute(f"SELECT {field} AS title FROM {table} WHERE id=?", (target_id,)).fetchone()
+                report["target_title"] = target["title"] if target else "Объект удалён"
         return {"reports": reports}, HTTPStatus.OK, []
 
     report_match = re.fullmatch(r"/api/admin/reports/(\d+)", path)
