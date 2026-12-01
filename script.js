@@ -4574,6 +4574,11 @@ async function refreshPhotographers() {
       const open = photographerNode("button", "button button--secondary", "Портфолио"); open.type="button";
       open.addEventListener("click", () => openPhotographer(person.user_id));
       actions.append(open);
+      if(currentUser && Number(currentUser.id)!==Number(person.user_id)){
+        const report=photographerNode("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.user_id,"аккаунте «"+(person.display_name||"Фотограф")+"»"));
+        actions.append(report);
+      }
       if (currentUser && Number(currentUser.id) !== Number(person.user_id)) {
         const follow = photographerNode("button", "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
         follow.type="button";
