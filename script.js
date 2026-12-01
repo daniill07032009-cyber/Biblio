@@ -4809,6 +4809,26 @@ async function initialize() {
     const result = await api("/api/me");
     currentUser = result.user;
     updateAccountUI();
+    const adminNavLink = document.querySelector("#admin-panel-link");
+    if (adminNavLink) {
+      adminNavLink.hidden = true;
+      if (currentUser) {
+        try {
+          await api("/api/admin/me");
+          adminNavLink.hidden = false;
+        } catch (adminError) {
+          adminNavLink.hidden = true;
+        }
+      }
+    }
+    if (location.pathname === "/admin") {
+      if (currentUser) {
+        try { await loadAdminPage(); }
+        catch (adminError) { showAdminAccessDenied(adminError.message); }
+      } else {
+        showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+      }
+    }
     if (location.pathname === "/photographers") {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
