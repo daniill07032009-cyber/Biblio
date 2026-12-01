@@ -4877,7 +4877,9 @@ function renderAdminSearch(results) {
     info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
     info.append(createElement("strong","",item.title||"Без названия"));
     info.append(createElement("small","",item.subtitle||""));
-    row.append(info);\n    if(item.type==="user") { const openProfile=createElement("a","button button--secondary admin-open-profile","Открыть профиль"); openProfile.href="/users/"+encodeURIComponent(item.id); openProfile.setAttribute("aria-label","Открыть профиль пользователя "+(item.title||item.id)); row.append(openProfile); }\n    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
+    row.append(info);
+    if(item.type==="user") { const openProfile=createElement("a","button button--secondary admin-open-profile","Открыть профиль"); openProfile.href="/users/"+encodeURIComponent(item.id); openProfile.setAttribute("aria-label","Открыть профиль пользователя "+(item.title||item.id)); row.append(openProfile); }
+    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
     remove.type="button";
     remove.addEventListener("click",async()=>{
       const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
