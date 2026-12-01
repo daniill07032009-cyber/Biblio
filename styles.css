@@ -3818,7 +3818,6 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .admin-empty,.admin-access-denied{color:var(--muted,#777);padding:12px 0}
 .admin-access-denied{color:#b44b42}
 .admin-panel-link[hidden]{display:none}
-.admin-panel-link{display:inline-flex;align-items:center;padding:9px 13px;border-radius:10px;background:var(--surface,#fff);border:1px solid var(--line,#dedbd2);font-size:13px;text-decoration:none;color:inherit}
 .report-site-button{cursor:pointer;font:inherit}
 .report-site-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .report-dialog{max-width:480px}
@@ -3836,9 +3835,7 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .admin-result,.admin-report{align-items:stretch;flex-direction:column}
  .admin-report-actions{width:100%}
  .admin-report-actions .button{flex:1}
- .admin-section-heading{align-items:flex-start}
- .admin-panel-link{font-size:12px}
-}
+ .admin-section-heading{align-items:flex-start}}
 
 /* Administrator workspace: overview, triage and responsive moderation controls. */
 .admin-page{max-width:1240px}
@@ -3880,28 +3877,3 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .admin-section-heading{flex-direction:column}
 }
 
-/* Admin entry uses the same visual rhythm as the other sidebar links. */
-.main-nav .admin-panel-link{display:inline-flex;align-items:center;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-decoration:none}
-.main-nav .admin-panel-link:hover{color:var(--orange)}
-.main-nav .admin-panel-link[aria-current="page"]{color:var(--green);font-weight:700}
-.main-nav .admin-panel-link[hidden]{display:none}
-
-/* Keep the administrator link visually identical to every other navigation item. */
-.main-nav a.admin-panel-link{
-  display:inline;
-  align-items:initial;
-  padding:0;
-  border:0;
-  border-radius:0;
-  background:transparent;
-  color:inherit;
-  font:inherit;
-  font-size:inherit;
-  font-weight:inherit;
-  line-height:inherit;
-  text-decoration:none;
-  box-shadow:none;
-}
-.main-nav a.admin-panel-link:hover{color:var(--orange)}
-.main-nav a.admin-panel-link[aria-current="page"]{color:var(--green);font-weight:700}
-.main-nav a.admin-panel-link[hidden]{display:none}
