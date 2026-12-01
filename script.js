@@ -179,6 +179,8 @@ function renderBookDetails(book, updateHash = true) {
     document.querySelector("#details-read-button").disabled = book.chapters.length === 0;
     document.querySelector("#details-read-button").textContent =
       book.chapters.length ? "Читать онлайн ↗" : "Пока нет глав";
+    const bookReportButton=document.querySelector("#details-report-button");
+    if(bookReportButton){bookReportButton.onclick=()=>openTargetReport("book",book.id,"книге «"+book.title+"»");}
     const favoriteButton = document.querySelector("#details-favorite-button");
     const isFavorite = favoriteIds.has(String(book.id));
     favoriteButton.textContent = isFavorite ? "Убрать из избранного" : "В избранное";
@@ -3234,6 +3236,9 @@ async function renderCommunityPeople(search = "") {
       stats.append(followers, following);
       const actions = createElement("div", "community-person-actions");
       if (!person.is_self) {
+        const report = createElement("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+        actions.append(report);
         const button = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
         button.type = "button";
         button.addEventListener("click", async () => {
@@ -3485,6 +3490,9 @@ async function renderPublicProfile() {
     });
     info.append(stats);
     if (!person.is_self) {
+      const report = createElement("button","button button--secondary","Пожаловаться на аккаунт");report.type="button";
+      report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+      info.append(report);
       const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
       follow.type = "button";
       follow.addEventListener("click", async () => {
@@ -4612,6 +4620,9 @@ function renderPhotographerPhoto(photo, owner) {
   if(photo.description) body.append(photographerNode("p","",photo.description));
   if(Array.isArray(photo.tags) && photo.tags.length) body.append(photographerNode("small","",photo.tags.map(x=>"#"+x).join(" ")));
   const actions=photographerNode("div","photographer-photo-card__actions");
+  const reportPhoto=photographerNode("button","button button--secondary","Пожаловаться");reportPhoto.type="button";
+  reportPhoto.addEventListener("click",()=>openTargetReport("photo",photo.id,"фотографии «"+(photo.title||"Без названия")+"»"));
+  actions.append(reportPhoto);
   if(currentUser) {
     [["like","♡ Нравится"],["favorite","☆ В избранное"]].forEach(([kind,label])=>{
       const b=photographerNode("button","button button--secondary",label); b.type="button";
@@ -4949,16 +4960,28 @@ document.querySelectorAll("[data-admin-report-filter]").forEach(button=>button.a
   document.querySelectorAll("[data-admin-report-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active));});
   renderAdminReports();
 }));
-document.querySelector("#report-site-button")?.addEventListener("click",()=>{
+let activeReportTarget = { target_type: "site", target_id: 0, label: "сайте Biblio" };
+function openTargetReport(targetType, targetId, label) {
   if(!currentUser){openDialog("auth-dialog");return;}
+  activeReportTarget={target_type:targetType,target_id:Number(targetId)||0,label:label||"объекте"};
+  const context=document.querySelector("#report-context");
+  const heading=document.querySelector("#report-dialog-title");
+  if(context)context.textContent="Жалоба на: "+activeReportTarget.label+". Опиши проблему — сообщение попадёт в очередь модерации.";
+  if(heading)heading.textContent="Пожаловаться";
+  const form=document.querySelector("#report-form");form.reset();
+  const message=document.querySelector("#report-message");if(message)message.textContent="";
   openDialog("report-dialog");
+}
+
+document.querySelector("#report-site-button")?.addEventListener("click",()=>{
+  openTargetReport("site",0,"сайте Biblio");
 });
 document.querySelector("#report-form")?.addEventListener("submit",async event=>{
   event.preventDefault();const form=event.currentTarget,message=document.querySelector("#report-message"),button=form.querySelector('button[type="submit"]');
   button.disabled=true;message.textContent="Отправляем…";
   try{
     const data=Object.fromEntries(new FormData(form));
-    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,target_type:"site",target_id:0})});
+    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,...activeReportTarget})});
     message.textContent="Жалоба отправлена. Спасибо за обратную связь.";form.reset();
     window.setTimeout(()=>closeDialog(document.querySelector("#report-dialog")),1200);
   }catch(error){message.textContent=error.message;}
