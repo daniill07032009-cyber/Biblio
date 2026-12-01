@@ -4877,7 +4877,7 @@ function renderAdminSearch(results) {
     info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
     info.append(createElement("strong","",item.title||"Без названия"));
     info.append(createElement("small","",item.subtitle||""));
-    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
+    if(item.type==="user") { const openProfile=createElement("a","button button--secondary admin-open-profile","Открыть профиль"); openProfile.href="/users/"+encodeURIComponent(item.id); openProfile.setAttribute("aria-label","Открыть профиль пользователя "+(item.title||item.id)); row.append(info,openProfile); }\n    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
     remove.type="button";
     remove.addEventListener("click",async()=>{
       const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
@@ -4890,7 +4890,7 @@ function renderAdminSearch(results) {
         if(q.length>=2){const data=await api("/api/admin/search?q="+encodeURIComponent(q));renderAdminSearch(data.results);}
       }catch(error){showToast(error.message);}
     });
-    row.append(info,remove);target.append(row);
+    row.append(remove);target.append(row);
   });
 }
 function renderAdminReports() {
