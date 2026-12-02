@@ -130,6 +130,26 @@ def bunker_public_room(room, user_id):
         "my_ready": bool(next((m.get("ready") for m in members if int(m["user_id"]) == int(user_id)), False)),
     }
 
+def bunker_reveal_card(db, code, user_id, category, revealed, now):
+    """Atomically append a revealed card and increment its owner's counter."""
+    result = db.bunker_rooms.update_one(
+        {
+            "code": code,
+            "status": "started",
+            "members.user_id": user_id,
+            "players": {"$elemMatch": {"user_id": user_id, "alive": {"$ne": False}}},
+            "revealed_cards": {"$not": {"$elemMatch": {"user_id": user_id, "category": category}}},
+        },
+        {
+            "$push": {"revealed_cards": revealed},
+            "$inc": {"players.$[player].revealed_count": 1},
+            "$set": {"updated_at": now},
+        },
+        array_filters=[{"player.user_id": user_id, "player.alive": {"$ne": False}}],
+    )
+    return result.matched_count > 0
+
+
 def bunker_make_cards(difficulty):
     bad_probability = BUNKER_DIFFICULTIES[difficulty][1]
     labels = {
@@ -331,22 +351,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
                 raise api_error(HTTPStatus.CONFLICT, "Карта уже раскрыта.")
             revealed = {"user_id": user_id, "name": name, "category": card["category"],
                         "label": card["label"], "value": card["value"], "negative": bool(card["negative"])}
-            result = db.bunker_rooms.update_one(
-                {
-                    "code": code,
-                    "status": "started",
-                    "members.user_id": user_id,
-                    "players": {"$elemMatch": {"user_id": user_id, "alive": {"$ne": False}}},
-                    "revealed_cards": {"$not": {"$elemMatch": {"user_id": user_id, "category": category}}},
-                },
-                {
-                    "$push": {"revealed_cards": revealed},
-                    "$inc": {"players.$[player].revealed_count": 1},
-                    "$set": {"updated_at": now},
-                },
-                array_filters=[{"player.user_id": user_id, "player.alive": {"$ne": False}}],
-            )
-            if result.matched_count == 0:
+            if not bunker_reveal_card(db, code, user_id, category, revealed, now):
                 raise api_error(HTTPStatus.CONFLICT, "Эта карта уже раскрыта.")
         elif kind == "event":
             if int(room["host_id"]) != user_id:
