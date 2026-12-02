@@ -4990,6 +4990,47 @@ function renderAdminReports() {
     row.append(details,controls);target.append(row);
   });
 }
+function renderAdminTopUsers(users, metric) {
+  const target=document.querySelector("#admin-top-users");
+  const count=document.querySelector("#admin-top-count");
+  if(!target)return;
+  target.replaceChildren();
+  if(count)count.textContent="Показано "+users.length+" из "+(users.length===100?"100+":"всех доступных");
+  if(!users.length){target.append(createElement("p","admin-empty","Пока нет аккаунтов для рейтинга."));return;}
+  users.forEach((person,index)=>{
+    const row=createElement("article","admin-top-user");
+    const rank=createElement("span","admin-top-rank",String(index+1).padStart(2,"0"));
+    const profile=createElement("a","admin-top-profile");
+    profile.href="/users/"+encodeURIComponent(person.id);
+    profile.setAttribute("aria-label","Открыть профиль "+person.display_name);
+    const avatar=createElement("span","admin-user-avatar");
+    const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+    if(person.avatar_url){
+      const image=document.createElement("img");image.src=person.avatar_url;image.alt="";image.loading="lazy";
+      image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);
+    }else avatar.textContent=fallback;
+    const identity=createElement("span","admin-top-identity");
+    identity.append(createElement("strong","",person.display_name||("Аккаунт #"+person.id)),createElement("small","","Аккаунт #"+person.id));
+    profile.append(avatar,identity);
+    const metrics=createElement("div","admin-top-metrics");
+    [["Подписчики",person.followers_count],["Книги",person.books_count],["Фото",person.photos_count],["Подписки",person.following_count]].forEach(([label,value])=>{
+      const item=createElement("span","admin-top-metric");
+      item.append(createElement("strong","",String(value||0)),createElement("small","",label));metrics.append(item);
+    });
+    const score=createElement("span","admin-top-score",metric==="popularity"?"Очки: "+(person.popularity_score||0):"");
+    row.append(rank,profile,metrics,score);
+    target.append(row);
+  });
+}
+async function loadAdminTopUsers(){
+  const target=document.querySelector("#admin-top-users");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загружаем топ-100 аккаунтов…"));
+  const metric=document.querySelector("#admin-top-sort")?.value||"followers";
+  try{
+    const data=await api("/api/admin/top-users?sort="+encodeURIComponent(metric));
+    renderAdminTopUsers(data.users||[],metric);
+  }catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
 async function loadAdminReports() {
   const target=document.querySelector("#admin-reports");if(!target)return;
   target.replaceChildren(createElement("p","admin-empty","Загрузка жалоб…"));
@@ -4998,7 +5039,7 @@ async function loadAdminReports() {
 }
 async function loadAdminPage() {
   try{
-    const {counts}=await api("/api/admin/me");renderAdminStats(counts);await loadAdminReports();
+    const {counts}=await api("/api/admin/me");renderAdminStats(counts);await Promise.all([loadAdminReports(),loadAdminTopUsers()]);
     const stamp=document.querySelector("#admin-last-updated");if(stamp)stamp.textContent="Последнее обновление: "+new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
   }catch(error){showAdminAccessDenied(error.message);}
 }
@@ -5009,6 +5050,8 @@ document.querySelector("#admin-search-input")?.addEventListener("input",()=>{
   window.adminSearchTimer=window.setTimeout(async()=>{try{const data=await api("/api/admin/search?q="+encodeURIComponent(input.value.trim()));renderAdminSearch(data.results);}catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}},250);
 });
 document.querySelector("#admin-refresh-reports")?.addEventListener("click",loadAdminPage);
+document.querySelector("#admin-top-refresh")?.addEventListener("click",loadAdminTopUsers);
+document.querySelector("#admin-top-sort")?.addEventListener("change",loadAdminTopUsers);
 document.querySelector("#admin-refresh-all")?.addEventListener("click",loadAdminPage);
 document.querySelectorAll("[data-admin-report-filter]").forEach(button=>button.addEventListener("click",()=>{
   adminReportFilter=button.dataset.adminReportFilter;
