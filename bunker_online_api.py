@@ -136,16 +136,14 @@ def bunker_reveal_card(db, code, user_id, category, revealed, now):
         {
             "code": code,
             "status": "started",
-            "members.user_id": user_id,
             "players": {"$elemMatch": {"user_id": user_id, "alive": {"$ne": False}}},
             "revealed_cards": {"$not": {"$elemMatch": {"user_id": user_id, "category": category}}},
         },
         {
             "$push": {"revealed_cards": revealed},
-            "$inc": {"players.$[player].revealed_count": 1},
+            "$inc": {"players.$.revealed_count": 1},
             "$set": {"updated_at": now},
         },
-        array_filters=[{"player.user_id": user_id, "player.alive": {"$ne": False}}],
     )
     return result.matched_count > 0
 
