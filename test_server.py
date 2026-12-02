@@ -1943,5 +1943,36 @@ class BiblioServerTests(unittest.TestCase):
             error.exception.close()
 
 
+    def test_dnd_solo_owner_can_create_hero_and_advance_story(self):
+        self.register("solo-dnd-owner@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Одиночное приключение",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+        self.assertEqual("solo", created["game"]["game_mode"])
+
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+        self.assertEqual("Элара", hero["character"]["name"])
+
+        status, story = self.request(
+            "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+        )
+        self.assertEqual(status, 200, story)
+        self.assertEqual(1, story["story_state"]["scene_index"])
+        self.assertEqual("Осмотреть следы и колодец", story["story_state"]["history"][0]["choice"])
+
 if __name__ == "__main__":
     unittest.main()
