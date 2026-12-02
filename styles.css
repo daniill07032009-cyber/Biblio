@@ -4097,3 +4097,22 @@ body:has(#book-details-dialog[open]) {
     min-width: 0;
   }
 }
+
+
+/* Authors page: separate author cards clearly and leave a deliberate gap before the footer. */
+.authors-section .author-list {
+  column-gap: 20px;
+  row-gap: 20px;
+}
+.authors-section {
+  padding-bottom: clamp(56px, 7vw, 88px);
+}
+@media (max-width: 760px) {
+  .authors-section .author-list {
+    column-gap: 12px;
+    row-gap: 16px;
+  }
+  .authors-section {
+    padding-bottom: 52px;
+  }
+}
