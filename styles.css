@@ -3838,6 +3838,12 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .admin-results,.admin-reports{display:grid;gap:10px;margin-top:18px}
 .admin-result,.admin-report{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px;border:1px solid var(--line,#dedbd2);border-radius:15px}
 .admin-result-info,.admin-report-info{display:grid;gap:5px;min-width:0}
+.admin-user-avatar-link,.admin-report-user-profile{display:inline-flex;align-items:center;gap:9px;width:max-content;color:inherit;text-decoration:none}
+.admin-user-avatar{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;overflow:hidden;border-radius:50%;background:var(--page,#f7f6f1);border:1px solid var(--line,#dedbd2);font-weight:700}
+.admin-user-avatar img{width:100%;height:100%;object-fit:cover}
+.admin-user-avatar-link:hover .admin-user-avatar,.admin-report-user-profile:hover .admin-user-avatar{outline:2px solid var(--accent,#9c725d);outline-offset:2px}
+.report-dialog input[type="search"]{width:100%;padding:12px;border:1px solid var(--line,#dedbd2);border-radius:12px;background:var(--page,#f7f6f1);color:inherit;font:inherit}
+.admin-report-user-profile{margin:3px 0;font-size:13px;font-weight:600}
 .admin-result-info strong{overflow-wrap:anywhere}
 .admin-result-info small{color:var(--muted,#777)}
 .admin-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
