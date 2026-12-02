@@ -282,6 +282,43 @@ class BunkerOnlineAPITests(unittest.TestCase):
             self.call_api(self.player, "GET", f"/api/bunker/rooms/{code}")
         self.assertEqual(HTTPStatus.NOT_FOUND, raised.exception.status)
 
+    def test_existing_player_can_reconnect_after_game_starts(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        before = self.db.bunker_rooms.find_one({"code": code})
+        original_cards = before["private_cards"]["202"]
+        self.db.bunker_rooms.update_one(
+            {"code": code, "members.user_id": 202},
+            {"$set": {"members.$.last_seen": 1}},
+        )
+
+        reconnected, status, _ = self.call_api(
+            self.player, "POST", f"/api/bunker/rooms/{code}/join", {}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("started", reconnected["room"]["status"])
+        self.assertEqual(2, len(reconnected["room"]["members"]))
+        self.assertEqual(original_cards, reconnected["room"]["my_cards"])
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        player_member = next(m for m in persisted["members"] if m["user_id"] == 202)
+        self.assertGreater(player_member["last_seen"], 1)
+
+    def test_new_player_cannot_join_started_game(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        outsider = {"id": 303, "display_name": "Новый игрок", "avatar_url": ""}
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(outsider, "POST", f"/api/bunker/rooms/{code}/join", {})
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertNotIn(303, [m["user_id"] for m in persisted["members"]])
+
     def test_revealing_a_card_publishes_only_that_card(self):
         code = self.create_two_player_room()
         self.call_api(
