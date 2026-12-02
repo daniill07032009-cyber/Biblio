@@ -369,8 +369,18 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
                 raise api_error(HTTPStatus.CONFLICT, "Бункер уже укомплектован. Партия завершена.")
             if (room.get("voting") or {}).get("open"):
                 raise api_error(HTTPStatus.CONFLICT, "Голосование уже идёт.")
-            db.bunker_rooms.update_one({"code": code, "status": "started"}, {"$set": {
-                "voting": {"open": True, "votes": {}, "tied_targets": [], "started_at": now}, "updated_at": now}})
+            start_result = db.bunker_rooms.update_one(
+                {"code": code, "status": "started", "voting.open": {"$ne": True}},
+                {"$set": {
+                    "voting": {
+                        "id": secrets.token_hex(12), "open": True,
+                        "votes": {}, "tied_targets": [], "started_at": now,
+                    },
+                    "updated_at": now,
+                }},
+            )
+            if start_result.matched_count == 0:
+                raise api_error(HTTPStatus.CONFLICT, "Голосование уже было запущено другим запросом.")
         elif kind == "vote":
             voting = room.get("voting") or {}
             if room.get("status") != "started" or not voting.get("open"):
@@ -384,8 +394,12 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             tied_targets = [int(value) for value in voting.get("tied_targets", [])]
             if tied_targets and target not in tied_targets:
                 raise api_error(HTTPStatus.BAD_REQUEST, "После ничьей можно голосовать только за участников с равным числом голосов.")
-            db.bunker_rooms.update_one({"code": code, "voting.open": True},
-                {"$set": {f"voting.votes.{user_id}": target, "updated_at": now}})
+            vote_result = db.bunker_rooms.update_one(
+                {"code": code, "status": "started", "voting.open": True, "voting.id": voting.get("id")},
+                {"$set": {f"voting.votes.{user_id}": target, "updated_at": now}},
+            )
+            if vote_result.matched_count == 0:
+                raise api_error(HTTPStatus.CONFLICT, "Это голосование уже изменилось. Обнови комнату.")
         elif kind == "tie_break":
             voting = room.get("voting") or {}
             if int(room["host_id"]) != user_id:
@@ -404,10 +418,17 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
                 final_result = "Бункер укомплектован! Внутри: " + ", ".join(p.get("name", "Игрок") for p in remaining) + f". Выжили {len(remaining)} из {len(players)} игроков."
             else:
                 final_result = f"После ничьей ведущий отдал решающий голос против {player['name']}. Осталось мест: {int(room.get('capacity', 1)) - len(remaining)}."
-            db.bunker_rooms.update_one({"code": code, "status": "started", "voting.open": True}, {"$set": {
-                "status": "finished" if finished else "started", "voting.open": False,
-                "players": players, "result": final_result, "survivors": remaining,
-                "finished_at": now if finished else None, "updated_at": now}, "$inc": {"round": 1}})
+            tie_result = db.bunker_rooms.update_one(
+                {"code": code, "status": "started", "voting.open": True,
+                 "voting.id": voting.get("id"), "voting.tied_targets": tied},
+                {"$set": {
+                    "status": "finished" if finished else "started", "voting.open": False,
+                    "players": players, "result": final_result, "survivors": remaining,
+                    "finished_at": now if finished else None, "updated_at": now,
+                }, "$inc": {"round": 1}},
+            )
+            if tie_result.matched_count == 0:
+                raise api_error(HTTPStatus.CONFLICT, "Результат голосования уже изменился. Обнови комнату.")
         elif kind == "resolve_vote":
             if int(room["host_id"]) != user_id:
                 raise api_error(HTTPStatus.FORBIDDEN, "Итоги голосования подводит ведущий.")
@@ -426,10 +447,17 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             highest = max(counts.values())
             tied = sorted(int(target) for target, count in counts.items() if count == highest)
             if len(tied) > 1:
-                db.bunker_rooms.update_one({"code": code, "voting.open": True}, {"$set": {
-                    "voting.votes": {}, "voting.tied_targets": tied,
-                    "result": "Ничья! Ведущий должен отдать решающий голос между участниками с равным числом голосов.",
-                    "updated_at": now}})
+                resolve_result = db.bunker_rooms.update_one(
+                    {"code": code, "status": "started", "voting.open": True,
+                     "voting.id": voting.get("id"), "voting.votes": votes},
+                    {"$set": {
+                        "voting.votes": {}, "voting.tied_targets": tied,
+                        "result": "Ничья! Ведущий должен отдать решающий голос между участниками с равным числом голосов.",
+                        "updated_at": now,
+                    }},
+                )
+                if resolve_result.matched_count == 0:
+                    raise api_error(HTTPStatus.CONFLICT, "Голоса изменились во время подсчёта. Повтори подсчёт.")
             else:
                 eliminated = tied[0]
                 player = next((p for p in room.get("players", []) if int(p["user_id"]) == eliminated), None)
@@ -446,13 +474,20 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
                     final_result = f"Бункер укомплектован! Внутри: {survivors}. Выжили {len(remaining)} из {len(players)} игроков."
                 else:
                     final_result = f"{player['name']} покидает убежище. Голосов: {counts[str(eliminated)]}. Осталось мест: {int(room.get('capacity', 1)) - len(remaining)}."
-                db.bunker_rooms.update_one({"code": code, "status": "started", "voting.open": True}, {"$set": {
-                    "status": "finished" if finished else "started",
-                    "voting.open": False, "players": players,
-                    "result": final_result,
-                    "survivors": [p for p in remaining],
-                    "finished_at": now if finished else None,
-                    "updated_at": now}, "$inc": {"round": 1}})
+                resolve_result = db.bunker_rooms.update_one(
+                    {"code": code, "status": "started", "voting.open": True,
+                     "voting.id": voting.get("id"), "voting.votes": votes},
+                    {"$set": {
+                        "status": "finished" if finished else "started",
+                        "voting.open": False, "players": players,
+                        "result": final_result,
+                        "survivors": [p for p in remaining],
+                        "finished_at": now if finished else None,
+                        "updated_at": now,
+                    }, "$inc": {"round": 1}},
+                )
+                if resolve_result.matched_count == 0:
+                    raise api_error(HTTPStatus.CONFLICT, "Голоса изменились во время подсчёта. Повтори подсчёт.")
         else:
             raise api_error(HTTPStatus.BAD_REQUEST, "Неизвестное действие.")
         room = db.bunker_rooms.find_one({"code": code})
