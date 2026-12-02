@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from http import HTTPStatus
 
 import mongomock
@@ -131,6 +132,66 @@ class BunkerOnlineAPITests(unittest.TestCase):
         self.assertEqual([101], [card["user_id"] for card in persisted["revealed_cards"]])
         self.assertEqual(["Привет"], [message["text"] for message in persisted["chat"]])
         self.assertEqual({"101"}, set(persisted["private_cards"]))
+
+    def test_voting_uses_unique_session_and_rejects_stale_vote_requests(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+        voting = self.db.bunker_rooms.find_one({"code": code})["voting"]
+        session_id = voting["id"]
+        self.assertTrue(session_id)
+
+        original_update = self.db.bunker_rooms.update_one
+
+        def rotate_session_before_vote(query, update, **kwargs):
+            if query.get("voting.id") == session_id:
+                original_update(
+                    {"code": code},
+                    {"$set": {"voting.id": "newer-session"}},
+                )
+            return original_update(query, update, **kwargs)
+
+        with patch.object(
+            self.db.bunker_rooms, "update_one", side_effect=rotate_session_before_vote
+        ):
+            with self.assertRaises(TestAPIError) as raised:
+                self.call_api(
+                    self.player, "POST", f"/api/bunker/rooms/{code}/action",
+                    {"type": "vote", "target_user_id": 101},
+                )
+
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertEqual("newer-session", persisted["voting"]["id"])
+        self.assertEqual({}, persisted["voting"]["votes"])
+
+    def test_starting_an_already_open_vote_is_rejected(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+        first_session = self.db.bunker_rooms.find_one({"code": code})["voting"]["id"]
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(
+                self.host, "POST", f"/api/bunker/rooms/{code}/action",
+                {"type": "vote_start"},
+            )
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        self.assertEqual(
+            first_session,
+            self.db.bunker_rooms.find_one({"code": code})["voting"]["id"],
+        )
 
     def test_revealing_a_card_publishes_only_that_card(self):
         code = self.create_two_player_room()
