@@ -2570,3 +2570,20 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
 .author-avatar { overflow: hidden; }
 .author-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .author-card__aliases { display: block; margin-top: 3px; color: var(--muted, #777); font-size: 10px; line-height: 1.4; }
+
+
+/* Community photo lightbox */
+.photo-viewer-dialog { position:fixed; inset:0; width:min(1100px,calc(100vw - 48px)); max-width:none; max-height:calc(100dvh - 48px); margin:auto; padding:0; overflow:auto; border:1px solid rgba(255,255,255,.12); border-radius:18px; background:#171a17; color:#f7f5ef; box-shadow:0 24px 90px rgba(0,0,0,.42); }
+.photo-viewer-dialog::backdrop { background:rgba(8,10,9,.82); }
+.photo-viewer-media { display:grid; min-height:180px; max-height:calc(100dvh - 210px); place-items:center; background:#0b0d0c; }
+.photo-viewer-media img { display:block; max-width:100%; max-height:calc(100dvh - 210px); width:auto; height:auto; object-fit:contain; }
+.photo-viewer-caption { padding:18px 22px 22px; }
+.photo-viewer-category { color:#b8c8ad; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.photo-viewer-caption h2 { margin:6px 0 5px; color:#fff; font:500 clamp(22px,3vw,30px)/1.2 var(--serif); }
+.photo-viewer-caption p { margin:0; color:rgba(255,255,255,.78); font-size:13px; line-height:1.6; white-space:pre-wrap; }
+.photo-viewer-caption small { display:block; margin-top:10px; color:#b8c8ad; font-size:11px; }
+.photo-viewer-close { position:sticky; z-index:2; top:12px; float:right; display:grid; width:40px; height:40px; margin:12px 12px -52px 0; place-items:center; border:1px solid rgba(255,255,255,.2); border-radius:50%; background:rgba(12,14,13,.72); color:#fff; cursor:pointer; font-size:26px; line-height:1; }
+.photographer-feed-card__image-link { width:100%; padding:0; border:0; cursor:zoom-in; }
+.photographer-photo-card > img { cursor:zoom-in; }
+.photographer-photo-card > img:focus-visible,.photographer-feed-card__image-link:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
+@media(max-width:600px) { .photo-viewer-dialog { width:calc(100vw - 20px); max-height:calc(100dvh - 20px); border-radius:13px; } .photo-viewer-media { max-height:calc(100dvh - 190px); } .photo-viewer-media img { max-height:calc(100dvh - 190px); } .photo-viewer-caption { padding:14px 16px 18px; } }
