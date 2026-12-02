@@ -235,6 +235,41 @@ class BunkerOnlineAPITests(unittest.TestCase):
             )
         self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
 
+    def test_host_leaving_started_game_finishes_and_preserves_results(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+
+        left, status, _ = self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/leave", {}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertTrue(left["left"])
+
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertIsNotNone(persisted)
+        self.assertEqual("finished", persisted["status"])
+        self.assertEqual("Ведущий покинул партию. Игра завершена досрочно.", persisted["result"])
+        self.assertIsNotNone(persisted["finished_at"])
+        self.assertEqual([202], [m["user_id"] for m in persisted["members"]])
+        self.assertEqual([202], [p["user_id"] for p in persisted["survivors"]])
+        self.assertFalse(persisted["voting"]["open"])
+        self.assertEqual({}, persisted["voting"]["votes"])
+        self.assertNotIn("101", persisted["private_cards"])
+
+        viewed, status, _ = self.call_api(
+            self.player, "GET", f"/api/bunker/rooms/{code}"
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", viewed["room"]["status"])
+        self.assertEqual([202], [p["user_id"] for p in viewed["room"]["survivors"]])
+
     def test_host_leaving_removes_room_and_prevents_stale_reentry(self):
         code = self.create_two_player_room()
         result, status, _ = self.call_api(
