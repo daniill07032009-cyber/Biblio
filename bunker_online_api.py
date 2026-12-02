@@ -245,7 +245,39 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
         return {"room": bunker_public_room(room, user_id)}, HTTPStatus.OK, []
     if method == "POST" and action == "leave":
         if int(room["host_id"]) == user_id:
-            db.bunker_rooms.delete_one({"code": code, "host_id": user_id})
+            if room.get("status") == "lobby":
+                db.bunker_rooms.delete_one({"code": code, "host_id": user_id, "status": "lobby"})
+            elif room.get("status") == "started":
+                remaining_players = [
+                    dict(player) for player in room.get("players", [])
+                    if int(player.get("user_id", 0)) != user_id and player.get("alive", True)
+                ]
+                db.bunker_rooms.update_one(
+                    {"code": code, "host_id": user_id, "status": "started"},
+                    {
+                        "$pull": {
+                            "members": {"user_id": user_id},
+                            "players": {"user_id": user_id},
+                            "revealed_cards": {"user_id": user_id},
+                        },
+                        "$unset": {f"private_cards.{user_id}": ""},
+                        "$set": {
+                            "status": "finished",
+                            "voting.open": False,
+                            "voting.votes": {},
+                            "voting.tied_targets": [],
+                            "survivors": remaining_players,
+                            "result": "Ведущий покинул партию. Игра завершена досрочно.",
+                            "finished_at": now,
+                            "updated_at": now,
+                        },
+                    },
+                )
+            else:
+                db.bunker_rooms.update_one(
+                    {"code": code, "host_id": user_id},
+                    {"$pull": {"members": {"user_id": user_id}}, "$set": {"updated_at": now}},
+                )
         else:
             current_votes = (room.get("voting") or {}).get("votes") or {}
             remaining_votes = {
