@@ -3383,9 +3383,18 @@ async function renderCommunityNotifications() {
 
 function openPublicPhotoViewer(photos, initialIndex = 0) {
   if (!Array.isArray(photos) || !photos.length) return;
-  const dialog = document.createElement("dialog");
-  dialog.className = "public-photo-viewer";
-  dialog.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  // Use a regular overlay instead of a native <dialog>. Native dialog
+  // light-dismiss/focus behavior differs across browsers and caused backdrop
+  // clicks to close the viewer unexpectedly.
+  const overlay = document.createElement("div");
+  overlay.className = "public-photo-viewer";
+  overlay.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  const panel = document.createElement("section");
+  panel.className = "public-photo-viewer__panel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  panel.tabIndex = -1;
   const topbar = createElement("div", "public-photo-viewer__topbar");
   const brand = createElement("span", "public-photo-viewer__brand", "Biblio / Фотографии");
   const close = createElement("button", "public-photo-viewer__close", "×");
@@ -3427,8 +3436,9 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     thumb.addEventListener("click", () => { index = photoIndex; render(); });
     strip.append(thumb);
   });
-  dialog.append(topbar, frame, caption, strip, hint);
-  document.body.append(dialog);
+  panel.append(topbar, frame, caption, strip, hint);
+  overlay.append(panel);
+  document.body.append(overlay);
   let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
   let touchStartX = 0;
   const render = () => {
@@ -3452,21 +3462,47 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   };
   const returnScrollY = window.scrollY;
-  const closeViewer = () => { if (dialog.open) dialog.close(); };
+  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  let viewerClosed = false;
+  const closeViewer = () => {
+    if (viewerClosed) return;
+    viewerClosed = true;
+    window.removeEventListener("keydown", handleViewerKeydown, true);
+    overlay.remove();
+    document.body.classList.remove("public-photo-viewer-open");
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: returnScrollY, left: 0, behavior: "instant" });
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    });
+  };
+  const handleViewerKeydown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeViewer();
+      return;
+    }
+    if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
+    if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
+    if (event.key === "Tab") {
+      const controls = [...panel.querySelectorAll("button:not(:disabled)")];
+      if (!controls.length) { event.preventDefault(); panel.focus(); return; }
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+  };
   previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
   next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
   close.addEventListener("click", closeViewer);
-  // The lightbox is a standalone modal. Close stale dialogs before opening it
-  // so their controls cannot reappear behind or above the photo viewer.
-  document.querySelectorAll("dialog[open]").forEach((openDialog) => {
-    if (openDialog !== dialog) openDialog.close();
-  });
   document.body.classList.add("public-photo-viewer-open");
-  dialog.addEventListener("click", (event) => {
-    if (event.target !== dialog) return;
-    // Ignore backdrop clicks: only the close button or Escape dismisses the viewer.
-    event.preventDefault();
-    event.stopPropagation();
+  // Backdrop is deliberately inert: clicking outside the panel never closes
+  // the viewer and cannot activate controls from the page underneath.
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   });
   frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
   frame.addEventListener("touchend", (event) => {
@@ -3474,20 +3510,8 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     if (Math.abs(delta) < 45 || photos.length < 2) return;
     if (delta > 0) previous.click(); else next.click();
   }, { passive: true });
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
-    if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
-  });
-  dialog.addEventListener("close", () => {
-    dialog.remove();
-    // A delayed close event from a previous viewer must not unlock a newer one.
-    if (!document.querySelector("dialog.public-photo-viewer[open]")) {
-      document.body.classList.remove("public-photo-viewer-open");
-      window.requestAnimationFrame(() => window.scrollTo(0, returnScrollY));
-    }
-  }, { once: true });
+  window.addEventListener("keydown", handleViewerKeydown, true);
   render();
-  dialog.showModal();
   close.focus();
 }
 
