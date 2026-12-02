@@ -3040,7 +3040,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.game_participants.delete_one({"game_id": game_id, "user_id": user["id"]})
                 return {"ok": True}, HTTPStatus.OK, []
             if game_action_match.group(2) in {"characters", "heroes"}:
-                if game["owner_id"] == user["id"]:
+                if game["owner_id"] == user["id"] and game.get("game_mode", "gm") != "solo":
                     raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в своей комнате.")
                 participant = db.game_participants.find_one({"game_id": game_id, "user_id": user["id"]})
                 if participant is None:
@@ -4518,7 +4518,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM game_characters WHERE game_id = ? AND user_id = ?", (game_id, user["id"]))
                 return {"ok": True}, HTTPStatus.OK, []
             if action in {"characters", "heroes"}:
-                if game["owner_id"] == user["id"]:
+                if game["owner_id"] == user["id"] and game["game_mode"] != "solo":
                     raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в своей комнате.")
                 participant = db.execute(
                     "SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?",
