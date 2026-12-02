@@ -331,17 +331,21 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
                 raise api_error(HTTPStatus.CONFLICT, "Карта уже раскрыта.")
             revealed = {"user_id": user_id, "name": name, "category": card["category"],
                         "label": card["label"], "value": card["value"], "negative": bool(card["negative"])}
-            players = []
-            for player_item in room.get("players", []):
-                updated_player = dict(player_item)
-                if int(updated_player["user_id"]) == user_id:
-                    updated_player["revealed_count"] = int(updated_player.get("revealed_count", 0)) + 1
-                players.append(updated_player)
             result = db.bunker_rooms.update_one(
-                {"code": code, "status": "started",
-                 "revealed_cards": {"$not": {"$elemMatch": {"user_id": user_id, "category": category}}}},
-                {"$push": {"revealed_cards": revealed},
-                 "$set": {"players": players, "updated_at": now}})
+                {
+                    "code": code,
+                    "status": "started",
+                    "members.user_id": user_id,
+                    "players": {"$elemMatch": {"user_id": user_id, "alive": {"$ne": False}}},
+                    "revealed_cards": {"$not": {"$elemMatch": {"user_id": user_id, "category": category}}},
+                },
+                {
+                    "$push": {"revealed_cards": revealed},
+                    "$inc": {"players.$[player].revealed_count": 1},
+                    "$set": {"updated_at": now},
+                },
+                array_filters=[{"player.user_id": user_id, "player.alive": {"$ne": False}}],
+            )
             if result.matched_count == 0:
                 raise api_error(HTTPStatus.CONFLICT, "Эта карта уже раскрыта.")
         elif kind == "event":
