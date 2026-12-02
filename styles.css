@@ -2680,7 +2680,7 @@ body.public-photo-viewer-open { overflow:hidden !important; overscroll-behavior:
   .public-profile-book-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .public-profile-book-grid .book-info { padding:10px 9px 12px; }
   .public-profile-book-grid .book-info h3,.public-profile-book-grid .book-title-link { font-size:13px; }
-  .public-photo-viewer { width:calc(100vw - 16px); border-radius:12px; }
+  .public-photo-viewer__panel { width:calc(100vw - 16px); border-radius:12px; }
   .public-photo-viewer__frame { height:min(68dvh,620px); }
   .public-photo-viewer__nav { width:38px; height:48px; }
   .public-photo-viewer__nav--previous { left:8px; }
@@ -2772,10 +2772,10 @@ html[data-reader-theme="dark"] .reader-dialog .reader-settings-button { backgrou
 html[data-reader-theme="dark"] .reader-dialog .reader-navigation { background:#20231f; }
 @keyframes reader-room-enter { from { opacity:0; transform:translate(-50%,-48%) scale(.985); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
 
-/* Full-bleed photo gallery with filmstrip navigation */
-.public-photo-viewer {
-  position:fixed;
-  inset:50% auto auto 50%;
+/* Full-bleed photo gallery panel with filmstrip navigation */
+.public-photo-viewer__panel {
+  position:relative;
+  inset:auto;
   display:grid;
   grid-template-rows:auto minmax(0,1fr) auto auto auto;
   gap:0;
@@ -2791,8 +2791,8 @@ html[data-reader-theme="dark"] .reader-dialog .reader-navigation { background:#2
   background:#111410;
   color:#f5f2e9;
   box-shadow:0 36px 120px rgba(0,0,0,.5);
-  transform:translate(-50%,-50%);
-  animation:photo-gallery-enter .22s ease-out both;
+  transform:none;
+  animation:photo-gallery-panel-enter .22s ease-out both;
 }
 
 .public-photo-viewer__topbar { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:58px; padding:8px 18px 8px 22px; border-bottom:1px solid rgba(255,255,255,.09); background:#171b17; }
@@ -2819,7 +2819,7 @@ html[data-reader-theme="dark"] .reader-dialog .reader-navigation { background:#2
 .public-photo-viewer__thumbnail:hover { opacity:.9; }
 .public-photo-viewer__thumbnail.is-active { border:2px solid #b9c9a8; opacity:1; transform:translateY(-2px); }
 .public-photo-viewer__hint { padding:0 22px 12px; color:#788174; background:#171b17; font-size:9px; text-align:right; letter-spacing:.04em; }
-@keyframes photo-gallery-enter { from { opacity:0; transform:translate(-50%,-48%) scale(.985); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
+@keyframes photo-gallery-panel-enter { from { opacity:0; transform:scale(.985); } to { opacity:1; transform:scale(1); } }
 
 @media (max-width:600px) {
   .reader-dialog {
