@@ -4383,3 +4383,45 @@ body.photographers-photo-modal-open { overflow:hidden; }
   #photographers-photo-view:not([hidden]) { padding:12px 12px 28px; }
   #photographers-photo-view .photographers-photo-view__visual img { max-height:55vh; }
 }
+
+
+/* Photographer photo detail uses the same native dialog shell and backdrop as the book reader. */
+.photographers-photo-dialog {
+  position:fixed;
+  inset:50% auto auto 50%;
+  display:block;
+  width:min(1080px,calc(100vw - 48px));
+  max-width:1080px;
+  max-height:min(92dvh,1000px);
+  margin:0;
+  padding:30px clamp(22px,4vw,46px) 28px;
+  overflow:auto;
+  border:1px solid color-mix(in srgb,var(--line) 78%,transparent);
+  border-radius:24px;
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:0 34px 110px rgba(12,18,13,.28);
+  transform:translate(-50%,-50%);
+  scrollbar-gutter:stable;
+}
+.photographers-photo-dialog[open] { animation:reader-room-enter .24s cubic-bezier(.2,.8,.2,1) both; }
+.photographers-photo-dialog::backdrop { background:rgba(15,21,16,.66); backdrop-filter:blur(8px); }
+.photographers-photo-dialog .photographers-photo-view__back {
+  position:sticky; top:-30px; z-index:5; margin:0 0 18px -4px; padding:9px 12px;
+  border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--green);
+}
+.photographers-photo-dialog .photographers-photo-view__author h2 { color:var(--ink); }
+.photographers-photo-dialog .photographers-photo-view__side > p { color:var(--muted); }
+.photographers-photo-dialog .photographers-photo-view__visual { background:#111; }
+.photographers-photo-dialog .photographers-photo-view__visual img { max-height:64vh; object-fit:contain; }
+.photographers-photo-dialog .photographers-photo-card { background:var(--surface); }
+@media(max-width:600px) {
+  .photographers-photo-dialog {
+    inset:auto 0 0; width:100%; max-width:none; max-height:94dvh;
+    padding:22px 18px max(14px,env(safe-area-inset-bottom));
+    border-radius:22px 22px 0 0; transform:none;
+  }
+  .photographers-photo-dialog[open] { animation:reader-sheet-enter .24s cubic-bezier(.2,.8,.2,1) both; }
+  .photographers-photo-dialog .photographers-photo-view__back { top:-22px; }
+  .photographers-photo-dialog .photographers-photo-view__visual img { max-height:48dvh; }
+}
