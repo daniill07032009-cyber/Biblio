@@ -342,6 +342,48 @@ class BunkerOnlineAPITests(unittest.TestCase):
         self.assertEqual({}, persisted["voting"]["votes"])
         self.assertEqual([], persisted["voting"]["tied_targets"])
 
+    def test_player_leaving_finishes_game_when_capacity_is_met(self):
+        code = "LEAVECAP"
+        self.db.bunker_rooms.insert_one({
+            "code": code, "host_id": 101, "status": "started", "capacity": 1,
+            "members": [
+                {"user_id": 101, "name": "Ведущий", "role": "host", "ready": True},
+                {"user_id": 202, "name": "Игрок", "role": "player", "ready": True},
+            ],
+            "players": [
+                {"user_id": 101, "name": "Ведущий", "alive": True},
+                {"user_id": 202, "name": "Игрок", "alive": True},
+            ],
+            "revealed_cards": [],
+            "survivors": [],
+            "private_cards": {"101": [], "202": []},
+            "voting": {"open": True, "votes": {"101": 202, "202": 101}, "tied_targets": []},
+        })
+
+        result, status, _ = self.call_api(
+            self.player, "POST", f"/api/bunker/rooms/{code}/leave", {}
+        )
+
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertTrue(result["left"])
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertEqual("finished", persisted["status"])
+        self.assertEqual([101], [p["user_id"] for p in persisted["survivors"]])
+        self.assertEqual([101], [p["user_id"] for p in persisted["players"]])
+        self.assertEqual([101], [m["user_id"] for m in persisted["members"]])
+        self.assertEqual({}, persisted["voting"]["votes"])
+        self.assertFalse(persisted["voting"]["open"])
+        self.assertEqual([], persisted["voting"]["tied_targets"])
+        self.assertIsNotNone(persisted["finished_at"])
+        self.assertNotIn("202", persisted["private_cards"])
+
+        refreshed, status, _ = self.call_api(
+            self.host, "GET", f"/api/bunker/rooms/{code}"
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", refreshed["room"]["status"])
+        self.assertEqual([101], [p["user_id"] for p in refreshed["room"]["survivors"]])
+
     def test_leaving_tie_candidate_restarts_regular_voting(self):
         code = "TIEEXIT1"
         self.db.bunker_rooms.insert_one({
