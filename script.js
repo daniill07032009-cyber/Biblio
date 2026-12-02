@@ -4724,6 +4724,7 @@ let activePhotographerOriginFeed = null;
 let activePhotographerReturnTarget = null;
 let activePhotographerReturnEditToggle = null;
 let activePhotographerPhotoList = photographerFeedCache;
+let activePhotographerPageScrollY = null;
 
 async function openPhotographerPhotoView(photo, photos = photographerFeedCache, originFeed = null) {
   const view=document.querySelector("#photographers-photo-view");
@@ -4746,20 +4747,36 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
   const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
-  if(!view.open)view.showModal();visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
+  if(!view.open) {
+    activePhotographerPageScrollY=window.scrollY;
+    document.documentElement.classList.add("photographers-photo-modal-open");
+    document.body.classList.add("photographers-photo-modal-open");
+    document.body.style.top="-"+activePhotographerPageScrollY+"px";
+    view.showModal();
+  }
+  visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
   const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
   authorHost.append(author);
   const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
   visual.append(image);
-  if(photo.title)visual.append(photographerNode("h1","photographers-photo-view__title",photo.title));
-  if(photo.description)visual.append(photographerNode("p","photographers-photo-view__description",photo.description));
+  const details=photographerNode("div","photographers-photo-view__details");
+  if(photo.title)details.append(photographerNode("h1","photographers-photo-view__title",photo.title));
+  if(photo.description)details.append(photographerNode("p","photographers-photo-view__description",photo.description));
+  const tags=(photo.tags||[]).filter(Boolean);
+  if(photo.category||tags.length) {
+    const meta=photographerNode("div","photographers-photo-view__meta");
+    if(photo.category)meta.append(photographerNode("span","photographers-photo-view__category",photo.category));
+    tags.forEach(tag=>meta.append(photographerNode("span","photographers-photo-view__tag","#"+String(tag).replace(/^#/,""))));
+    details.append(meta);
+  }
+  if(details.childElementCount)visual.append(details);
   const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
   like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
   actions.append(like);
   const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
   favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
   actions.append(favorite);
-  if(photo.category||(photo.tags||[]).length)visual.append(photographerNode("p","photographers-photo-view__meta",[photo.category,...(photo.tags||[]).map(t=>"#"+t)].filter(Boolean).join(" · ")));
+
   const commentsCard=photographerNode("div","photographers-photo-view__comments");
   commentsCard.append(photographerNode("h3","","Комментарии"));
   const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);
@@ -4774,11 +4791,17 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
 function restorePhotographerPhotoOrigin() {
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
-  const target=activePhotographerReturnTarget;
   activePhotographerOriginFeed=null;
   activePhotographerReturnTarget=null;
   activePhotographerReturnEditToggle=null;
-  if(target)requestAnimationFrame(()=>target.scrollIntoView({behavior:"smooth",block:"start"}));
+  document.documentElement.classList.remove("photographers-photo-modal-open");
+  document.body.classList.remove("photographers-photo-modal-open");
+  document.body.style.top="";
+  if(activePhotographerPageScrollY!==null) {
+    const restoreY=activePhotographerPageScrollY;
+    activePhotographerPageScrollY=null;
+    window.scrollTo({top:restoreY,left:0,behavior:"instant"});
+  }
 }
 document.querySelector("#photographers-photo-view")?.addEventListener("close",restorePhotographerPhotoOrigin);
 document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
