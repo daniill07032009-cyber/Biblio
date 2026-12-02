@@ -2348,6 +2348,9 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
 .public-profile-info h1 { margin: 8px 0; overflow-wrap: anywhere; }
 .public-profile-bio { max-width: 650px; color: var(--muted, #777); line-height: 1.6; }
 .public-profile-stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0; }
+.public-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 20px; }
+.public-profile-actions .button { min-height: 42px; }
+@media (max-width: 600px) { .public-profile-actions { gap: 12px; width: 100%; } .public-profile-actions .button { flex: 1 1 auto; } }
 .public-profile-stat { min-width: 105px; display: grid; gap: 3px; padding: 11px 14px; border: 1px solid var(--line, #e5e0da); border-radius: 13px; background: transparent; color: inherit; text-align: left; }
 .public-profile-stat strong { font-size: 19px; }
 .public-profile-stat small { color: var(--muted, #777); }
