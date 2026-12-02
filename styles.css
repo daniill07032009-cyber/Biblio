@@ -2587,3 +2587,8 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
 .photographer-photo-card > img { cursor:zoom-in; }
 .photographer-photo-card > img:focus-visible,.photographer-feed-card__image-link:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
 @media(max-width:600px) { .photo-viewer-dialog { width:calc(100vw - 20px); max-height:calc(100dvh - 20px); border-radius:13px; } .photo-viewer-media { max-height:calc(100dvh - 190px); } .photo-viewer-media img { max-height:calc(100dvh - 190px); } .photo-viewer-caption { padding:14px 16px 18px; } }
+
+/* Keep the photo viewer fully isolated from dialogs beneath it. */
+.photo-viewer-dialog { z-index: 1000; pointer-events: auto; }
+.photo-viewer-dialog:not([open]) { display: none !important; visibility: hidden !important; pointer-events: none !important; }
+.photo-viewer-dialog::backdrop { pointer-events: auto; }
