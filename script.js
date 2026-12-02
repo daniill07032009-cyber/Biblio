@@ -5127,10 +5127,10 @@ reportUserSearch?.addEventListener("input",()=>{
   if(reportUserClearSearch)reportUserClearSearch.hidden=!term;
   window.clearTimeout(reportUserSearchTimer);
   const request=++reportUserSearchRequest;
-  if(term.length<2){
+  if(!term){
     if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
     reportUserSearch.setAttribute("aria-expanded","false");
-    if(reportUserHint)reportUserHint.textContent=term?"Введи ещё хотя бы один символ.":"Начни вводить имя — покажем подходящие аккаунты.";
+    if(reportUserHint)reportUserHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
     return;
   }
   if(reportUserHint)reportUserHint.textContent="Ищем пользователей…";
