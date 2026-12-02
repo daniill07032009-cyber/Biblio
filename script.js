@@ -5037,14 +5037,18 @@ function openTargetReport(targetType, targetId, label) {
   const form=document.querySelector("#report-form");form.reset();
   const userSearch=document.querySelector("#report-user-search");
   const userSelect=document.querySelector("#report-user-select");
+  const userResults=document.querySelector("#report-user-results");
+  const userSelected=document.querySelector("#report-user-selected");
+  const userHint=document.querySelector("#report-user-hint");
+  const clearSearch=document.querySelector("#report-user-clear-search");
   if(userSearch)userSearch.value="";
-  if(userSelect){
-    userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
-    if(targetType==="user"&&Number(targetId)>0){
-      const option=new Option(label||("Пользователь #"+targetId),String(targetId),true,true);
-      userSelect.add(option);
-      if(userSearch)userSearch.value=label||"";
-    }
+  if(userSelect)userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+  if(userResults){userResults.replaceChildren();userResults.hidden=true;userSearch?.setAttribute("aria-expanded","false");}
+  if(userSelected){userSelected.replaceChildren();userSelected.hidden=true;}
+  if(clearSearch)clearSearch.hidden=true;
+  if(userHint)userHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
+  if(targetType==="user"&&Number(targetId)>0){
+    selectReportUser({id:Number(targetId),display_name:label||("Пользователь #"+targetId),avatar_url:""});
   }
   const message=document.querySelector("#report-message");if(message)message.textContent="";
   openDialog("report-dialog");
@@ -5052,22 +5056,105 @@ function openTargetReport(targetType, targetId, label) {
 
 const reportUserSearch=document.querySelector("#report-user-search");
 const reportUserSelect=document.querySelector("#report-user-select");
+const reportUserResults=document.querySelector("#report-user-results");
+const reportUserSelected=document.querySelector("#report-user-selected");
+const reportUserHint=document.querySelector("#report-user-hint");
+const reportUserClearSearch=document.querySelector("#report-user-clear-search");
+let reportUserSearchTimer=0;
+let reportUserSearchRequest=0;
+function reportUserAvatar(person){
+  const avatar=document.createElement("span");
+  avatar.className="report-user-avatar";
+  const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+  if(person.avatar_url){
+    const image=document.createElement("img");
+    image.src=person.avatar_url;image.alt="";image.loading="lazy";
+    image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});
+    avatar.append(image);
+  }else avatar.textContent=fallback;
+  return avatar;
+}
+function selectReportUser(person){
+  if(!reportUserSelect||!person)return;
+  reportUserSelect.replaceChildren(new Option(person.display_name||("Пользователь #"+person.id),String(person.id),true,true));
+  if(reportUserSelected){
+    reportUserSelected.replaceChildren();
+    reportUserSelected.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-selected-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const id=document.createElement("small");id.textContent="Пользователь выбран";
+    name.append(title,id);
+    const remove=document.createElement("button");remove.type="button";remove.className="report-user-remove";remove.textContent="Изменить";remove.setAttribute("aria-label","Изменить выбранного пользователя");
+    remove.addEventListener("click",()=>{
+      reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+      reportUserSelected.hidden=true;reportUserSelected.replaceChildren();
+      if(reportUserSearch){reportUserSearch.value="";reportUserSearch.focus();}
+      if(reportUserHint)reportUserHint.textContent="Теперь найди нужного пользователя по имени.";
+      reportUserResults?.replaceChildren();if(reportUserResults)reportUserResults.hidden=true;
+      reportUserSearch?.setAttribute("aria-expanded","false");
+    });
+    reportUserSelected.append(name,remove);reportUserSelected.hidden=false;
+  }
+  if(reportUserSearch)reportUserSearch.value="";
+  if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+  reportUserSearch?.setAttribute("aria-expanded","false");
+  if(reportUserClearSearch)reportUserClearSearch.hidden=true;
+  if(reportUserHint)reportUserHint.textContent="Пользователь выбран. Можно отправить жалобу.";
+}
+function renderReportUserResults(people){
+  if(!reportUserResults)return;
+  reportUserResults.replaceChildren();
+  const selectable=people.filter(person=>!person.is_self);
+  if(!selectable.length){
+    const empty=document.createElement("p");empty.className="report-user-empty";empty.textContent=people.length?"Нельзя выбрать собственный аккаунт.":"Ничего не найдено. Проверь имя или попробуй другой вариант.";
+    reportUserResults.append(empty);
+  }else selectable.forEach(person=>{
+    const option=document.createElement("button");option.type="button";option.className="report-user-option";option.setAttribute("role","option");
+    option.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-option-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const sub=document.createElement("small");sub.textContent="Выбрать этого пользователя";
+    name.append(title,sub);option.append(name);
+    option.addEventListener("click",()=>selectReportUser(person));
+    reportUserResults.append(option);
+  });
+  reportUserResults.hidden=false;
+  reportUserSearch?.setAttribute("aria-expanded","true");
+}
 reportUserSearch?.addEventListener("input",()=>{
   const term=reportUserSearch.value.trim();
-  if(term.length<2){reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));return;}
-  window.clearTimeout(window.reportUserSearchTimer);
-  window.reportUserSearchTimer=window.setTimeout(async()=>{
+  if(reportUserSelect?.value){reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));if(reportUserSelected){reportUserSelected.hidden=true;reportUserSelected.replaceChildren();}}
+  if(reportUserClearSearch)reportUserClearSearch.hidden=!term;
+  window.clearTimeout(reportUserSearchTimer);
+  const request=++reportUserSearchRequest;
+  if(term.length<2){
+    if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+    reportUserSearch.setAttribute("aria-expanded","false");
+    if(reportUserHint)reportUserHint.textContent=term?"Введи ещё хотя бы один символ.":"Начни вводить имя — покажем подходящие аккаунты.";
+    return;
+  }
+  if(reportUserHint)reportUserHint.textContent="Ищем пользователей…";
+  reportUserSearchTimer=window.setTimeout(async()=>{
     try{
       const result=await api("/api/users?limit=30&q="+encodeURIComponent(term));
-      const current=reportUserSelect.value;
-      reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));
-      (result.users||[]).filter(person=>!person.is_self).forEach(person=>{
-        reportUserSelect.add(new Option(person.display_name+" · #"+person.id,String(person.id)));
-      });
-      if(current&&[...reportUserSelect.options].some(option=>option.value===current))reportUserSelect.value=current;
-      if(reportUserSelect.options.length===1)reportUserSelect.add(new Option("Пользователи не найдены",""));
-    }catch(error){showToast(error.message);}
-  },220);
+      if(request!==reportUserSearchRequest||reportUserSearch.value.trim()!==term)return;
+      const people=(result.users||[]).filter(person=>!person.is_self);
+      renderReportUserResults(people);
+      if(reportUserHint)reportUserHint.textContent=people.length?"Найдено: "+people.length+". Нажми на нужный аккаунт.":"По этому запросу никого не нашли.";
+    }catch(error){
+      if(request!==reportUserSearchRequest)return;
+      if(reportUserHint)reportUserHint.textContent=error.message||"Не удалось загрузить пользователей. Попробуй ещё раз.";
+      if(reportUserResults)reportUserResults.hidden=true;
+    }
+  },250);
+});
+reportUserClearSearch?.addEventListener("click",()=>{
+  if(reportUserSearch){reportUserSearch.value="";reportUserSearch.dispatchEvent(new Event("input"));reportUserSearch.focus();}
+});
+document.addEventListener("click",event=>{
+  if(!event.target.closest(".report-user-picker")&&reportUserResults&&!reportUserResults.hidden){
+    reportUserResults.hidden=true;reportUserSearch?.setAttribute("aria-expanded","false");
+  }
 });
 document.querySelector("#report-site-button")?.addEventListener("click",()=>{
   openTargetReport("site",0,"сайте Biblio");
