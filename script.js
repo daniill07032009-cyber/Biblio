@@ -3701,28 +3701,7 @@ function applyPageLayout() {
   };
   document.title = pageTitles[page];
 
-  // Biblio favicon family: one brand identity, with a unique mark per section.
-  const faviconMarks = {
-    home: '<path d="M20 31 32 21l12 10v14H20z"/><path d="M28 45V35h8v10"/>',
-    search: '<circle cx="29" cy="29" r="10"/><path d="m37 37 9 9"/>',
-    catalog: '<path d="M19 20h26v27H19z"/><path d="M25 27h14M25 33h14M25 39h9"/>',
-    authors: '<circle cx="32" cy="28" r="8"/><path d="M18 47c2-8 8-11 14-11s12 3 14 11"/>',
-    photographers: '<rect x="18" y="23" width="28" height="22" rx="4"/><path d="m25 23 3-5h8l3 5"/><circle cx="32" cy="34" r="6"/>',
-    "photographers-create": '<path d="m20 43 3-9 17-17 8 8-17 17-11 1Z"/><path d="m36 21 8 8"/>',
-    community: '<circle cx="25" cy="28" r="6"/><circle cx="40" cy="30" r="5"/><path d="M14 47c1-8 5-12 11-12s10 4 11 12M35 38c6-2 12 2 14 8"/>',
-    club: '<path d="M18 22c6-3 11-2 14 2 3-4 8-5 14-2v23c-6-3-11-2-14 2-3-4-8-5-14-2z"/><path d="M32 24v23"/>',
-    games: '<path d="M20 25h24a7 7 0 0 1 7 8l-2 11a4 4 0 0 1-7 2l-5-6H27l-5 6a4 4 0 0 1-7-2l-2-11a7 7 0 0 1 7-8Z"/><path d="M23 30v8M19 34h8M40 32h.1M45 37h.1"/>',
-    library: '<path d="M18 20h8v28h-8zM29 18h8v30h-8zM40 22h7v26h-7z"/>',
-    settings: '<circle cx="32" cy="33" r="8"/><path d="m32 18 2 4 5 1 4-2 4 5-2 4 1 5 3 3-3 6-5-1-4 3-1 5h-7l-1-5-4-3-5 1-3-6 3-3 1-5-2-4 4-5 4 2 5-1z"/>',
-    admin: '<path d="M32 18 46 23v11c0 9-6 14-14 18-8-4-14-9-14-18V23z"/><path d="m25 33 5 5 10-11"/>',
-    profile: '<circle cx="32" cy="27" r="8"/><path d="M17 48c2-9 7-13 15-13s13 4 15 13"/>'
-  };
-  const faviconMark = faviconMarks[page] || faviconMarks.home;
-  const faviconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="17" fill="#244d3b"/><text x="22" y="47" font-family="Georgia,serif" font-size="37" font-weight="700" fill="#f5f0df">b</text><g fill="none" stroke="#d7bd79" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + faviconMark + '</g><circle cx="49" cy="14" r="4" fill="#d7bd79"/></svg>';
-  const faviconHref = 'data:image/svg+xml,' + encodeURIComponent(faviconSvg);
-  document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((iconLink) => {
-    iconLink.href = faviconHref;
-  });
+  // All Biblio sections share the same official favicon from index.html.
 
   if (page === "settings" && location.hash) {
     requestAnimationFrame(() => {
