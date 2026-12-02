@@ -4241,3 +4241,54 @@ body:has(#book-details-dialog[open]) {
  .admin-top-metrics{grid-column:1/-1;padding-left:40px}
  .admin-top-score{grid-column:1/-1;text-align:left;padding-left:40px}
 }
+
+
+/* Admin fields and Top-100: unified violet surfaces with readable contrast */
+.admin-panel-section .admin-search input,
+.admin-panel-section .report-dialog input,
+.admin-panel-section .report-dialog select,
+.admin-panel-section .report-dialog textarea,
+.admin-panel-section .admin-top-toolbar select,
+.admin-panel-section .report-user-results {
+  background:#292437;
+  border-color:#514568;
+  color:#f4effb;
+}
+.admin-panel-section .admin-search input::placeholder,
+.admin-panel-section .report-dialog input::placeholder,
+.admin-panel-section .report-dialog textarea::placeholder {
+  color:#b9afc9;
+  opacity:1;
+}
+.admin-panel-section .admin-top-toolbar select option {
+  background:#292437;
+  color:#f4effb;
+}
+.admin-top-user {
+  background:linear-gradient(120deg,#292437 0%,#302840 100%);
+  border-color:#514568;
+  color:#f4effb;
+  box-shadow:inset 0 1px #ffffff08;
+}
+.admin-top-rank,
+.admin-top-identity small,
+.admin-top-metric small,
+.admin-top-score {
+  color:#c0b8cd;
+}
+.admin-top-metric strong,
+.admin-top-identity strong {
+  color:#fff;
+}
+.admin-top-user:hover {
+  border-color:#a78bfa;
+  background:linear-gradient(120deg,#302840 0%,#382d4b 100%);
+}
+.admin-top-toolbar select:focus-visible,
+.admin-panel-section .admin-search input:focus-visible,
+.admin-panel-section .report-dialog input:focus-visible,
+.admin-panel-section .report-dialog select:focus-visible,
+.admin-panel-section .report-dialog textarea:focus-visible {
+  outline:2px solid #a78bfa;
+  outline-offset:2px;
+}
