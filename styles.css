@@ -4352,6 +4352,12 @@ body:has(#book-details-dialog[open]) {
 
 
 /* Photographer photo detail uses the same native dialog shell and backdrop as the book reader. */
+/* A closed native dialog must not remain rendered. The base rule below
+   sets display:block for the open viewer and therefore overrides the UA
+   dialog:not([open]) default unless we explicitly restore display:none. */
+.photographers-photo-dialog:not([open]) {
+  display:none !important;
+}
 .photographers-photo-dialog {
   position:fixed;
   inset:50% auto auto 50%;
