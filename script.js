@@ -36,7 +36,7 @@ const DEFAULT_READING_SETTINGS = {
   line_height: 1.8,
   width: "standard",
 };
-const DEFAULT_SITE_SETTINGS = { theme: "light", language: "ru" };
+const DEFAULT_SITE_SETTINGS = { theme: "dark", language: "ru" };
 const GAME_STAT_FIELDS = [
   { key: "strength", label: "Сила", min: 1, max: 30, value: 10 },
   { key: "dexterity", label: "Ловкость", min: 1, max: 30, value: 10 },
@@ -179,6 +179,8 @@ function renderBookDetails(book, updateHash = true) {
     document.querySelector("#details-read-button").disabled = book.chapters.length === 0;
     document.querySelector("#details-read-button").textContent =
       book.chapters.length ? "Читать онлайн ↗" : "Пока нет глав";
+    const bookReportButton=document.querySelector("#details-report-button");
+    if(bookReportButton){bookReportButton.onclick=()=>openTargetReport("book",book.id,"книге «"+book.title+"»");}
     const favoriteButton = document.querySelector("#details-favorite-button");
     const isFavorite = favoriteIds.has(String(book.id));
     favoriteButton.textContent = isFavorite ? "Убрать из избранного" : "В избранное";
@@ -289,6 +291,7 @@ const pageSize = 8;
 let serverPage = 1;
 let serverPageCount = 1;
 let serverBookTotal = 0;
+let serverGenreCounts = {};
 let allBooks = [];
 let allBooksById = new Map();
 let allBooksByAuthor = new Map();
@@ -306,6 +309,9 @@ let activeReaderBook = null;
 let activeReaderChapter = 0;
 let gameCatalogGames = [];
 let activeCatalogGameSlug = "";
+let activeGameRoomId = "";
+let activeGameRoomSnapshot = "";
+let gameRoomSyncPending = false;
 let catalogPresenceTimer = 0;
 let catalogPresenceToken = "";
 let catalogPresenceRequestPending = false;
@@ -580,18 +586,30 @@ function updateFavoriteButtons() {
 
 function updateGenreCounts(cards) {
   const byGenre = new Map();
-  cards.forEach((card) => {
-    const book = allBooksById.get(card.dataset.bookId);
-    if (book && (!favoritesOnly || favoriteIds.has(String(book.id)))) {
-      byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
-    }
-  });
+  if (Object.keys(serverGenreCounts).length) {
+    Object.entries(serverGenreCounts).forEach(([genre, count]) => {
+      byGenre.set(genre, Number(count) || 0);
+    });
+  } else {
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book) byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+    });
+  }
+  if (favoritesOnly) {
+    byGenre.clear();
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book && favoriteIds.has(String(book.id))) {
+        byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+      }
+    });
+  }
   document.querySelectorAll("[data-genre-count]").forEach((counter) => {
     const genre = counter.dataset.genreCount;
-    const count =
-      genre === "Все"
-        ? [...byGenre.values()].reduce((total, value) => total + value, 0)
-        : byGenre.get(genre) || 0;
+    const count = genre === "Все"
+      ? [...byGenre.values()].reduce((total, value) => total + value, 0)
+      : byGenre.get(genre) || 0;
     counter.textContent = String(count).padStart(2, "0");
   });
 }
@@ -1284,8 +1302,13 @@ function renderPublishedAuthors(authorRows = null) {
   if (Array.isArray(authorRows)) {
     authors = authorRows
       .filter((author) => Number.isInteger(Number(author.id)) && author.display_name)
-      .sort((a, b) => Number(b.book_count || 0) - Number(a.book_count || 0)
-        || String(a.display_name).localeCompare(String(b.display_name), "ru"));
+      .sort((a, b) => {
+        if (Number.isFinite(Number(a.daily_rank)) && Number.isFinite(Number(b.daily_rank))) {
+          return Number(a.daily_rank) - Number(b.daily_rank);
+        }
+        return Number(b.book_count || 0) - Number(a.book_count || 0)
+          || String(a.display_name).localeCompare(String(b.display_name), "ru");
+      });
   } else {
     const byOwner = new Map();
     allBooks.forEach((book) => {
@@ -1349,7 +1372,7 @@ async function refreshPublishedAuthors() {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
   try {
-    const result = await api("/api/authors");
+    const result = await api("/api/authors?daily=1");
     renderPublishedAuthors(result.authors || []);
   } catch (error) {
     console.warn("Не удалось загрузить список авторов:", error);
@@ -1371,6 +1394,7 @@ async function refreshPublishedBooks(page = serverPage) {
   serverPage = Number(data.page) || 1;
   serverPageCount = Number(data.pages) || 1;
   serverBookTotal = Number(data.total) || books.length;
+  serverGenreCounts = data.genre_counts || {};
   allBooks = books;
   allBooksById = new Map(books.map((book) => [String(book.id), book]));
   searchableTextById = new Map(
@@ -1662,6 +1686,16 @@ async function refreshGameCatalog() {
 }
 
 async function openCatalogGame(slug) {
+  if (slug === "chess") {
+    try {
+      if (window.__biblioChessLoadPromise) await window.__biblioChessLoadPromise;
+      window.BiblioChess?.init();
+    } catch (error) {
+      showToast(error.message || "Не удалось открыть шахматы.");
+    }
+    return;
+  }
+  window.BiblioChess?.destroy();
   try {
     const result = await api(`/api/catalog/games/${encodeURIComponent(slug)}`);
     const game = {
@@ -1916,9 +1950,7 @@ function renderGameRoomsPage(game) {
   );
   const backButton = createElement("a", "button button--secondary", "← К игре");
   backButton.href = `/games/${encodeURIComponent(game.slug)}`;
-  const exitLink = createElement("a", "button button--secondary", "В Biblio");
-  exitLink.href = "/games";
-  header.append(heading, backButton, exitLink);
+  header.append(heading, backButton);
 
   const roomsSection = createElement("section", "game-catalog-rooms");
   const roomsHeading = createElement("div", "game-catalog-rooms__heading");
@@ -1953,6 +1985,7 @@ function renderGameRoomsPage(game) {
     roomsSection.append(loginButton);
   }
   panel.append(header, roomsSection);
+  wrapDndWorkspace(panel, "Игровые комнаты", "rooms");
   panel.hidden = false;
   panel.focus();
   document.title = `Игровые комнаты — ${game.title}`;
@@ -1972,6 +2005,23 @@ function createGameRoomForm() {
   );
 
   const details = createElement("div", "game-room-create__details");
+  if (activeCatalogGameSlug === "dnd") {
+    const modeLabel = createElement("label", "game-room-create__field", "Формат приключения");
+    const modeSelect = createElement("select");
+    modeSelect.name = "game_mode";
+    [["gm", "С ведущим — игроки и живой ведущий"], ["solo", "Без ведущего — сценарий ведёт система"]].forEach(([value, label]) => {
+      const option = createElement("option", "", label); option.value = value; modeSelect.append(option);
+    });
+    modeLabel.append(modeSelect);
+    const scenarioLabel = createElement("label", "game-room-create__field", "Сценарий");
+    const scenarioSelect = createElement("select");
+    scenarioSelect.name = "scenario_id";
+    [["ashfall", "Пепел над Вальдхеймом"], ["sunken-crypt", "Крипта забытого короля"], ["wild-road", "Последний караван"]].forEach(([value, label]) => {
+      const option = createElement("option", "", label); option.value = value; scenarioSelect.append(option);
+    });
+    scenarioLabel.append(scenarioSelect);
+    details.append(modeLabel, scenarioLabel);
+  }
   const nameLabel = createElement("label", "game-room-create__field", "Название комнаты");
   const nameInput = createElement("input");
   nameInput.name = "name";
@@ -2197,6 +2247,33 @@ window.setInterval(() => {
   }
 }, GAME_CATALOG_PRESENCE_INTERVAL_MS);
 
+window.setInterval(async () => {
+  const panel = document.querySelector("#game-detail-panel");
+  if (!activeGameRoomId || document.hidden || !panel || panel.hidden || gameRoomSyncPending) return;
+  const focused = panel.querySelector(":focus");
+  if (focused && focused.matches("input, textarea, select, [contenteditable='true']")) return;
+  gameRoomSyncPending = true;
+  try {
+    const result = await api("/api/games/" + encodeURIComponent(activeGameRoomId));
+    if (String(result.game?.id) !== activeGameRoomId) return;
+    const snapshot = JSON.stringify(result.game);
+    if (snapshot !== activeGameRoomSnapshot) {
+      const scrollPosition = window.scrollY;
+      renderGameDetail(result.game);
+      window.scrollTo(0, scrollPosition);
+    }
+  } catch {
+    // A temporary network interruption must not interrupt the game.
+  } finally {
+    gameRoomSyncPending = false;
+  }
+}, 3000);
+
+window.addEventListener("pagehide", () => {
+  activeGameRoomId = "";
+  activeGameRoomSnapshot = "";
+});
+
 async function openGameRoom(gameId) {
   try {
     const result = await api(`/api/games/${gameId}`);
@@ -2218,6 +2295,10 @@ function escapeHtml(value) {
 function renderGameDetail(game) {
   const panel = document.querySelector("#game-detail-panel");
   if (!panel) return;
+  activeGameRoomId = String(game.id);
+  activeGameRoomSnapshot = JSON.stringify(game);
+  panel._dndSectionObserver?.disconnect();
+  panel._dndSectionObserver = null;
   document.querySelector("#game-catalog-layout").hidden = true;
   document.querySelector("#game-catalog-detail-panel").hidden = true;
   panel.hidden = false;
@@ -2225,7 +2306,8 @@ function renderGameDetail(game) {
   const members = Array.isArray(game.participants) ? game.participants : [];
   const heroes = Array.isArray(game.heroes) ? game.heroes : [];
   const sessions = Array.isArray(game.sessions) ? game.sessions : [];
-  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id);
+  const isSoloAdventure = game.game_mode === "solo";
+  const isGameMaster = !!currentUser && Number(game.owner_id) === Number(currentUser.id) && !isSoloAdventure;
   const currentHero = currentUser && Array.isArray(heroes)
     ? heroes.find((hero) => Number(hero.user_id) === Number(currentUser.id)) || null
     : null;
@@ -2240,7 +2322,7 @@ function renderGameDetail(game) {
         .filter((member) => Number(member.user_id) !== Number(game.owner_id))
         .map((member) => {
           const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
-          const label = hero ? `${hero.name} (${hero.level} ур.)` : `Игрок #${member.user_id}`;
+          const label = hero ? `${hero.name} (${hero.level} ур.)` : (member.display_name || "Участник Biblio");
           return `<option value="${member.user_id}">${escapeHtml(label)}</option>`;
         })
         .join("")
@@ -2250,16 +2332,107 @@ function renderGameDetail(game) {
       <input type="number" name="${field.key}" min="${field.min}" max="${field.max}" value="${Number(hero[field.key] ?? field.value)}" required />
     </label>
   `).join("");
+  const races = ["Человек","Эльф","Высший эльф","Лесной эльф","Дроу","Полуэльф","Дварф","Холмовой дварф","Горный дварф","Дуэргар","Халфлинг","Легконогий халфлинг","Коренастый халфлинг","Гном","Лесной гном","Скальный гном","Глубинный гном","Полуорк","Орк","Тифлинг","Аасимар","Драконорождённый","Гитъянки","Гитцерай","Табакси","Кенку","Ааракокра","Генази воздуха","Генази воды","Генази земли","Генази огня","Голиаф","Фирболг","Сатир","Кентавр","Минотавр","Леонин","Тритон","Локсодон","Ведалкен","Симик-гибрид","Калаштар","Перевёртыш","Шифтер","Варфорджед","Черепаха-тортл","Грунг","Харенгон","Аулин","Фея","Плазмоид","Автогном","Возрождённый","Дампир","Хексблад","Астральный эльф","Арлинг","Хобгоблин","Багбир","Кобольд","Гоблин","Юань-ти","Ящеролюд","Тэнгу","Огненный генази","Морской эльф","Эладрин","Морской полуэльф","Крылатый тифлинг","Сумеречный эльф"];
   const heroStats = (hero) => GAME_STAT_FIELDS.map((field) =>
     `<span>${field.label}: ${Number(hero[field.key] ?? field.value)}</span>`
   ).join("");
 
+  const gmRosterMarkup = members
+    .filter((member) => Number(member.user_id) !== Number(game.owner_id))
+    .map((member) => {
+      const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
+      const status = member.status === "active" ? "В комнате" : (member.status || "Участник");
+      return `<li class="dnd-gm-roster__item">
+        <span class="dnd-gm-roster__avatar">${member.avatar_url ? `<img src="${escapeHtml(member.avatar_url)}" alt="" loading="lazy" />` : escapeHtml((member.display_name || hero?.name || "И").slice(0, 1).toUpperCase())}</span>
+        <span class="dnd-gm-roster__identity"><strong>${escapeHtml(hero?.name || member.display_name || "Участник Biblio")}</strong><small>${escapeHtml(hero ? [hero.class_name, hero.race].filter(Boolean).join(" · ") || "Класс не указан" : "Персонаж ещё не создан")} · ${escapeHtml(status)}</small></span>
+        ${hero ? `<span class="dnd-gm-roster__vitals">${Number(hero.hp || 0)}/${Number(hero.max_hp || 10)} HP · ур. ${Number(hero.level || 1)}</span>` : "<span class=\"dnd-gm-roster__vitals\">Ожидает героя</span>"}
+      </li>`;
+    }).join("");
+  const gmRewardOptions = heroes.map((hero) => `<option value="${Number(hero.user_id)}">${escapeHtml(hero.name || ("Герой #" + hero.user_id))} · ${Number(hero.level || 1)} ур.</option>`).join("");
+  const gmCombatants = game.combat?.active ? (game.combat.combatants || []) : [];
+  const gmCurrentFighter = gmCombatants[Number(game.combat?.current_index || 0)];
+  const gmNotesKey = "biblio-dnd-gm-notes-" + game.id;
+  const gmSceneKey = "biblio-dnd-gm-scene-" + game.id;
+  let gmPrivateNotes = "";
+  let gmSceneTitle = "";
+  try {
+    gmPrivateNotes = localStorage.getItem(gmNotesKey) || "";
+    gmSceneTitle = localStorage.getItem(gmSceneKey) || "";
+  } catch {}
+  const gmDashboardMarkup = isGameMaster ? `
+    <section class="game-detail__section dnd-gm-dashboard" aria-label="Панель ведущего">
+      <div class="dnd-gm-dashboard__heading">
+        <div><span class="eyebrow">DUNGEON MASTER</span><strong>Панель ведущего</strong><p>Управляй партией, сценой и ходом приключения из одного места</p></div>
+        <span class="dnd-gm-dashboard__role">♛ Ведущий</span>
+      </div>
+      <div class="dnd-gm-dashboard__stats">
+        <div><span>Игроки</span><strong>${Math.max(0, members.length - 1)}</strong><small>в комнате</small></div>
+        <div><span>Персонажи</span><strong>${heroes.length}</strong><small>создано героя</small></div>
+        <div><span>Сессии</span><strong>${sessions.length}</strong><small>проведено</small></div>
+        <div><span>Сражение</span><strong>${game.combat?.active ? "Идёт" : "Не начато"}</strong><small>${game.combat?.active ? "Раунд " + Number(game.combat.round || 1) : "Можно подготовить"}</small></div>
+      </div>
+      <div class="dnd-gm-dashboard__columns">
+        <section class="dnd-gm-box">
+          <div class="dnd-gm-box__heading"><strong>Твоя партия</strong><a href="#dnd-area-party">Все персонажи →</a></div>
+          ${gmRosterMarkup ? `<ul class="dnd-gm-roster">${gmRosterMarkup}</ul>` : "<p class=\"dnd-gm-empty\">Пока нет игроков. Отправь друзьям ссылку или код комнаты.</p>"}
+        </section>
+        <section class="dnd-gm-box dnd-gm-encounter">
+          <div class="dnd-gm-box__heading"><strong>Контроль игры</strong><a href="#dnd-area-combat">Боевая сцена →</a></div>
+          ${game.combat?.active ? `
+            <div class="dnd-gm-encounter__current"><span>Сейчас ходит</span><strong>${escapeHtml(gmCurrentFighter?.name || "—")}</strong><small>Раунд ${Number(game.combat.round || 1)} · ${gmCombatants.length} участников боя</small></div>
+            <div class="dnd-gm-quick-actions"><button class="button button--primary" type="button" data-combat-action="next">Следующий ход</button><button class="button button--secondary" type="button" data-combat-action="end">Завершить бой</button></div>
+          ` : `
+            <p class="dnd-gm-empty">Боевая сцена ещё не запущена. Добавь противников и определи инициативу.</p>
+            <a class="button button--primary" href="#dnd-area-combat">Подготовить бой</a>
+          `}
+          <div class="dnd-gm-shortcuts"><a href="#dnd-area-session">Записать сессию и XP</a><a href="#dnd-area-access">Настроить доступ к комнате</a></div>
+        </section>
+      </div>
+      <section class="dnd-gm-box dnd-gm-notes">
+        <div class="dnd-gm-box__heading"><strong>Заметки ведущего</strong><span>Личные · только в этом браузере</span></div>
+        <label>Текущая сцена<input type="text" maxlength="120" data-gm-scene value="${escapeHtml(gmSceneTitle)}" placeholder="Например: Заброшенная башня у Чёрного леса"></label>
+        <label>Сюжет, NPC, секреты и подсказки<textarea rows="4" maxlength="8000" data-gm-notes placeholder="Записывай здесь то, что не должны видеть игроки…">${escapeHtml(gmPrivateNotes)}</textarea></label>
+        <small data-gm-save-status>Заметки сохраняются автоматически на этом устройстве и не видны игрокам.</small>
+      </section>
+      <section class="dnd-gm-box dnd-gm-reward">
+        <div class="dnd-gm-box__heading"><strong>Быстрая награда</strong><a href="#dnd-area-session">Журнал сессий →</a></div>
+        <form class="games-form dnd-gm-reward__form" id="game-gm-xp-form">
+          <label>Кому<select name="user_id">${gmRewardOptions}</select></label>
+          <label>Количество XP<input type="number" name="amount" min="1" max="5000" value="25" required></label>
+          <label>За что<input type="text" name="reason" maxlength="200" value="Награда за приключение" required></label>
+          <button class="button button--primary" type="submit" ${heroes.length ? "" : "disabled"}>Выдать опыт</button>
+        </form>
+        ${heroes.length ? "" : "<small>Сначала игрокам нужно создать персонажей.</small>"}
+      </section>
+    </section>
+  ` : "";
+  
+  const soloScenarioTitles = { "ashfall": "Пепел над Вальдхеймом", "sunken-crypt": "Крипта забытого короля", "wild-road": "Последний караван" };
+  const soloStoryState = game.story_state || {};
+  const soloScene = soloStoryState.current_scene || null;
+  const soloStoryMarkup = isSoloAdventure ? `
+    <section class="game-detail__section dnd-solo-story" aria-label="Приключение без ведущего">
+      <div class="dnd-solo-story__heading"><span class="eyebrow">АВТОМАТИЧЕСКИЙ ВЕДУЩИЙ</span><h4>${escapeHtml(soloScenarioTitles[game.scenario_id] || "Сценарное приключение")}</h4><p>Система описывает сцены, проводит проверки d20 и сохраняет последствия твоих решений.</p></div>
+      ${!currentHero ? "<p class='dnd-solo-story__notice'>Сначала создай персонажа в разделе «Мой герой», чтобы начать приключение.</p>" : soloStoryState.completed ? "<div class='dnd-solo-story__ending'><strong>Приключение завершено</strong><p>Все главы пройдены. История и результаты проверок сохранены.</p></div>" : soloScene ? `
+        <article class="dnd-solo-story__scene"><span>ГЛАВА ${Number(soloStoryState.scene_index || 0) + 1} / 3</span><h5>${escapeHtml(soloScene.title)}</h5><p>${escapeHtml(soloScene.text)}</p></article>
+        <div class="dnd-solo-story__choices">${(soloScene.choices || []).map((choice) => `<button class="button button--secondary" type="button" data-solo-choice="${escapeHtml(choice.id)}">${escapeHtml(choice.label)}</button>`).join("")}</div>
+      ` : "<p>Сценарий готов. Создай героя, чтобы начать.</p>"}
+      ${soloStoryState.last_outcome ? `<div class="dnd-solo-story__outcome"><strong>${soloStoryState.last_outcome.success ? "Проверка пройдена" : "Проверка не пройдена"}</strong><span>d20: ${Number(soloStoryState.last_outcome.roll)} ${Number(soloStoryState.last_outcome.modifier) >= 0 ? "+" : ""}${Number(soloStoryState.last_outcome.modifier)} = ${Number(soloStoryState.last_outcome.total)} · СЛ ${Number(soloStoryState.last_outcome.dc)}</span><p>${escapeHtml(soloStoryState.last_outcome.narration)}</p></div>` : ""}
+      ${(soloStoryState.history || []).length ? `<details class="dnd-solo-story__history"><summary>Журнал приключения · ${soloStoryState.history.length} решений</summary><ol>${soloStoryState.history.map((entry) => `<li><strong>${escapeHtml(entry.scene)}</strong><span>${escapeHtml(entry.choice)} · ${Number(entry.total)}/${Number(entry.dc)}</span><p>${escapeHtml(entry.narration)}</p></li>`).join("")}</ol></details>` : ""}
+    </section>` : "";
+
   panel.innerHTML = `
     <div class="game-detail__header">
-      <div><span class="eyebrow">${isGameMaster ? "Ведущий" : "Игрок"} · Игровая комната</span><h3>${escapeHtml(title)}</h3></div>
-      <button class="button button--secondary" type="button" data-game-action="back">${/\/play\/?$/.test(location.pathname) ? "← К комнатам" : "← К игре"}</button>
-      <a class="button button--secondary" href="/games">Вернуться в Biblio</a>
+      <div><span class="eyebrow">${isSoloAdventure ? "Сценарий без ведущего" : isGameMaster ? "Ведущий" : "Игрок"} · Игровая комната</span><h3>${escapeHtml(title)}</h3></div>
+      <div class="game-detail__header-actions">
+        ${canJoin && !currentHero ? `<button class="button button--primary" type="button" data-game-action="create-hero">✦ Создать персонажа</button>` : ""}
+        ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join" ${currentHero ? "" : "disabled title=\"Сначала создай героя\""}>${currentHero ? "Вступить" : "Сначала создай героя"}</button>` : ""}
+        ${canLeave ? `<button class="button button--secondary" type="button" data-game-action="leave">Покинуть</button>` : ""}
+        <button class="button button--secondary" type="button" data-game-action="back">${/\/play\/?$/.test(location.pathname) ? "← К комнатам" : "← К игре"}</button>
+      </div>
     </div>
+    ${gmDashboardMarkup}
+    ${soloStoryMarkup}
     <p>${escapeHtml(game.description || "Без описания.")}</p>
     <ul class="game-detail-list">
       <li>Доступ: ${game.access === "public" ? "Публичная" : game.access === "private" ? "По коду" : "По приглашениям"}</li>
@@ -2340,9 +2513,20 @@ function renderGameDetail(game) {
           `).join("")}
         </div>
         <div class="game-dice__roll">
+          <div class="game-dice__advanced-controls">
+            <label>Модификатор
+              <input type="number" min="-30" max="30" value="0" data-dice-modifier aria-label="Модификатор броска" />
+            </label>
+            <div class="game-dice__modes" role="group" aria-label="Режим броска">
+              <button type="button" class="is-selected" data-dice-mode="normal" aria-pressed="true">Обычный</button>
+              <button type="button" data-dice-mode="advantage" aria-pressed="false">Преимущество</button>
+              <button type="button" data-dice-mode="disadvantage" aria-pressed="false">Помеха</button>
+            </div>
+          </div>
           <div class="game-dice__face" aria-live="polite" aria-atomic="true">—</div>
           <div class="game-dice__result" role="status">Выбери кубик и брось его</div>
           <button type="button" class="button button--primary" data-dice-roll>Бросить d20</button>
+          <div class="game-dice__history-wrap"><strong>Последние броски</strong><div class="game-dice__history" data-dice-history></div></div>
         </div>
       </div>
     </div>
@@ -2396,19 +2580,21 @@ function renderGameDetail(game) {
         ${game.is_owner ? `<p>Чтобы участники нашли комнату, сообщи им также свой ник: ${escapeHtml(currentUser.display_name)}.</p>` : ""}
       </div>
     ` : ""}
-    ${currentUser && game.is_member && !isGameMaster ? `
-      <div class="game-detail__section">
-        <strong>${currentHero ? "Мой персонаж" : "Создать персонажа"}</strong>
-        <form id="game-hero-form" class="games-form">
-          <label>Имя героя<input name="hero_name" maxlength="80" value="${escapeHtml(heroName)}" required /></label>
-          <label>Класс<input name="hero_class" maxlength="60" value="${escapeHtml(heroClass)}" /></label>
-          <label>Раса<input name="race" maxlength="60" value="${escapeHtml(heroRace)}" /></label>
-          ${currentHero ? "" : `<div class="game-stat-grid">${statInputs()}</div>`}
-          <button class="button button--primary" type="submit">Сохранить героя</button>
+    ${currentUser && (game.is_member || canJoin) && !isGameMaster ? `
+      <div class="game-detail__section" id="game-hero-section">
+        <strong>${currentHero ? "Мой персонаж" : "Создание персонажа"}</strong>
+        ${canJoin && !currentHero ? "<p>Чтобы вступить в приключение, сначала создай персонажа. Ведущий комнаты исключение — ему герой не нужен.</p>" : ""}
+        <form id="game-hero-form" class="games-form game-hero-create-form">
+          <div class="game-hero-account"><span>НИК АККАУНТА BIBLIO</span><strong>${escapeHtml(currentUser.display_name || currentUser.username || "Игрок")}</strong><small>Подставлен автоматически из твоего профиля</small></div>
+          <label>Имя героя<input name="hero_name" maxlength="80" value="${escapeHtml(heroName)}" placeholder="Например, Элиан Серебряный Лист" required /></label>
+          <label>Раса <small>Выбери одну из 70 рас</small><select name="race" required>${races.map((race) => `<option value="${escapeHtml(race)}" ${heroRace === race ? "selected" : ""}>${escapeHtml(race)}</option>`).join("")}</select></label>
+          <p class="game-hero-random-note">✦ Характеристики и очки навыков будут распределены случайно при создании. Повторно они не перебрасываются.</p>
+          <button class="button button--primary" type="submit">${currentHero ? "Сохранить имя и расу" : "✦ Создать персонажа"}</button>
         </form>
       </div>
     ` : ""}
-    ${canJoin && game.access !== "public" ? `
+    ${canJoin && game.access !== "public" && !currentHero ? `<div class="game-detail__section"><strong>Вступление пока закрыто</strong><p>Сохрани героя выше — после этого появится форма входа.</p></div>` : ""}
+    ${canJoin && game.access !== "public" && currentHero ? `
       <div class="game-detail__section">
         <strong>Вступить в комнату</strong>
         <form id="game-join-form" class="games-form">
@@ -2418,7 +2604,7 @@ function renderGameDetail(game) {
         </form>
       </div>
     ` : ""}
-    ${currentUser && Number(game.owner_id) === Number(currentUser.id) ? `
+    ${!isSoloAdventure && currentUser && Number(game.owner_id) === Number(currentUser.id) ? `
       <div class="game-detail__section">
         <strong>Провести сессию</strong>
         <form id="game-session-form" class="games-form">
@@ -2432,14 +2618,144 @@ function renderGameDetail(game) {
         </form>
       </div>
     ` : ""}
-    <div class="game-detail__section game-detail__actions">
-      ${canJoin && game.access === "public" ? `<button class="button button--primary" type="button" data-game-action="join">Вступить</button>` : ""}
-      ${canLeave ? `<button class="button button--secondary" type="button" data-game-action="leave">Покинуть</button>` : ""}
-      ${currentUser && Number(game.owner_id) === Number(currentUser.id) ? `<button class="button button--secondary" type="button" data-game-action="refresh">Обновить</button>` : ""}
-    </div>
-  `;
 
-  panel.querySelector('[data-game-action="back"]')?.addEventListener("click", () => {
+  `;
+  if (isSoloAdventure) {
+    panel.querySelector(".game-combat")?.remove();
+    panel.querySelector("#game-session-form")?.closest(".game-detail__section")?.remove();
+    const sessionsHeading = [...panel.querySelectorAll(".game-detail__section > strong")].find((node) => node.textContent.trim() === "Недавние сессии");
+    sessionsHeading?.closest(".game-detail__section")?.remove();
+    panel.querySelectorAll("[data-solo-choice]").forEach((button) => button.addEventListener("click", async () => {
+      panel.querySelectorAll("[data-solo-choice]").forEach((item) => { item.disabled = true; });
+      try {
+        await api("/api/games/" + game.id + "/story", { method: "POST", body: JSON.stringify({ choice_id: button.dataset.soloChoice }) });
+        const refreshed = await api("/api/games/" + game.id);
+        renderGameDetail(refreshed.game);
+      } catch (error) {
+        showToast(error.message);
+        panel.querySelectorAll("[data-solo-choice]").forEach((item) => { item.disabled = false; });
+      }
+    }));
+  }
+  const introText = panel.querySelector(":scope > p");
+  const detailList = panel.querySelector(":scope > .game-detail-list");
+  if (introText || detailList) {
+    const summary = createElement("section", "dnd-play-summary");
+    summary.setAttribute("aria-label", "Сводка игровой комнаты");
+    if (introText) summary.append(introText);
+    if (detailList) summary.append(detailList);
+    panel.insertBefore(summary, panel.querySelector(":scope > .game-detail__section"));
+  }
+
+  const dndAreaSpecs = [
+    { key: "gm", label: "Панель ведущего", icon: "♛", match: /панель ведущего/i },
+    { key: "progress", label: "Прогресс", icon: "✦", match: /лидерборд|прогресс|уровень/i },
+    { key: "party", label: "Персонажи", icon: "♙", match: /герои|персонаж/i },
+    { key: "dice", label: "Кубики", icon: "⚄", match: /кубик|бросок/i },
+    { key: "combat", label: "Сражение", icon: "⚔", match: /боевая сцена|сражение|бой/i },
+    { key: "journal", label: "Журнал", icon: "▤", match: /сессии|журнал/i },
+    { key: "access", label: "Доступ", icon: "⌑", match: /код доступа|вступить в комнату/i },
+    { key: "hero", label: "Мой герой", icon: "♟", match: /мой персонаж|создать персонажа/i },
+    { key: "session", label: "Сессия", icon: "✎", match: /провести сессию/i },
+  ];
+  const detailSections = [...panel.querySelectorAll(":scope > .game-detail__section")];
+  const usedKeys = new Set();
+  const sectionEntries = detailSections.map((section, index) => {
+    const heading = section.querySelector(":scope > strong, :scope > .game-combat__heading strong, :scope > .dnd-gm-dashboard__heading strong");
+    const headingText = (heading?.textContent || "").trim();
+    let spec = dndAreaSpecs.find((item) => item.match.test(headingText));
+    if (!spec) spec = { key: "extra-" + index, label: headingText || "Дополнительно", icon: "·" };
+    let key = spec.key;
+    if (usedKeys.has(key)) key = key + "-" + index;
+    usedKeys.add(key);
+    const entry = { ...spec, key, section };
+    section.id = "dnd-area-" + key;
+    section.dataset.dndArea = key;
+    section.classList.add("dnd-play-card");
+    if (["party", "combat", "journal", "session"].includes(spec.key)) section.classList.add("dnd-play-card--wide");
+    return entry;
+  });
+  const playNav = createElement("nav", "dnd-play-nav");
+  playNav.setAttribute("aria-label", "Разделы игрового стола");
+  const navLinks = [];
+  sectionEntries.forEach(({ key, label, icon, section }, index) => {
+    const link = createElement("a", index === 0 ? "is-active" : "");
+    link.href = "#dnd-area-" + key;
+    link.setAttribute("aria-controls", section.id);
+    if (index === 0) link.setAttribute("aria-current", "location");
+    link.append(createElement("span", "dnd-play-nav__icon", icon), createElement("span", "", label));
+    link.addEventListener("click", () => {
+      playNav.querySelectorAll("a").forEach((item) => {
+        const active = item === link;
+        item.classList.toggle("is-active", active);
+        if (active) item.setAttribute("aria-current", "location");
+        else item.removeAttribute("aria-current");
+      });
+    });
+    navLinks.push(link);
+    playNav.append(link);
+  });
+  const playGrid = createElement("div", "dnd-play-grid");
+  detailSections.forEach((section) => playGrid.append(section));
+  panel.append(playNav, playGrid);
+
+  if ("IntersectionObserver" in window && sectionEntries.length) {
+    panel._dndSectionObserver = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((first, second) => second.intersectionRatio - first.intersectionRatio)[0];
+      if (!visible) return;
+      const activeKey = visible.target.dataset.dndArea;
+      navLinks.forEach((link) => {
+        const active = link.getAttribute("href") === "#dnd-area-" + activeKey;
+        link.classList.toggle("is-active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    }, { rootMargin: "-18% 0px -62% 0px", threshold: [0, 0.15, 0.35, 0.6] });
+    sectionEntries.forEach(({ section }) => panel._dndSectionObserver.observe(section));
+  }
+  wrapDndWorkspace(panel, title, "rooms");
+
+  if (isGameMaster) {
+    const sceneInput = panel.querySelector("[data-gm-scene]");
+    const notesInput = panel.querySelector("[data-gm-notes]");
+    const saveStatus = panel.querySelector("[data-gm-save-status]");
+    const savePrivateNotes = () => {
+      try {
+        localStorage.setItem(gmSceneKey, sceneInput?.value || "");
+        localStorage.setItem(gmNotesKey, notesInput?.value || "");
+        if (saveStatus) saveStatus.textContent = "Сохранено на этом устройстве · " + new Date().toLocaleTimeString("ru-RU", {hour:"2-digit",minute:"2-digit"});
+      } catch {
+        if (saveStatus) saveStatus.textContent = "Браузер не разрешил сохранить заметки. Скопируй их отдельно.";
+      }
+    };
+    sceneInput?.addEventListener("input", savePrivateNotes);
+    notesInput?.addEventListener("input", savePrivateNotes);
+    const xpForm = panel.querySelector("#game-gm-xp-form");
+    xpForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(xpForm);
+      const amount = Number(data.get("amount"));
+      if (!Number.isInteger(amount) || amount < 1 || amount > 5000) {
+        showToast("Количество XP должно быть от 0 до 5000");
+        return;
+      }
+      try {
+        await api("/api/games/" + game.id + "/xp", {
+          method: "POST",
+          body: JSON.stringify({ user_id: Number(data.get("user_id")), amount, reason: String(data.get("reason") || "Награда").trim() }),
+        });
+        const refreshedGame = await api("/api/games/" + game.id);
+        renderGameDetail(refreshedGame.game);
+        showToast("Опыт выдан персонажу");
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+  }
+
+    panel.querySelector('[data-game-action="back"]')?.addEventListener("click", () => {
     const gamePath = game.catalog_game_slug
       ? `/games/${encodeURIComponent(game.catalog_game_slug)}`
       : "/games";
@@ -2521,6 +2837,15 @@ function renderGameDetail(game) {
     }
   });
 
+  const createHeroButton = panel.querySelector('[data-game-action="create-hero"]');
+  if (createHeroButton) {
+    createHeroButton.addEventListener("click", () => {
+      const heroSection = panel.querySelector("#game-hero-section");
+      heroSection?.scrollIntoView({ behavior: "smooth", block: "center" });
+      heroSection?.querySelector('input[name="hero_name"]')?.focus({ preventScroll: true });
+    });
+  }
+
   const joinButton = panel.querySelector('[data-game-action="join"]');
   if (joinButton) {
     joinButton.addEventListener("click", async () => {
@@ -2574,15 +2899,6 @@ function renderGameDetail(game) {
     });
   }
 
-  const refreshButton = panel.querySelector('[data-game-action="refresh"]');
-  if (refreshButton) {
-    refreshButton.addEventListener("click", async () => {
-      const refreshedGame = await api(`/api/games/${game.id}`);
-      renderGameDetail(refreshedGame.game);
-      showToast("Комната обновлена");
-    });
-  }
-
   const regenerateCodeButton = panel.querySelector('[data-game-action="regenerate-code"]');
   if (regenerateCodeButton) {
     regenerateCodeButton.addEventListener("click", async () => {
@@ -2605,14 +2921,8 @@ function renderGameDetail(game) {
       try {
         const payload = {
           name: formData.get("hero_name") || "",
-          class_name: formData.get("hero_class") || "",
           race: formData.get("race") || "",
         };
-        if (!currentHero) {
-          GAME_STAT_FIELDS.forEach((field) => {
-            payload[field.key] = Number(formData.get(field.key));
-          });
-        }
         const result = await api(`/api/games/${game.id}/characters`, { method: "POST", body: JSON.stringify(payload) });
         if (result.character) {
           const refreshedGame = await api(`/api/games/${game.id}`);
@@ -2735,10 +3045,42 @@ function renderGameDetail(game) {
   const dicePanel = panel.querySelector(".game-dice");
   if (dicePanel) {
     let selectedSides = 20;
+    let selectedMode = "normal";
     let rolling = false;
     const face = dicePanel.querySelector(".game-dice__face");
     const result = dicePanel.querySelector(".game-dice__result");
     const rollButton = dicePanel.querySelector("[data-dice-roll]");
+    const modifierInput = dicePanel.querySelector("[data-dice-modifier]");
+    const historyNode = dicePanel.querySelector("[data-dice-history]");
+    const historyKey = "biblio-dnd-roll-history-" + game.id;
+    let history = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey) || "[]");
+      if (Array.isArray(saved)) history = saved.slice(0, 12);
+    } catch { history = []; }
+    const randomDie = (sides) => {
+      if (globalThis.crypto?.getRandomValues) {
+        const limit = Math.floor(0x100000000 / sides) * sides;
+        const randomValue = new Uint32Array(1);
+        do { globalThis.crypto.getRandomValues(randomValue); } while (randomValue[0] >= limit);
+        return (randomValue[0] % sides) + 1;
+      }
+      return Math.floor(Math.random() * sides) + 1;
+    };
+    const renderHistory = () => {
+      if (!historyNode) return;
+      historyNode.replaceChildren();
+      if (!history.length) {
+        historyNode.append(createElement("p", "game-dice__history-empty", "Здесь появятся последние броски на этом устройстве."));
+        return;
+      }
+      history.forEach((entry) => {
+        const item = createElement("div", "game-dice__history-item");
+        item.append(createElement("span", "", entry.label), createElement("strong", "", String(entry.total)), createElement("small", "", entry.time));
+        historyNode.append(item);
+      });
+    };
+    renderHistory();
     dicePanel.querySelectorAll("[data-die-sides]").forEach((button) => {
       button.addEventListener("click", () => {
         selectedSides = Number(button.dataset.dieSides);
@@ -2747,35 +3089,49 @@ function renderGameDetail(game) {
           option.classList.toggle("is-selected", selected);
           option.setAttribute("aria-pressed", String(selected));
         });
-        rollButton.textContent = `Бросить d${selectedSides}`;
+        rollButton.textContent = "Бросить d" + selectedSides;
+      });
+    });
+    dicePanel.querySelectorAll("[data-dice-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectedMode = button.dataset.diceMode;
+        dicePanel.querySelectorAll("[data-dice-mode]").forEach((option) => {
+          const selected = option === button;
+          option.classList.toggle("is-selected", selected);
+          option.setAttribute("aria-pressed", String(selected));
+        });
       });
     });
     rollButton.addEventListener("click", () => {
       if (rolling) return;
+      const modifier = Number(modifierInput?.value || 0);
+      if (!Number.isInteger(modifier) || modifier < -30 || modifier > 30) {
+        showToast("Модификатор должен быть от −30 до +30");
+        return;
+      }
       rolling = true;
       rollButton.disabled = true;
       result.textContent = "Кубик катится…";
       face.classList.remove("is-rolling");
       void face.offsetWidth;
       face.classList.add("is-rolling");
-      let value;
-      if (globalThis.crypto?.getRandomValues) {
-        const limit = Math.floor(0x100000000 / selectedSides) * selectedSides;
-        const randomValue = new Uint32Array(1);
-        do {
-          globalThis.crypto.getRandomValues(randomValue);
-        } while (randomValue[0] >= limit);
-        value = (randomValue[0] % selectedSides) + 1;
-      } else {
-        value = Math.floor(Math.random() * selectedSides) + 1;
-      }
+      const rolls = selectedMode === "normal" ? [randomDie(selectedSides)] : [randomDie(selectedSides), randomDie(selectedSides)];
+      const value = selectedMode === "advantage" ? Math.max(...rolls) : selectedMode === "disadvantage" ? Math.min(...rolls) : rolls[0];
+      const total = value + modifier;
+      const modifierLabel = modifier > 0 ? " + " + modifier : modifier < 0 ? " − " + Math.abs(modifier) : "";
+      const modeLabel = selectedMode === "advantage" ? " · преимущество" : selectedMode === "disadvantage" ? " · помеха" : "";
+      const rollLabel = "d" + selectedSides + (rolls.length > 1 ? " [" + rolls.join(", ") + "]" : "") + modifierLabel + modeLabel;
       window.setTimeout(() => {
         face.classList.remove("is-rolling");
-        face.textContent = String(value);
-        result.textContent = `Результат броска d${selectedSides}: ${value}`;
+        face.textContent = String(total);
+        result.textContent = "Бросок " + rollLabel + " = " + total + (selectedSides === 20 && value === 20 ? " · критический успех!" : selectedSides === 20 && value === 1 ? " · критический провал!" : "");
+        history.unshift({ label: rollLabel, total, time: new Date().toLocaleTimeString("ru-RU", {hour:"2-digit",minute:"2-digit"}) });
+        history = history.slice(0, 12);
+        try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch {}
+        renderHistory();
         rolling = false;
         rollButton.disabled = false;
-      }, 850);
+      }, 650);
     });
   }
 
@@ -2819,6 +3175,8 @@ async function createGameRoom(event) {
     access: formData.get("access") || "public",
     join_code: formData.get("join_code") || "",
     catalog_game_slug: activeCatalogGameSlug,
+    game_mode: formData.get("game_mode") || "gm",
+    scenario_id: formData.get("scenario_id") || "ashfall",
   };
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
@@ -2861,7 +3219,6 @@ async function joinPrivateGame(event) {
   }
 }
 
-
 async function renderCommunityPeople(search = "") {
   const list = document.querySelector("#community-people");
   const empty = document.querySelector("#community-empty");
@@ -2898,6 +3255,9 @@ async function renderCommunityPeople(search = "") {
       stats.append(followers, following);
       const actions = createElement("div", "community-person-actions");
       if (!person.is_self) {
+        const report = createElement("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+        actions.append(report);
         const button = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
         button.type = "button";
         button.addEventListener("click", async () => {
@@ -3021,6 +3381,97 @@ async function renderCommunityNotifications() {
   }
 }
 
+function openPublicPhotoViewer(photos, initialIndex = 0) {
+  if (!Array.isArray(photos) || !photos.length) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "public-photo-viewer";
+  dialog.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  const topbar = createElement("div", "public-photo-viewer__topbar");
+  const brand = createElement("span", "public-photo-viewer__brand", "Biblio / Фотографии");
+  const close = createElement("button", "public-photo-viewer__close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Закрыть просмотр");
+  topbar.append(brand, close);
+  const frame = createElement("div", "public-photo-viewer__frame");
+  const previous = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--previous", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Предыдущая фотография");
+  const next = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--next", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "Следующая фотография");
+  const image = document.createElement("img");
+  image.className = "public-photo-viewer__image";
+  image.decoding = "async";
+  const loading = createElement("span", "public-photo-viewer__loading", "Загружаем фотографию…");
+  frame.append(loading, image, previous, next);
+  const caption = createElement("div", "public-photo-viewer__caption");
+  const textBlock = createElement("div", "public-photo-viewer__text");
+  const title = createElement("strong", "public-photo-viewer__title");
+  const description = createElement("p", "public-photo-viewer__description");
+  textBlock.append(title, description);
+  const counter = createElement("span", "public-photo-viewer__counter");
+  caption.append(textBlock, counter);
+  const strip = createElement("div", "public-photo-viewer__thumbnails");
+  strip.setAttribute("aria-label", "Все фотографии");
+  const hint = createElement("span", "public-photo-viewer__hint", "← → для переключения · Esc для выхода");
+  photos.forEach((photo, photoIndex) => {
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "public-photo-viewer__thumbnail";
+    thumb.setAttribute("aria-label", `Открыть фотографию ${photoIndex + 1}`);
+    const thumbImage = document.createElement("img");
+    thumbImage.src = photo.thumbnail_url || photo.image_url || "";
+    thumbImage.alt = "";
+    thumbImage.loading = "lazy";
+    thumb.append(thumbImage);
+    thumb.addEventListener("click", () => { index = photoIndex; render(); });
+    strip.append(thumb);
+  });
+  dialog.append(topbar, frame, caption, strip, hint);
+  document.body.append(dialog);
+  let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
+  let touchStartX = 0;
+  const render = () => {
+    const photo = photos[index];
+    loading.hidden = false;
+    image.classList.remove("is-loaded");
+    image.onload = () => { loading.hidden = true; image.classList.add("is-loaded"); };
+    image.onerror = () => { loading.textContent = "Не удалось загрузить фотографию"; loading.hidden = false; };
+    image.src = photo.image_url || photo.thumbnail_url || "";
+    image.alt = photo.title || "Опубликованная фотография";
+    title.textContent = photo.title || "Без названия";
+    description.textContent = photo.description || photo.category || "";
+    description.hidden = !description.textContent;
+    counter.textContent = `${String(index + 1).padStart(2, "0")} / ${String(photos.length).padStart(2, "0")}`;
+    previous.disabled = photos.length < 2;
+    next.disabled = photos.length < 2;
+    [...strip.children].forEach((thumb, thumbIndex) => {
+      thumb.classList.toggle("is-active", thumbIndex === index);
+      thumb.setAttribute("aria-current", thumbIndex === index ? "true" : "false");
+    });
+    strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  };
+  const closeViewer = () => { if (dialog.open) dialog.close(); };
+  previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
+  next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
+  close.addEventListener("click", closeViewer);
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeViewer(); });
+  frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
+  frame.addEventListener("touchend", (event) => {
+    const delta = (event.changedTouches[0]?.clientX || 0) - touchStartX;
+    if (Math.abs(delta) < 45 || photos.length < 2) return;
+    if (delta > 0) previous.click(); else next.click();
+  }, { passive: true });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
+    if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
+  });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  render();
+  dialog.showModal();
+  close.focus();
+}
+
 async function renderPublicProfile() {
   const match = location.pathname.match(/^\/users\/(\d+)$/);
   const content = document.querySelector("#public-profile-content");
@@ -3031,6 +3482,8 @@ async function renderPublicProfile() {
   try {
     const result = await api(`/api/users/${match[1]}`);
     const person = result.user;
+    const photographerResult = await api("/api/photographers/" + person.id).catch(() => ({ photos: [] }));
+    const publishedPhotos = Array.isArray(photographerResult.photos) ? photographerResult.photos : [];
     content.replaceChildren();
     const card = createElement("article", "public-profile-card");
     const avatar = createElement("span", "public-profile-avatar");
@@ -3056,6 +3509,9 @@ async function renderPublicProfile() {
     });
     info.append(stats);
     if (!person.is_self) {
+      const actions = createElement("div", "public-profile-actions");
+      const report = createElement("button","button button--secondary","Пожаловаться на аккаунт");report.type="button";
+      report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
       const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
       follow.type = "button";
       follow.addEventListener("click", async () => {
@@ -3067,39 +3523,92 @@ async function renderPublicProfile() {
           await renderPublicProfile();
         } catch (error) { showToast(error.message); follow.disabled = false; }
       });
-      info.append(follow);
+      actions.append(report, follow);
+      info.append(actions);
     } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
     card.append(avatar, info);
     content.append(card);
 
     const works = createElement("section", "public-profile-works");
-    const worksHeading = createElement("div", "section-heading");
-    worksHeading.append(
-      createElement("div", "", ""),
-    );
-    const worksTitle = createElement("h2", "", "Опубликованные книги");
-    worksHeading.replaceChildren(worksTitle);
-    works.append(worksHeading);
     const books = Array.isArray(person.books) ? person.books : [];
+    const tabs = createElement("div", "public-profile-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Публикации пользователя");
+    const booksTab = createElement("button", "public-profile-tab is-active", "Опубликованные книги");
+    const photosTab = createElement("button", "public-profile-tab", "Опубликованные фотографии");
+    [booksTab, photosTab].forEach((tab) => {
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", tab === booksTab ? "true" : "false");
+    });
+    const booksPanel = createElement("div", "public-profile-tab-panel");
+    booksPanel.setAttribute("role", "tabpanel");
+    const photosPanel = createElement("div", "public-profile-tab-panel");
+    photosPanel.setAttribute("role", "tabpanel");
+    booksTab.append(createElement("span", "public-profile-tab-count", String(books.length)));
+    photosTab.append(createElement("span", "public-profile-tab-count", String(publishedPhotos.length)));
     if (books.length) {
       const grid = createElement("div", "public-profile-book-grid");
       books.forEach((book) => {
-        const item = createElement("article", "public-profile-book");
-        item.append(
-          createElement("span", "eyebrow", book.genre || "Книга"),
-          createElement("h3", "", book.title || "Без названия"),
-          createElement("p", "public-profile-book-author", book.author || person.display_name),
-          createElement("p", "public-profile-book-description", book.description || "Автор пока не добавил описание."),
-        );
-        const meta = createElement("small", "public-profile-book-meta",
-          [book.age_rating, book.page_count ? book.page_count + " стр." : ""].filter(Boolean).join(" · "));
-        if (meta.textContent) item.append(meta);
+        const item = createCatalogCard({ ...book, author: book.author || person.display_name });
+        item.classList.add("public-profile-catalog-card");
+        item.querySelector(".heart-button")?.remove();
+        item.addEventListener("click", () => {
+          openBookById(book.id, true).catch((error) => showToast(error.message));
+        });
+        item.addEventListener("keydown", (event) => {
+          if (event.target === item && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openBookById(book.id, true).catch((error) => showToast(error.message));
+          }
+        });
+        item.tabIndex = 0;
+        item.setAttribute("aria-label", `Открыть книгу «${book.title || "Без названия"}»`);
         grid.append(item);
       });
-      works.append(grid);
+      booksPanel.append(grid);
     } else {
-      works.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
+      booksPanel.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
     }
+    if (publishedPhotos.length) {
+      const grid = createElement("div", "public-profile-photo-grid");
+      publishedPhotos.forEach((photo, photoIndex) => {
+        const item = createElement("article", "public-profile-photo");
+        const button = createElement("button", "public-profile-photo__image");
+        button.type = "button";
+        button.setAttribute("aria-label", "Открыть фотографию: " + (photo.title || "Без названия"));
+        const image = document.createElement("img");
+        image.src = photo.thumbnail_url || photo.image_url;
+        image.alt = photo.title || "Фотография пользователя";
+        image.loading = "lazy";
+        button.append(image);
+        button.addEventListener("click", () => openPublicPhotoViewer(publishedPhotos, photoIndex));
+        item.append(button);
+        const details = createElement("div", "public-profile-photo__details");
+        details.append(
+          createElement("h3", "", photo.title || "Без названия"),
+          createElement("p", "", photo.description || photo.category || "Опубликованная фотография"),
+        );
+        item.append(details);
+        grid.append(item);
+      });
+      photosPanel.append(grid);
+    } else {
+      photosPanel.append(createElement("p", "community-empty", "Пока нет опубликованных фотографий."));
+    }
+    const activateTab = (showPhotos) => {
+      booksTab.classList.toggle("is-active", !showPhotos);
+      photosTab.classList.toggle("is-active", showPhotos);
+      booksTab.setAttribute("aria-selected", showPhotos ? "false" : "true");
+      photosTab.setAttribute("aria-selected", showPhotos ? "true" : "false");
+      booksPanel.hidden = showPhotos;
+      photosPanel.hidden = !showPhotos;
+    };
+    booksTab.addEventListener("click", () => activateTab(false));
+    photosTab.addEventListener("click", () => activateTab(true));
+    tabs.append(booksTab, photosTab);
+    works.append(tabs, booksPanel, photosPanel);
+    photosPanel.hidden = true;
     content.append(works);
 
     if (location.hash === "#followers" || location.hash === "#following") {
@@ -3140,10 +3649,13 @@ async function loadPublicProfileConnections(userId, kind) {
 function applyPageLayout() {
   const routes = {
     "/community": "community",
+    "/search": "search",
     "/": "home",
     "/catalog": "catalog",
     "/authors": "authors",
     "/photographers": "photographers",
+    "/photographers/create": "photographers-create",
+    "/admin": "admin",
     "/club": "club",
     "/games": "games",
     "/library": "library",
@@ -3157,12 +3669,15 @@ function applyPageLayout() {
     catalog: ["#genres", "#popular"],
     authors: ["#authors"],
     photographers: ["#photographers-page"],
+    "photographers-create": ["#photographers-create-page"],
+    admin: ["#admin-page"],
     club: ["#club", ".newsletter"],
     games: ["#games-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
     settings: ["#settings-page"],
     community: ["#community-page"],
     profile: ["#public-profile-page"],
+    search: ["#global-search-page"],
   };
   const currentUserIsLoggedIn = Boolean(currentUser);
 
@@ -3174,7 +3689,10 @@ function applyPageLayout() {
   }
   document.querySelectorAll("main > section").forEach((section) => {
     const shouldShow = visibleSections[page].some((selector) => section.matches(selector));
-    if (section.id === "my-library") {
+    if (section.id === "reading-library") {
+      // The reader shelf belongs exclusively to the personal library route.
+      section.hidden = page !== "library";
+    } else if (section.id === "my-library") {
       section.hidden = page !== "library" || !currentUserIsLoggedIn;
     } else if (section.id === "library-login-page") {
       section.hidden = page !== "library" || currentUserIsLoggedIn;
@@ -3183,7 +3701,7 @@ function applyPageLayout() {
     }
   });
   document.querySelectorAll("[data-page-link]").forEach((link) => {
-    if (link.dataset.pageLink === page) link.setAttribute("aria-current", "page");
+    if (link.dataset.pageLink === page || (page === "photographers-create" && link.dataset.pageLink === "photographers")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
 
@@ -3192,14 +3710,19 @@ function applyPageLayout() {
     catalog: "Каталог книг — Biblio",
     authors: "Авторы — Biblio",
     photographers: "Фотографы — Biblio",
+    "photographers-create": "Создание публикаций — Фотографы Biblio",
     club: "Книжный клуб — Biblio",
     games: "Каталог игр — Biblio",
     library: "Моя библиотека — Biblio",
     settings: "Настройки — Biblio",
     community: "Сообщество — Biblio",
     profile: "Профиль участника — Biblio",
+    search: "Поиск — Biblio",
   };
   document.title = pageTitles[page];
+
+  // All Biblio sections share the same official favicon from index.html.
+
   if (page === "settings" && location.hash) {
     requestAnimationFrame(() => {
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -3645,6 +4168,19 @@ authForm.addEventListener("submit", async (event) => {
     }
     currentUser = result.user;
     updateAccountUI();
+    if (currentUser) {
+      try {
+        await api("/api/admin/me");
+        document.querySelector("#admin-panel-link").hidden = false;
+        if (location.pathname === "/admin") await loadAdminPage();
+      } catch (adminError) {
+        document.querySelector("#admin-panel-link").hidden = true;
+        if (location.pathname === "/admin") showAdminAccessDenied(adminError.message);
+      }
+    } else if (location.pathname === "/admin") {
+      showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+    }
+
     closeDialog(authDialog);
     authForm.reset();
     resetBookForm();
@@ -3955,27 +4491,14 @@ document.querySelector("#password-form").addEventListener("submit", async (event
   }
 });
 
-document.querySelector("#newsletter-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const email = document.querySelector("#email");
-  const message = document.querySelector("#newsletter-message");
-  try {
-    await api("/api/newsletter", {
-      method: "POST",
-      body: JSON.stringify({ email: email.value }),
-    });
-    message.textContent = "Готово! Ты подписан на книжные новости.";
-    email.value = "";
-  } catch (error) {
-    message.textContent = error.message;
-  }
-});
-
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     event.preventDefault();
-    if (window.matchMedia("(max-width: 760px)").matches) searchBox.classList.add("is-open");
-    searchInput.focus();
+    if (location.pathname === "/search") {
+      document.querySelector("#global-search-input")?.focus();
+    } else {
+      location.assign("/search");
+    }
   }
 });
 
@@ -4058,6 +4581,11 @@ async function refreshPhotographers() {
       const open = photographerNode("button", "button button--secondary", "Портфолио"); open.type="button";
       open.addEventListener("click", () => openPhotographer(person.user_id));
       actions.append(open);
+      if(currentUser && Number(currentUser.id)!==Number(person.user_id)){
+        const report=photographerNode("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.user_id,"аккаунте «"+(person.display_name||"Фотограф")+"»"));
+        actions.append(report);
+      }
       if (currentUser && Number(currentUser.id) !== Number(person.user_id)) {
         const follow = photographerNode("button", "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
         follow.type="button";
@@ -4104,6 +4632,9 @@ function renderPhotographerPhoto(photo, owner) {
   if(photo.description) body.append(photographerNode("p","",photo.description));
   if(Array.isArray(photo.tags) && photo.tags.length) body.append(photographerNode("small","",photo.tags.map(x=>"#"+x).join(" ")));
   const actions=photographerNode("div","photographer-photo-card__actions");
+  const reportPhoto=photographerNode("button","button button--secondary","Пожаловаться");reportPhoto.type="button";
+  reportPhoto.addEventListener("click",()=>openTargetReport("photo",photo.id,"фотографии «"+(photo.title||"Без названия")+"»"));
+  actions.append(reportPhoto);
   if(currentUser) {
     [["like","♡ Нравится"],["favorite","☆ В избранное"]].forEach(([kind,label])=>{
       const b=photographerNode("button","button button--secondary",label); b.type="button";
@@ -4142,8 +4673,10 @@ async function showPhotographerComments(card, photoId) {
     form.addEventListener("submit",async(e)=>{e.preventDefault();try{await api("/api/photographers/photos/"+photoId+"/comments",{method:"POST",body:JSON.stringify({body:input.value})});input.value="";await load();}catch(err){showToast(err.message);}});
     panel.append(form);
   }
-  const commentHost=card.querySelector(".photographer-photo-card__body, .photographer-feed-card__body");
-  if(commentHost) commentHost.append(panel);
+  const commentHost = card.matches(".photographers-photo-view__comments")
+    ? card
+    : card.querySelector(".photographer-photo-card__body, .photographer-feed-card__body");
+  if (commentHost) commentHost.append(panel);
   async function load(){const r=await api("/api/photographers/photos/"+photoId+"/comments");list.replaceChildren();if(!r.comments.length)list.append(photographerNode("small","","Пока нет комментариев."));r.comments.forEach(x=>{const item=photographerNode("p","",x.display_name+": "+x.body);list.append(item);});}
   await load();
 }
@@ -4167,11 +4700,11 @@ async function compressPhotographerImage(file) {
   return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Не удалось прочитать файл."));reader.readAsDataURL(blob);});
 }
 
-document.querySelector("#photographers-edit-toggle")?.addEventListener("click",()=>{
+function openPhotographersWorkspace() {
   if(!currentUser){openDialog("auth-dialog");return;}
-  const panel=document.querySelector("#photographers-workspace");panel.hidden=!panel.hidden;
-  if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"start"});
-});
+  window.location.assign("/photographers/create");
+}
+document.querySelector("#photographers-edit-toggle")?.addEventListener("click",openPhotographersWorkspace);
 document.querySelector("#photographers-gallery-back")?.addEventListener("click",()=>{document.querySelector("#photographers-gallery").hidden=true;activePhotographerId=null;});
 document.querySelector("#photographers-profile-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const message=document.querySelector("#photographers-profile-message");const data=Object.fromEntries(new FormData(form));
@@ -4186,76 +4719,139 @@ document.querySelector("#photographers-album-form")?.addEventListener("submit",a
 });
 
 
-async function refreshPhotographerFeed() {
-  const feed = document.querySelector("#photographers-home-feed");
-  if (!feed) return;
-  feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…"));
-  try {
-    const result = await api("/api/photographers/feed?limit=8");
-    const photos = result.photos || [];
-    feed.replaceChildren();
-    if (!photos.length) {
-      const empty = photographerNode("div","photographers-feed-empty");
-      empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));
-      empty.append(photographerNode("p","","Создай портфолио и поделись своим первым кадром с сообществом Biblio."));
-      const link = photographerNode("a","button button--primary","Опубликовать фотографию ↗");
-      link.href="/photographers"; empty.append(link); feed.append(empty); return;
-    }
-    photos.forEach((photo) => {
-      const card = photographerNode("article","photographer-feed-card");
-      const author = photographerNode("div","photographer-feed-card__author");
-      const avatar = photographerNode("span","photographer-feed-card__avatar");
-      if (photo.avatar_url) {
-        const img=document.createElement("img");img.src=photo.avatar_url;img.alt="";avatar.append(img);
-      } else avatar.textContent=(photo.display_name||"Ф").slice(0,1).toUpperCase();
-      const authorLink=photographerNode("a","photographer-feed-card__author-name",photo.display_name||"Фотограф");
-      authorLink.href="/photographers#photographer/"+photo.user_id;
-      const authorMeta=photographerNode("span","photographer-feed-card__author-meta",photo.specialty||"Фотограф Biblio");
-      const authorText=photographerNode("span","photographer-feed-card__author-text");authorText.append(authorLink,authorMeta);
-      author.append(avatar,authorText);card.append(author);
-      const imageLink=photographerNode("a","photographer-feed-card__image-link");
-      imageLink.href="/photographers#photographer/"+photo.user_id;
-      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
-      imageLink.append(image);card.append(imageLink);
-      const body=photographerNode("div","photographer-feed-card__body");
-      body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"));
-      body.append(photographerNode("h3","",photo.title||"Без названия"));
-      if(photo.description) body.append(photographerNode("p","",photo.description));
-      if(Array.isArray(photo.tags)&&photo.tags.length) body.append(photographerNode("small","photographer-feed-card__tags",photo.tags.map(x=>"#"+x).join(" ")));
-      const actions=photographerNode("div","photographer-feed-card__actions");
-      const like=photographerNode("button","photographer-feed-action",((photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0)));like.type="button";
-      like.setAttribute("aria-pressed",String(Boolean(photo.is_liked)));
-      like.addEventListener("click",async()=>{
-        if(!currentUser){openDialog("auth-dialog");return;}
-        like.disabled=true;
-        try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;like.setAttribute("aria-pressed",String(r.active));}
-        catch(e){showToast(e.message);}finally{like.disabled=false;}
-      });
-      actions.append(like);
-      const favorite=photographerNode("button","photographer-feed-action",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
-      favorite.setAttribute("aria-pressed",String(Boolean(photo.is_favorite)));
-      favorite.addEventListener("click",async()=>{
-        if(!currentUser){openDialog("auth-dialog");return;}
-        favorite.disabled=true;
-        try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";favorite.setAttribute("aria-pressed",String(r.active));}
-        catch(e){showToast(e.message);}finally{favorite.disabled=false;}
-      });
-      actions.append(favorite);
-      const profile=photographerNode("a","photographer-feed-profile-link","Портфолио автора ↗");
-      profile.href="/photographers#photographer/"+photo.user_id;actions.append(profile);
-      body.append(actions);
-      if(currentUser){
-        const comments=photographerNode("button","photographer-feed-comments","Комментарии");comments.type="button";
-        comments.addEventListener("click",()=>showPhotographerComments(card,photo.id));
-        body.append(comments);
-      }
-      card.append(body);feed.append(card);
-    });
-  } catch(error) {
-    feed.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."));
+let photographerFeedCache = [];
+let activePhotographerOriginFeed = null;
+let activePhotographerReturnTarget = null;
+let activePhotographerReturnEditToggle = null;
+let activePhotographerPhotoList = photographerFeedCache;
+let activePhotographerPageScrollY = null;
+
+async function openPhotographerPhotoView(photo, photos = photographerFeedCache, originFeed = null) {
+  const view=document.querySelector("#photographers-photo-view");
+  const visual=document.querySelector("#photographers-photo-view-visual");
+  const authorHost=document.querySelector("#photographers-photo-view-author");
+  const side=document.querySelector("#photographers-photo-view-side");
+  const actions=document.querySelector("#photographers-photo-view-actions");
+  const similar=document.querySelector("#photographers-similar-grid");
+  if(!view||!visual||!authorHost||!side||!actions||!similar)return;
+  if(originFeed)activePhotographerOriginFeed=originFeed;
+  if(!activePhotographerOriginFeed)activePhotographerOriginFeed=document.querySelector("#photographers-page-feed");
+  activePhotographerPhotoList=photos;
+  const origin=activePhotographerOriginFeed;
+  activePhotographerReturnTarget=origin?.id==="photographers-home-feed"
+    ? origin.closest(".photographers-feed-section")
+    : origin?.closest(".photographers-page-feed") || origin?.parentElement;
+  activePhotographerReturnEditToggle=origin?.id==="photographers-page-feed" ? document.querySelector("#photographers-edit-toggle") : null;
+  const main=document.querySelector("main")||document.body;
+  if(view.parentElement!==document.body)document.body.append(view);
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
+  const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
+  if(!view.open) {
+    activePhotographerPageScrollY=window.scrollY;
+    document.documentElement.classList.add("photographers-photo-modal-open");
+    document.body.classList.add("photographers-photo-modal-open");
+    document.body.style.top="-"+activePhotographerPageScrollY+"px";
+    view.showModal();
   }
+  visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
+  const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
+  authorHost.append(author);
+  const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
+  visual.append(image);
+  const details=photographerNode("div","photographers-photo-view__details");
+  if(photo.title)details.append(photographerNode("h1","photographers-photo-view__title",photo.title));
+  if(photo.description)details.append(photographerNode("p","photographers-photo-view__description",photo.description));
+  const tags=(photo.tags||[]).filter(Boolean);
+  if(photo.category||tags.length) {
+    const meta=photographerNode("div","photographers-photo-view__meta");
+    if(photo.category)meta.append(photographerNode("span","photographers-photo-view__category",photo.category));
+    tags.forEach(tag=>meta.append(photographerNode("span","photographers-photo-view__tag","#"+String(tag).replace(/^#/,""))));
+    details.append(meta);
+  }
+  if(details.childElementCount)visual.append(details);
+  const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
+  like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
+  actions.append(like);
+  const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
+  favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
+  actions.append(favorite);
+
+  const commentsCard=photographerNode("div","photographers-photo-view__comments");
+  commentsCard.append(photographerNode("h3","","Комментарии"));
+  const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);
+  commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
+  side.append(commentsCard);
+  const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
+  if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
+  view.scrollTop=0;
 }
 
+function restorePhotographerPhotoOrigin() {
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
+  activePhotographerOriginFeed=null;
+  activePhotographerReturnTarget=null;
+  activePhotographerReturnEditToggle=null;
+  document.documentElement.classList.remove("photographers-photo-modal-open");
+  document.body.classList.remove("photographers-photo-modal-open");
+  document.body.style.top="";
+  if(activePhotographerPageScrollY!==null) {
+    const restoreY=activePhotographerPageScrollY;
+    activePhotographerPageScrollY=null;
+    window.scrollTo(0,restoreY);
+  }
+}
+document.querySelector("#photographers-photo-view")?.addEventListener("close",restorePhotographerPhotoOrigin);
+document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
+  const view=document.querySelector("#photographers-photo-view");
+  if(view?.open)view.close();
+});
+
+async function refreshPhotographerFeed() {
+  const home=document.querySelector("#photographers-home-feed");
+  const page=document.querySelector("#photographers-page-feed");
+  const feeds=[home,page].filter(Boolean);
+  if(!feeds.length)return;
+  const renderFeed=(feed,photos,isPage=false)=>{
+    feed.replaceChildren();
+    if(!photos.length){const empty=photographerNode("div","photographers-feed-empty");empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));empty.append(photographerNode("p","","Поделись первым кадром с сообществом Biblio."));const link=photographerNode("button","button button--primary","Опубликовать фотографию");link.type="button";link.addEventListener("click",openPhotographersWorkspace);empty.append(link);feed.append(empty);return;}
+    photos.forEach(photo=>{
+      const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
+      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
+      card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos,feed));
+      feed.append(card);
+    });
+  };
+  feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…")));
+  const requests=[];
+  if(home)requests.push(api("/api/photographers/feed?limit=8&random=1").then(result=>renderFeed(home,result.photos||[])).catch(error=>home.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  if(page)requests.push(api("/api/photographers/feed?limit=24").then(result=>{photographerFeedCache=result.photos||[];renderFeed(page,photographerFeedCache,true);}).catch(error=>page.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  await Promise.all(requests);
+}
+
+
+function loadPageSpecificAssets(page) {
+  if (page !== "games") return;
+  const path = location.pathname;
+  if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
+    const theme = document.createElement("link");
+    theme.rel = "stylesheet";
+    theme.href = "/dnd-theme.css?v=9";
+    document.head.append(theme);
+  }
+  if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
+    const chess = document.createElement("script");
+    chess.src = "/chess.js?v=12";
+    chess.async = true;
+    window.__biblioChessLoadPromise = new Promise((resolve, reject) => {
+      chess.addEventListener("load", resolve, { once: true });
+      chess.addEventListener("error", () => reject(new Error("Не удалось загрузить шахматный модуль.")), { once: true });
+    });
+    document.head.append(chess);
+  }
+}
 
 async function initialize() {
   loadRegisteredAccountCount();
@@ -4264,13 +4860,34 @@ async function initialize() {
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   applyPageLayout();
+  loadPageSpecificAssets(document.body.dataset.page || "games");
   updateFavoriteButtons();
   try {
     const result = await api("/api/me");
     currentUser = result.user;
     updateAccountUI();
+    const adminNavLink = document.querySelector("#admin-panel-link");
+    if (adminNavLink) {
+      adminNavLink.hidden = true;
+      if (currentUser) {
+        try {
+          await api("/api/admin/me");
+          adminNavLink.hidden = false;
+        } catch (adminError) {
+          adminNavLink.hidden = true;
+        }
+      }
+    }
+    if (location.pathname === "/admin") {
+      if (currentUser) {
+        try { await loadAdminPage(); }
+        catch (adminError) { showAdminAccessDenied(adminError.message); }
+      } else {
+        showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+      }
+    }
     if (location.pathname === "/photographers") {
-      await refreshPhotographers();
+      await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
@@ -4306,6 +4923,336 @@ async function initialize() {
   }
 }
 
+
+function showAdminAccessDenied(message) {
+  const stats = document.querySelector("#admin-stats");
+  const search = document.querySelector("#admin-search-results");
+  const reports = document.querySelector("#admin-reports");
+  if (stats) stats.replaceChildren();
+  if (search) search.replaceChildren(createElement("p","admin-access-denied",message));
+  if (reports) reports.replaceChildren();
+}
+let adminReportsCache = [];
+let adminReportFilter = "new";
+function renderAdminStats(counts) {
+  const target=document.querySelector("#admin-stats"); if(!target)return;
+  target.replaceChildren();
+  [["Пользователи",counts.users,"аккаунтов"],["Книги",counts.books,"публикаций"],["Фотографии",counts.photos,"работ"],["Новые жалобы",counts.reports,"требуют внимания"],["Рассмотрено",counts.reviewed,"жалоб"],["Отклонено",counts.dismissed,"жалоб"]].forEach(([label,value,note])=>{
+    const card=createElement("article","admin-stat-card");
+    card.append(createElement("span","",label),createElement("strong","",String(value ?? 0)),createElement("small","",note));
+    target.append(card);
+  });
+}
+function renderAdminSearch(results) {
+  const target=document.querySelector("#admin-search-results"); if(!target)return;
+  target.replaceChildren();
+  if(!results.length){target.append(createElement("p","admin-empty","Ничего не найдено."));return;}
+  results.forEach(item=>{
+    const row=createElement("article","admin-result");
+    const info=createElement("div","admin-result-info");
+    const kind={user:"Аккаунт",book:"Книга",photo:"Фотография"}[item.type]||item.type;
+    info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
+    if(item.type==="user"){
+      const avatarLink=createElement("a","admin-user-avatar-link");
+      avatarLink.href="/users/"+encodeURIComponent(item.id);
+      avatarLink.setAttribute("aria-label","Открыть профиль "+(item.title||"пользователя"));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(item.title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(item.avatar_url){const image=document.createElement("img");image.src=item.avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      avatarLink.append(avatar);info.prepend(avatarLink);
+    }
+    info.append(createElement("strong","",item.title||"Без названия"));
+    info.append(createElement("small","",item.subtitle||""));
+    row.append(info);
+    if(item.type==="user") { const openProfile=createElement("a","button button--secondary admin-open-profile","Открыть профиль"); openProfile.href="/users/"+encodeURIComponent(item.id); openProfile.setAttribute("aria-label","Открыть профиль пользователя "+(item.title||item.id)); row.append(openProfile); }
+    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
+    remove.type="button";
+    remove.addEventListener("click",async()=>{
+      const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
+      if(!await askForConfirmation("Удалить "+label+" «"+(item.title||"")+"»? Это действие нельзя отменить.","Подтверждение удаления","Удалить"))return;
+      try{
+        await api("/api/admin/"+(item.type==="user"?"users":item.type==="book"?"books":"photos")+"/"+item.id,{method:"DELETE"});
+        showToast("Объект удалён.");
+        await loadAdminPage();
+        const q=document.querySelector("#admin-search-input").value.trim();
+        if(q.length>=2){const data=await api("/api/admin/search?q="+encodeURIComponent(q));renderAdminSearch(data.results);}
+      }catch(error){showToast(error.message);}
+    });
+    row.append(remove);target.append(row);
+  });
+}
+function renderAdminReports() {
+  const target=document.querySelector("#admin-reports");if(!target)return;
+  target.replaceChildren();
+  const reports=adminReportFilter==="all"?adminReportsCache:adminReportsCache.filter(report=>report.status===adminReportFilter);
+  if(!reports.length){target.append(createElement("p","admin-empty",adminReportFilter==="new"?"Новых жалоб нет — очередь чистая.":"В этом разделе пока нет жалоб."));return;}
+  reports.forEach(report=>{
+    const row=createElement("article","admin-report");
+    const details=createElement("div","admin-report-info");
+    const reason={spam:"Спам или мошенничество",abuse:"Оскорбления или травля",copyright:"Нарушение авторских прав",inappropriate:"Неприемлемый контент",fraud:"Обман или вредоносные действия",other:"Другая проблема"}[report.reason]||report.reason;
+    const kind={book:"Книга",photo:"Фотография",user:"Аккаунт",site:"Сайт"}[report.target_type]||"Объект";
+    const statusLabel={new:"Новая",reviewed:"Рассмотрена",dismissed:"Отклонена"}[report.status]||report.status;
+    details.append(createElement("span","admin-report-meta",kind+" · #"+(report.target_id||"—")+" · "+statusLabel));
+    details.append(createElement("strong","",reason));
+    if(report.target_title)details.append(createElement("span","admin-report-target","Объект: "+report.target_title));
+    if(report.target_type==="user"&&report.target_id){
+      const profileLink=createElement("a","admin-report-user-profile");
+      profileLink.href="/users/"+encodeURIComponent(report.target_id);
+      profileLink.setAttribute("aria-label","Открыть профиль пользователя "+(report.target_title||report.target_id));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(report.target_title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(report.target_avatar_url){const image=document.createElement("img");image.src=report.target_avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      profileLink.append(avatar,createElement("span","","Открыть профиль"));
+      details.append(profileLink);
+    }
+    details.append(createElement("p","",report.details||"Описание не добавлено."));
+    details.append(createElement("small","", "Отправитель: "+(report.reporter||("аккаунт #"+report.reporter_id))+" · "+(report.created_at?new Date(report.created_at).toLocaleString("ru-RU"):"Дата не указана")));
+    const controls=createElement("div","admin-report-actions");
+    const locate=createElement("button","button button--secondary","Найти объект");locate.type="button";
+    locate.disabled=report.target_type==="site";
+    locate.addEventListener("click",()=>{
+      const input=document.querySelector("#admin-search-input");input.value=String(report.target_id||"");input.dispatchEvent(new Event("input",{bubbles:true}));
+      document.querySelector("#admin-search-section").scrollIntoView({behavior:"smooth",block:"start"});
+    });
+    controls.append(locate);
+    if(report.status!=="reviewed"){
+      const reviewed=createElement("button","button button--secondary","Рассмотрено");reviewed.type="button";
+      reviewed.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"reviewed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      controls.append(reviewed);
+    }
+    if(report.status!=="dismissed"){
+      const dismiss=createElement("button","button button--secondary","Отклонить");dismiss.type="button";
+      dismiss.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"dismissed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      controls.append(dismiss);
+    }
+    if(["user","book","photo"].includes(report.target_type)){
+      const remove=createElement("button","button button--danger admin-delete","Удалить объект");remove.type="button";
+      remove.addEventListener("click",async()=>{
+        const route={user:"users",book:"books",photo:"photos"}[report.target_type];
+        if(!await askForConfirmation("Удалить объект, на который поступила жалоба? Это действие нельзя отменить.","Удаление по жалобе","Удалить"))return;
+        try{await api("/api/admin/"+route+"/"+report.target_id,{method:"DELETE"});await loadAdminPage();showToast("Объект удалён.");}
+        catch(error){showToast(error.message);}
+      });
+      controls.append(remove);
+    }
+    row.append(details,controls);target.append(row);
+  });
+}
+function renderAdminTopUsers(users, metric) {
+  const target=document.querySelector("#admin-top-users");
+  const count=document.querySelector("#admin-top-count");
+  if(!target)return;
+  target.replaceChildren();
+  if(count)count.textContent="Показано "+users.length+" из "+(users.length===100?"100+":"всех доступных");
+  if(!users.length){target.append(createElement("p","admin-empty","Пока нет аккаунтов для рейтинга."));return;}
+  users.forEach((person,index)=>{
+    const row=createElement("article","admin-top-user");
+    const rank=createElement("span","admin-top-rank",String(index+1).padStart(2,"0"));
+    const profile=createElement("a","admin-top-profile");
+    profile.href="/users/"+encodeURIComponent(person.id);
+    profile.setAttribute("aria-label","Открыть профиль "+person.display_name);
+    const avatar=createElement("span","admin-user-avatar");
+    const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+    if(person.avatar_url){
+      const image=document.createElement("img");image.src=person.avatar_url;image.alt="";image.loading="lazy";
+      image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);
+    }else avatar.textContent=fallback;
+    const identity=createElement("span","admin-top-identity");
+    identity.append(createElement("strong","",person.display_name||("Аккаунт #"+person.id)),createElement("small","","Аккаунт #"+person.id));
+    profile.append(avatar,identity);
+    const metrics=createElement("div","admin-top-metrics");
+    [["Подписчики",person.followers_count],["Книги",person.books_count],["Фото",person.photos_count],["Подписки",person.following_count]].forEach(([label,value])=>{
+      const item=createElement("span","admin-top-metric");
+      item.append(createElement("strong","",String(value||0)),createElement("small","",label));metrics.append(item);
+    });
+    const score=createElement("span","admin-top-score",metric==="popularity"?"Очки: "+(person.popularity_score||0):"");
+    row.append(rank,profile,metrics,score);
+    target.append(row);
+  });
+}
+async function loadAdminTopUsers(){
+  const target=document.querySelector("#admin-top-users");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загружаем топ-100 аккаунтов…"));
+  const metric=document.querySelector("#admin-top-sort")?.value||"followers";
+  try{
+    const data=await api("/api/admin/top-users?sort="+encodeURIComponent(metric));
+    renderAdminTopUsers(data.users||[],metric);
+  }catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
+async function loadAdminReports() {
+  const target=document.querySelector("#admin-reports");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загрузка жалоб…"));
+  try{const {reports}=await api("/api/admin/reports");adminReportsCache=reports||[];renderAdminReports();}
+  catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
+async function loadAdminPage() {
+  try{
+    const {counts}=await api("/api/admin/me");renderAdminStats(counts);await Promise.all([loadAdminReports(),loadAdminTopUsers()]);
+    const stamp=document.querySelector("#admin-last-updated");if(stamp)stamp.textContent="Последнее обновление: "+new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+  }catch(error){showAdminAccessDenied(error.message);}
+}
+document.querySelector("#admin-search-input")?.addEventListener("input",()=>{
+  const input=document.querySelector("#admin-search-input"),target=document.querySelector("#admin-search-results");
+  if(input.value.trim().length<2){target.replaceChildren(createElement("p","admin-empty","Введи минимум два символа для поиска."));return;}
+  window.clearTimeout(window.adminSearchTimer);
+  window.adminSearchTimer=window.setTimeout(async()=>{try{const data=await api("/api/admin/search?q="+encodeURIComponent(input.value.trim()));renderAdminSearch(data.results);}catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}},250);
+});
+document.querySelector("#admin-refresh-reports")?.addEventListener("click",loadAdminPage);
+document.querySelector("#admin-top-refresh")?.addEventListener("click",loadAdminTopUsers);
+document.querySelector("#admin-top-sort")?.addEventListener("change",loadAdminTopUsers);
+document.querySelector("#admin-refresh-all")?.addEventListener("click",loadAdminPage);
+document.querySelectorAll("[data-admin-report-filter]").forEach(button=>button.addEventListener("click",()=>{
+  adminReportFilter=button.dataset.adminReportFilter;
+  document.querySelectorAll("[data-admin-report-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active));});
+  renderAdminReports();
+}));
+let activeReportTarget = { target_type: "site", target_id: 0, label: "сайте Biblio" };
+function openTargetReport(targetType, targetId, label) {
+  if(!currentUser){openDialog("auth-dialog");return;}
+  activeReportTarget={target_type:targetType,target_id:Number(targetId)||0,label:label||"объекте"};
+  const context=document.querySelector("#report-context");
+  const heading=document.querySelector("#report-dialog-title");
+  if(context)context.textContent="Жалоба на: "+activeReportTarget.label+". Опиши проблему — сообщение попадёт в очередь модерации.";
+  if(heading)heading.textContent="Пожаловаться";
+  const form=document.querySelector("#report-form");form.reset();
+  const userSearch=document.querySelector("#report-user-search");
+  const userSelect=document.querySelector("#report-user-select");
+  const userResults=document.querySelector("#report-user-results");
+  const userSelected=document.querySelector("#report-user-selected");
+  const userHint=document.querySelector("#report-user-hint");
+  const clearSearch=document.querySelector("#report-user-clear-search");
+  if(userSearch)userSearch.value="";
+  if(userSelect)userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+  if(userResults){userResults.replaceChildren();userResults.hidden=true;userSearch?.setAttribute("aria-expanded","false");}
+  if(userSelected){userSelected.replaceChildren();userSelected.hidden=true;}
+  if(clearSearch)clearSearch.hidden=true;
+  if(userHint)userHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
+  if(targetType==="user"&&Number(targetId)>0){
+    selectReportUser({id:Number(targetId),display_name:label||("Пользователь #"+targetId),avatar_url:""});
+  }
+  const message=document.querySelector("#report-message");if(message)message.textContent="";
+  openDialog("report-dialog");
+}
+
+const reportUserSearch=document.querySelector("#report-user-search");
+const reportUserSelect=document.querySelector("#report-user-select");
+const reportUserResults=document.querySelector("#report-user-results");
+const reportUserSelected=document.querySelector("#report-user-selected");
+const reportUserHint=document.querySelector("#report-user-hint");
+const reportUserClearSearch=document.querySelector("#report-user-clear-search");
+let reportUserSearchTimer=0;
+let reportUserSearchRequest=0;
+function reportUserAvatar(person){
+  const avatar=document.createElement("span");
+  avatar.className="report-user-avatar";
+  const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+  if(person.avatar_url){
+    const image=document.createElement("img");
+    image.src=person.avatar_url;image.alt="";image.loading="lazy";
+    image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});
+    avatar.append(image);
+  }else avatar.textContent=fallback;
+  return avatar;
+}
+function selectReportUser(person){
+  if(!reportUserSelect||!person)return;
+  reportUserSelect.replaceChildren(new Option(person.display_name||("Пользователь #"+person.id),String(person.id),true,true));
+  if(reportUserSelected){
+    reportUserSelected.replaceChildren();
+    reportUserSelected.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-selected-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const id=document.createElement("small");id.textContent="Пользователь выбран";
+    name.append(title,id);
+    const remove=document.createElement("button");remove.type="button";remove.className="report-user-remove";remove.textContent="Изменить";remove.setAttribute("aria-label","Изменить выбранного пользователя");
+    remove.addEventListener("click",()=>{
+      reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+      reportUserSelected.hidden=true;reportUserSelected.replaceChildren();
+      if(reportUserSearch){reportUserSearch.value="";reportUserSearch.focus();}
+      if(reportUserHint)reportUserHint.textContent="Теперь найди нужного пользователя по имени.";
+      reportUserResults?.replaceChildren();if(reportUserResults)reportUserResults.hidden=true;
+      reportUserSearch?.setAttribute("aria-expanded","false");
+    });
+    reportUserSelected.append(name,remove);reportUserSelected.hidden=false;
+  }
+  if(reportUserSearch)reportUserSearch.value="";
+  if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+  reportUserSearch?.setAttribute("aria-expanded","false");
+  if(reportUserClearSearch)reportUserClearSearch.hidden=true;
+  if(reportUserHint)reportUserHint.textContent="Пользователь выбран. Можно отправить жалобу.";
+}
+function renderReportUserResults(people){
+  if(!reportUserResults)return;
+  reportUserResults.replaceChildren();
+  const selectable=people.filter(person=>!person.is_self);
+  if(!selectable.length){
+    const empty=document.createElement("p");empty.className="report-user-empty";empty.textContent=people.length?"Нельзя выбрать собственный аккаунт.":"Ничего не найдено. Проверь имя или попробуй другой вариант.";
+    reportUserResults.append(empty);
+  }else selectable.forEach(person=>{
+    const option=document.createElement("button");option.type="button";option.className="report-user-option";option.setAttribute("role","option");
+    option.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-option-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const sub=document.createElement("small");sub.textContent="Выбрать этого пользователя";
+    name.append(title,sub);option.append(name);
+    option.addEventListener("click",()=>selectReportUser(person));
+    reportUserResults.append(option);
+  });
+  reportUserResults.hidden=false;
+  reportUserSearch?.setAttribute("aria-expanded","true");
+}
+reportUserSearch?.addEventListener("input",()=>{
+  const term=reportUserSearch.value.trim();
+  if(reportUserSelect?.value){reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));if(reportUserSelected){reportUserSelected.hidden=true;reportUserSelected.replaceChildren();}}
+  if(reportUserClearSearch)reportUserClearSearch.hidden=!term;
+  window.clearTimeout(reportUserSearchTimer);
+  const request=++reportUserSearchRequest;
+  if(!term){
+    if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+    reportUserSearch.setAttribute("aria-expanded","false");
+    if(reportUserHint)reportUserHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
+    return;
+  }
+  if(reportUserHint)reportUserHint.textContent="Ищем пользователей…";
+  reportUserSearchTimer=window.setTimeout(async()=>{
+    try{
+      const result=await api("/api/users?limit=30&q="+encodeURIComponent(term));
+      if(request!==reportUserSearchRequest||reportUserSearch.value.trim()!==term)return;
+      const people=(result.users||[]).filter(person=>!person.is_self);
+      renderReportUserResults(people);
+      if(reportUserHint)reportUserHint.textContent=people.length?"Найдено: "+people.length+". Нажми на нужный аккаунт.":"По этому запросу никого не нашли.";
+    }catch(error){
+      if(request!==reportUserSearchRequest)return;
+      if(reportUserHint)reportUserHint.textContent=error.message||"Не удалось загрузить пользователей. Попробуй ещё раз.";
+      if(reportUserResults)reportUserResults.hidden=true;
+    }
+  },250);
+});
+reportUserClearSearch?.addEventListener("click",()=>{
+  if(reportUserSearch){reportUserSearch.value="";reportUserSearch.dispatchEvent(new Event("input"));reportUserSearch.focus();}
+});
+document.addEventListener("click",event=>{
+  if(!event.target.closest(".report-user-picker")&&reportUserResults&&!reportUserResults.hidden){
+    reportUserResults.hidden=true;reportUserSearch?.setAttribute("aria-expanded","false");
+  }
+});
+document.querySelector("#report-site-button")?.addEventListener("click",()=>{
+  openTargetReport("site",0,"сайте Biblio");
+});
+document.querySelector("#report-form")?.addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=document.querySelector("#report-message"),button=form.querySelector('button[type="submit"]');
+  button.disabled=true;message.textContent="Отправляем…";
+  try{
+    const data=Object.fromEntries(new FormData(form));
+    const selectedUser=document.querySelector("#report-user-select")?.value;
+    const target=selectedUser?{target_type:"user",target_id:Number(selectedUser)}:activeReportTarget;
+    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,...target})});
+    message.textContent="Жалоба отправлена. Спасибо за обратную связь.";form.reset();
+    window.setTimeout(()=>closeDialog(document.querySelector("#report-dialog")),1200);
+  }catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
+});
+
 initialize();
 
 const communitySearch = document.querySelector("#community-search");
@@ -4319,3 +5266,147 @@ if (communitySearch) {
   });
 }
 
+
+
+
+/* Dedicated cross-platform search page: books, people and published photos. */
+(() => {
+  const form = document.querySelector("#global-search-form");
+  const input = document.querySelector("#global-search-input");
+  const results = document.querySelector("#global-search-results");
+  const status = document.querySelector("#global-search-status");
+  if (!form || !input || !results || !status) return;
+  let selectedType = "all";
+  let timer = 0;
+  let sequence = 0;
+  let lastQuery = "";
+
+  function setStatus(message) { status.textContent = message; }
+  function setEmpty(message) {
+    results.replaceChildren(createElement("p", "global-search-empty", message));
+  }
+  function updateFilters(type) {
+    selectedType = type;
+    document.querySelectorAll("[data-search-type]").forEach((button) => {
+      const active = button.dataset.searchType === type;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    if (lastQuery) runSearch(lastQuery);
+  }
+
+  function bookCard(book) {
+    const card = createElement("button", "global-search-result global-search-result--book");
+    card.type = "button";
+    const cover = createElement("span", "global-search-result__cover", "✦");
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", book.title || "Без названия"));
+    body.append(createElement("small", "", book.author || "Автор не указан"));
+    card.append(cover, body);
+    card.addEventListener("click", async () => {
+      try {
+        await showBookDetails(book.id);
+        openDialog("book-details-dialog");
+      } catch (error) { showToast(error.message || "Не удалось открыть книгу"); }
+    });
+    return card;
+  }
+
+  function userCard(person) {
+    const card = createElement("a", "global-search-result global-search-result--user");
+    card.href = "/users/" + encodeURIComponent(person.id);
+    const avatar = createElement("span", "global-search-result__avatar", (person.display_name || "B").trim().slice(0,1).toLocaleUpperCase("ru"));
+    if (person.avatar_url) {
+      const image = document.createElement("img");
+      image.src = person.avatar_url; image.alt = ""; image.loading = "lazy";
+      image.addEventListener("error", () => image.remove(), { once: true });
+      avatar.replaceChildren(image);
+    }
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", person.display_name || "Пользователь"));
+    body.append(createElement("small", "", person.bio || "Участник Biblio"));
+    card.append(avatar, body);
+    return card;
+  }
+
+  function photoCard(photo) {
+    const card = createElement("a", "global-search-result global-search-result--photo");
+    card.href = "/photographers#photographer/" + encodeURIComponent(photo.user_id);
+    const image = document.createElement("img");
+    image.src = photo.thumbnail_url || photo.image_url;
+    image.alt = photo.title || "Фотография";
+    image.loading = "lazy";
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", photo.title || "Без названия"));
+    body.append(createElement("small", "", (photo.display_name || "Фотограф") + (photo.category ? " · " + photo.category : "")));
+    card.append(image, body);
+    return card;
+  }
+
+  async function runSearch(query = input.value.trim()) {
+    lastQuery = query.trim();
+    const current = ++sequence;
+    if (!lastQuery) {
+      setStatus("Введи запрос и выбери, где искать.");
+      setEmpty("Начни с названия книги, имени пользователя или названия фотографии.");
+      return;
+    }
+    if (lastQuery.length < 2) {
+      setStatus("Запрос слишком короткий.");
+      setEmpty("Введи хотя бы 2 символа.");
+      return;
+    }
+    setStatus("Ищем совпадения…");
+    results.replaceChildren();
+    const types = selectedType === "all" ? ["books","users","photos"] : [selectedType];
+    const tasks = types.map(async (type) => {
+      if (type === "books") {
+        const data = await api("/api/books?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.books || [], total: data.total || 0 };
+      }
+      if (type === "users") {
+        const data = await api("/api/users?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.users || [], total: data.total || 0 };
+      }
+      const data = await api("/api/photographers/feed?limit=24&q=" + encodeURIComponent(lastQuery));
+      return { type, items: data.photos || [], total: data.total || (data.photos || []).length };
+    });
+    const settled = await Promise.allSettled(tasks);
+    if (current !== sequence) return;
+    let shown = 0;
+    let total = 0;
+    const labels = { books: "Книги", users: "Пользователи", photos: "Фотографии" };
+    settled.forEach((result) => {
+      if (result.status !== "fulfilled") return;
+      const group = result.value;
+      total += Number(group.total) || group.items.length;
+      if (!group.items.length) return;
+      const section = createElement("section", "global-search-group");
+      const heading = createElement("div", "global-search-group__heading");
+      heading.append(createElement("h2", "", labels[group.type]));
+      heading.append(createElement("span", "", String(group.total || group.items.length)));
+      section.append(heading);
+      const grid = createElement("div", "global-search-group__grid");
+      group.items.forEach((item) => {
+        grid.append(group.type === "books" ? bookCard(item) : group.type === "users" ? userCard(item) : photoCard(item));
+        shown += 1;
+      });
+      section.append(grid);
+      results.append(section);
+    });
+    const errors = settled.filter((result) => result.status === "rejected");
+    if (!shown) setEmpty(errors.length ? "Не удалось загрузить часть результатов. Попробуй ещё раз." : "Ничего не найдено. Попробуй изменить запрос или фильтр.");
+    setStatus(shown ? "Найдено результатов: " + total : "По запросу «" + lastQuery + "» ничего не найдено.");
+  }
+
+  form.addEventListener("submit", (event) => { event.preventDefault(); window.clearTimeout(timer); runSearch(); });
+  input.addEventListener("input", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => runSearch(), 320);
+  });
+  document.querySelectorAll("[data-search-type]").forEach((button) => {
+    button.addEventListener("click", () => updateFilters(button.dataset.searchType));
+  });
+  const params = new URLSearchParams(location.search);
+  if (params.get("q")) { input.value = params.get("q"); runSearch(); }
+})();

@@ -35,4 +35,10 @@ jobs:
         run: python -m unittest -q
 
       - name: Check JavaScript syntax
-        run: node --check script.js
+        run: |
+          node --check script.js
+          node --check chess.js
+          node --check games/bunker-online.js
+
+      - name: Build Docker image
+        run: docker build --tag biblio:ci .

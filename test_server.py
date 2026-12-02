@@ -6,6 +6,9 @@ import threading
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from types import SimpleNamespace
+
+from bunker_online_api import bunker_reveal_card
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
@@ -1864,22 +1867,202 @@ class BiblioServerTests(unittest.TestCase):
         with self.assertRaises(server.APIError):
             server.game_combat_transition("start", {"monsters": ["Гоблин | nope | 7"]}, [])
 
+    def test_admin_moderation_search_reports_and_user_deletion(self):
+        with patch.dict("os.environ", {"BIBLIO_ADMIN_EMAIL": "owner@example.com"}):
+            owner = self.register("owner@example.com")
+            status, result = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 200)
+            self.assertTrue(result["admin"])
+
+            self.request("POST", "/api/logout", {})
+            reporter = self.register("reporter@example.com")
+            status, _ = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 403)
+
+            status, report = self.request("POST", "/api/reports", {
+                "target_type": "user",
+                "target_id": reporter["id"],
+                "reason": "spam",
+                "details": "Проверка очереди модерации.",
+            })
+            self.assertEqual(status, 201)
+
+            self.request("POST", "/api/logout", {})
+            status, login = self.request("POST", "/api/login", {
+                "email": "owner@example.com",
+                "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(login["user"]["id"], owner["id"])
+
+            status, search = self.request("GET", "/api/admin/search?q=reporter")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(item["type"] == "user" and item["id"] == reporter["id"] for item in search["results"]))
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], reporter["display_name"])
+            self.assertEqual(item["status"], "new")
+
+            status, updated = self.request("PATCH", f"/api/admin/reports/{report['report_id']}", {"status": "reviewed"})
+            self.assertEqual(status, 200)
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["status"], "reviewed")
+
+            status, deleted = self.request("DELETE", f"/api/admin/users/{reporter['id']}", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(deleted["ok"])
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], "Объект удалён")
+
+            status, protected = self.request("DELETE", f"/api/admin/users/{owner['id']}", {})
+            self.assertEqual(status, 403)
+
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("Biblio", response.read().decode("utf-8"))
-        for path in ("/catalog", "/authors", "/club", "/games/dnd", "/games/dnd/play", "/library", "/settings", "/community", "/users/123"):
+        for path in ("/catalog", "/authors", "/photographers", "/club", "/games", "/games/dnd", "/games/dnd/play", "/games/chess", "/games/chess/play", "/library", "/settings", "/community", "/users/123"):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 page = response.read().decode("utf-8")
                 self.assertIn('data-page-link="catalog"', page)
                 self.assertIn('id="settings-page"', page)
+        with self.client.open(self.base_url + "/styles.css?v=25") as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/css", response.headers.get("Content-Type", ""))
+            self.assertIn(".photographers-page", response.read().decode("utf-8"))
         for path in ("/server.py", "/data/biblio.sqlite3"):
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.client.open(self.base_url + path)
             self.assertEqual(error.exception.code, 404)
             error.exception.close()
+
+
+    def test_dnd_solo_owner_can_create_hero_and_advance_story(self):
+        self.register("solo-dnd-owner@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Одиночное приключение",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+        self.assertEqual("solo", created["game"]["game_mode"])
+
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+        self.assertEqual("Элара", hero["character"]["name"])
+
+        status, story = self.request(
+            "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+        )
+        self.assertEqual(status, 200, story)
+        self.assertEqual(1, story["story_state"]["scene_index"])
+        self.assertEqual("Осмотреть следы и колодец", story["story_state"]["history"][0]["choice"])
+
+    def test_dnd_solo_story_rejects_stale_concurrent_choice(self):
+        self.register("solo-dnd-race@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Проверка конфликта сцен",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+
+        def simulate_concurrent_story_update(state, choice_id, character):
+            newer_state = dict(state)
+            newer_state["concurrent_marker"] = "saved by another request"
+            with server.connect_db() as db:
+                db.execute(
+                    "UPDATE games SET story_state = ? WHERE id = ?",
+                    (json.dumps(newer_state, ensure_ascii=False), game_id),
+                )
+            return dict(state)
+
+        with patch("server.dnd_solo_transition", side_effect=simulate_concurrent_story_update):
+            status, result = self.request(
+                "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+            )
+
+        self.assertEqual(status, 409, result)
+        self.assertTrue(any("Сцена уже изменилась" in str(value) for value in result.values()))
+        with server.connect_db() as db:
+            row = db.execute("SELECT story_state FROM games WHERE id = ?", (game_id,)).fetchone()
+        saved_state = json.loads(row["story_state"])
+        self.assertEqual(saved_state["concurrent_marker"], "saved by another request")
+        self.assertEqual(saved_state["scene_index"], 0)
+
+
+    def test_bunker_reveal_uses_atomic_counter_update(self):
+        class FakeCollection:
+            def __init__(self):
+                self.call = None
+
+            def update_one(self, query, update, **kwargs):
+                self.call = (query, update, kwargs)
+                return SimpleNamespace(matched_count=1)
+
+        class FakeDatabase:
+            def __init__(self):
+                self.bunker_rooms = FakeCollection()
+
+        db = FakeDatabase()
+        revealed = {"user_id": 17, "category": "profession", "value": "Врач"}
+        self.assertTrue(bunker_reveal_card(db, "AB12CD", 17, "profession", revealed, 1234))
+
+        query, update, kwargs = db.bunker_rooms.call
+        self.assertEqual(query["status"], "started")
+        self.assertEqual(query["players"], {
+            "$elemMatch": {"user_id": 17, "alive": {"$ne": False}}
+        })
+        self.assertIn("revealed_cards", query)
+        self.assertEqual(update["$push"]["revealed_cards"], revealed)
+        self.assertEqual(update["$inc"], {"players.$.revealed_count": 1})
+        self.assertNotIn("players", update.get("$set", {}))
+        self.assertEqual(kwargs, {})
+
+    def test_bunker_reveal_returns_conflict_when_atomic_update_matches_nothing(self):
+        class FakeCollection:
+            def update_one(self, query, update, **kwargs):
+                return SimpleNamespace(matched_count=0)
+
+        class FakeDatabase:
+            bunker_rooms = FakeCollection()
+
+        self.assertFalse(bunker_reveal_card(
+            FakeDatabase(), "AB12CD", 17, "profession",
+            {"user_id": 17, "category": "profession"}, 1234
+        ))
 
 
 if __name__ == "__main__":

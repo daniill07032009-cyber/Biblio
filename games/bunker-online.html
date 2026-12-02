@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101510">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6">
+<link rel="shortcut icon" href="/favicon.svg?v=6">
+<link rel="apple-touch-icon" href="/favicon.svg?v=6">
 <title>БУНКЕР // Протокол выживания</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Oswald:wght@400;500;600;700&display=swap');
@@ -20,97 +23,102 @@ main{max-width:1320px;margin:auto;padding:38px 22px 70px}.eyebrow{font:500 10px 
 @media(max-width:900px){.game-layout{grid-template-columns:1fr}.side-stack{grid-template-columns:1fr 1fr}.hud{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:650px){header{padding:0 14px}.top-right{gap:8px;font-size:9px}main{padding:24px 13px 50px}.home-grid{grid-template-columns:1fr}.panel{padding:17px}.hero{margin:18px auto 25px}.side-stack{grid-template-columns:1fr}.players{grid-template-columns:1fr 1fr}.player{padding:10px}.card-line{font-size:9px}.player h4{font-size:12px}}
 @media(max-width:390px){.players{grid-template-columns:1fr}}
+
+/* NOOK visual adaptation — preserve bunker game rules and markup. */
+:root {
+ --bg:#111018; --surface:#15131d; --surface2:#201d29; --surface3:#292437;
+ --line:#393347; --muted:#aaa2b7; --text:#f4f0f7; --acid:#a78bfa;
+ --amber:#c7b1ff; --red:#d47f95; --blue:#a99ad0;
+ --mono:"DM Sans",Arial,sans-serif; --display:"Playfair Display",Georgia,serif;
+}
+body { color:var(--text); background:radial-gradient(ellipse at 50% -20%,#292437 0,#15131d 42%,#111018 100%); font-family:"DM Sans",Arial,sans-serif; }
+body:before { opacity:.035; }
+header { border-color:var(--line); background:#15131df0; }
+.brand { font:700 20px "Playfair Display",Georgia,serif; letter-spacing:.12em; }
+.brand b, .eyebrow, .code { color:#c7b1ff; }
+.live-dot { background:#a78bfa; box-shadow:0 0 10px #a78bfa; }
+.panel { border:1px solid var(--line); border-radius:14px; background:linear-gradient(145deg,#1b1824,#15131d); box-shadow:0 18px 45px #0005; }
+.panel:before { background:#a78bfa; }
+.panel h2, .game-title { font-family:"Playfair Display",Georgia,serif; text-transform:none; letter-spacing:0; }
+.sub, .hero p { color:var(--muted); }
+.stamp { border-color:#514566; color:#c7b1ff; }
+.field label { color:#c5bdd0; }
+.field input, .field select, .chat-input {
+ border:1px solid #393347; border-radius:9px; background:#201d29; color:#f4f0f7; font:13px "DM Sans",Arial,sans-serif;
+}
+.field input:focus, .field select:focus, .chat-input:focus { border-color:#a78bfa; outline:2px solid #a78bfa33; }
+.btn { border-radius:9px; font:700 11px "DM Sans",Arial,sans-serif; letter-spacing:.06em; text-transform:none; }
+.primary { background:linear-gradient(135deg,#b69aff,#805cdb); color:#fff; }
+.secondary { background:#292437; border-color:#514566; color:#eee5fb; }
+.danger { background:#38232d; border-color:#74464f; color:#ffdbe1; }
+.rule, .mode, .metric, .alert, .pill, .player, .event-box, .timer-face,
+.chat-log, .vote, .vote-option, .card, .player-top, .job, .card-lines,
+.vote-grid > *, .side-stack > * {
+ border-color:var(--line); background:#201d29; color:var(--text);
+}
+.mode { border-radius:9px; }
+.mode.active, .vote.selected { border-color:#a78bfa; background:#44365b; color:#fff; }
+.metric small, .rule small, .player-meta, .footer { color:var(--muted); }
+.alert { background:#292437; border-color:#514566; border-left-color:#a78bfa; color:#e8def7; }
+.pill { border-radius:30px; }
+.timer-face { border-radius:12px; color:#c7b1ff; }
+.chat-row, .chat-input { border-color:var(--line); }
+.msg { background:#292437; color:#f4f0f7; }
+.msg.system { background:#201d29; color:#c7b1ff; }
+.toast { border:1px solid #514566; border-radius:10px; background:#292437; color:#fff; font:12px "DM Sans",Arial,sans-serif; }
+.footer { border-color:var(--line); }
+@media(max-width:650px) {
+ header { padding-inline:14px; }
+ main { padding:24px 13px 50px; }
+ .panel { border-radius:12px; }
+}
 </style></head>
 <body>
-<header><div class="brand">☢ <b>БУНКЕР</b> // ONLINE</div><div class="top-right"><span><i class="live-dot"></i>СИСТЕМА ОНЛАЙН</span><span id="soundLabel">ЗВУК: ВКЛ</span><button class="mini" id="soundToggle" aria-label="Переключить звук">♫</button></div></header>
-<main>
-<section id="home">
- <div class="hero"><div class="stamp">ПОСЛЕДНИЙ ПРОТОКОЛ · 2049</div><div class="eyebrow" style="margin-top:17px">Сектор 07 / Доступ ограничен</div><h1>Человечество<br><span>не для всех.</span></h1><p>Катастрофа изменила всё. В убежище хватит места не каждому. Собери аргументы, раскрой правду и докажи, что твоя жизнь важна для будущего.</p></div>
- <div class="home-grid">
-  <div class="panel"><h2>Инициализация сессии</h2><p class="sub">Настрой сценарий и запусти локальную игру.</p>
-   <div class="field"><label>ИМЯ УЧАСТНИКА</label><input id="nickname" maxlength="18" placeholder="Позывной"></div>
-   <div class="field"><label>ЧИСЛО УЧАСТНИКОВ</label><select id="count"><option>6</option><option selected>8</option><option>10</option><option>12</option></select></div>
-   <div class="field"><label>ИГРОВОЙ ПРОТОКОЛ</label><div class="mode-list" id="modeList"><button class="mode active" data-mode="classic">КЛАССИКА</button><button class="mode" data-mode="hardcore">ХАРДКОР</button><button class="mode" data-mode="quick">БЫСТРАЯ</button></div></div>
-   <button class="btn primary wide" id="create">☢ ЗАПУСТИТЬ СЦЕНАРИЙ</button>
-   <div class="divider">ИЛИ ВВЕДИ КОД СУЩЕСТВУЮЩЕЙ КОМНАТЫ</div>
-   <div class="field"><label>КОД КОМНАТЫ</label><input id="joincode" maxlength="6" placeholder="X7K2Q9" style="text-transform:uppercase"></div><button class="btn secondary wide" id="join">ПОДКЛЮЧИТЬСЯ</button>
-   <p class="sub" style="margin:13px 0 0;font-size:10px">Локальная версия: прогресс сохраняется в этом браузере. Сетевые комнаты станут доступны после подключения сервера.</p>
+<header><a class="brand" href="/" style="color:inherit;text-decoration:none">BIBLIO <b>//</b> BUNKER</a><div class="top-right"><span>ОНЛАЙН-РЕЖИМ</span><a href="/games" style="color:var(--acid)">К играм</a></div></header>
+<main style="max-width:1180px;margin:28px auto;padding:0 18px 48px">
+<section id="home" class="panel" style="padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--surface)">
+ <div class="eyebrow">ПРОТОКОЛ ВЫЖИВАНИЯ · BIBLIO</div><h1 style="font:600 clamp(30px,5vw,48px) var(--display);margin:8px 0">СОБЕРИ КОМАНДУ. ВЫЖИВИ.</h1>
+ <p class="sub">Создай комнату или подключись к друзьям по шестизначному коду. Для игры нужны реальные участники Biblio.</p>
+ <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:24px">
+  <label style="display:grid;gap:6px">Максимум игроков<select id="maxPlayers" class="field" style="padding:12px;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option><option>16</option></select></label>
+  <button id="createRoom" class="btn primary">СОЗДАТЬ КОМНАТУ</button>
+ </div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px"><input id="joinCode" maxlength="6" placeholder="КОД КОМНАТЫ" autocomplete="off" style="padding:12px;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:8px;text-transform:uppercase;letter-spacing:.15em"><button id="joinRoom" class="btn secondary">ПРИСОЕДИНИТЬСЯ</button></div>
+</section>
+<section id="lobby" class="hidden" style="margin-top:18px">
+ <div class="panel" style="padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--surface)">
+  <div class="eyebrow">КОМНАТА ОЖИДАНИЯ</div><h2 style="font:600 30px var(--display)">КОД: <span id="lobbyCode" class="code"></span></h2>
+  <div id="lobbyCount" class="pill"></div><button id="copyInvite" class="btn secondary">СКОПИРОВАТЬ КОД</button>
+  <div id="lobbyPlayers" class="players" style="display:grid;gap:10px;margin:18px 0"></div>
+  <p id="lobbyNotice" class="sub"></p>
+  <button id="readyBtn" class="btn primary">Я ГОТОВ</button><button id="startBtn" class="btn secondary">НАСТРОЙКИ ИГРЫ</button>
+  <div id="setupPanel" class="panel hidden" style="padding:18px;margin-top:18px;background:var(--surface2);border:1px solid var(--line);border-radius:12px">
+   <h3>СЦЕНАРИЙ</h3><div id="scenarioGrid" class="choices" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px"></div>
+   <h3>СЛОЖНОСТЬ</h3><div id="difficultyGrid" class="choices" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px"></div><p id="difficultyNote" class="sub"></p>
+   <button id="confirmStart" class="btn primary">НАЧАТЬ ПАРТИЮ</button>
   </div>
-  <div class="panel"><h2>Досье операции</h2><p class="sub">Основные этапы протокола выживания.</p><div class="rules">
-   <div class="rule"><i>▤</i><b>Личные досье</b><small>Профессии, здоровье, навыки, багаж и скрытые факты.</small></div>
-   <div class="rule"><i>◷</i><b>Дебаты по времени</b><small>Ограниченные раунды обсуждения с таймером.</small></div>
-   <div class="rule"><i>⚑</i><b>События сценария</b><small>Непредсказуемые кризисы меняют ход игры.</small></div>
-   <div class="rule"><i>✦</i><b>Награды выжившим</b><small>Достижения за раскрытие карт и игровые решения.</small></div>
-  </div></div>
+  <button id="backLobby" class="btn secondary" style="margin-top:18px">ПОКИНУТЬ КОМНАТУ</button>
  </div>
 </section>
-<section id="game" class="hidden">
- <div class="game-head"><div><div class="eyebrow">Закрытый объект · активная сессия</div><div class="game-title">Убежище <span class="code" id="roomcode"></span></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" id="modeLabel">КЛАССИКА</span><span class="pill" id="round">РАУНД 01</span></div></div>
- <div class="hud"><div class="metric"><small>В ИГРЕ</small><strong id="aliveMetric">8 / 8</strong></div><div class="metric"><small>МЕСТ В БУНКЕРЕ</small><strong id="capacityMetric">4</strong></div><div class="metric"><small>РАСКРЫТО КАРТ</small><strong id="revealedMetric">0</strong></div><div class="metric"><small>ПРОТОКОЛ</small><strong id="phaseMetric">ДЕБАТЫ</strong></div></div>
- <div class="alert" id="disaster"><b>☢ УГРОЗА / СЦЕНАРИЙ</b><span></span></div>
- <div class="game-layout">
-  <div class="panel"><div class="section-head"><div><h3>Личные досье</h3><p class="sub" style="margin:2px 0 0">Выбери участника и открывай его характеристики.</p></div><span class="pill" id="countlabel"></span></div>
-   <div id="players" class="players"></div>
-   <div class="actions"><button class="btn primary" id="reveal">РАСКРЫТЬ СЛЕДУЮЩУЮ КАРТУ</button><button class="btn secondary" id="eventBtn">СЛУЧАЙНОЕ СОБЫТИЕ</button><button class="btn danger" id="voteStart">НАЧАТЬ ГОЛОСОВАНИЕ</button></div>
-   <div id="voting" class="hidden"><div class="divider">ВЫБОР КАНДИДАТА НА ИСКЛЮЧЕНИЕ</div><p class="sub">Ведущий выбирает участника, который покинет убежище.</p><div id="voteOptions" class="vote-grid"></div><div class="actions"><button class="btn danger" id="confirmVote">ПОДТВЕРДИТЬ РЕШЕНИЕ</button><button class="btn secondary" id="cancelVote">ОТМЕНА</button></div></div>
-   <div id="result" class="alert hidden"></div>
-  </div>
-  <aside class="side-stack">
-   <div class="panel"><div class="section-head"><h3>Таймер обсуждения</h3><span class="pill">ММ:СС</span></div><div class="timer-face" id="timerFace">02:00</div><div class="timer-controls"><button class="btn primary" id="timerStart">СТАРТ</button><button class="btn secondary" id="timerReset">СБРОС</button></div><div class="field" style="margin-bottom:0"><label>ДЛИТЕЛЬНОСТЬ РАУНДА</label><select id="timerDuration"><option value="60">1 минута</option><option value="120" selected>2 минуты</option><option value="180">3 минуты</option><option value="300">5 минут</option></select></div></div>
-   <div class="panel"><div class="section-head"><h3>Канал связи</h3><span class="pill">ЛОКАЛЬНЫЙ</span></div><div class="chat-log" id="chatLog"><div class="msg system">[СИСТЕМА] Канал открыт. Соблюдайте протокол.</div></div><div class="chat-row"><input class="chat-input" id="chatInput" maxlength="180" placeholder="Сообщение..."><button class="btn secondary" id="sendChat">➤</button></div></div>
-   <div class="panel"><div class="section-head"><h3>Полевая сводка</h3><span class="pill">LIVE EVENT</span></div><div class="event-box" id="eventBox"><b>ОЖИДАНИЕ СОБЫТИЯ</b>Непредвиденные обстоятельства могут изменить расстановку сил.</div><button class="btn secondary wide" id="eventBtn2">СГЕНЕРИРОВАТЬ СОБЫТИЕ</button></div>
-   <div class="panel"><div class="section-head"><h3>Достижения</h3><span class="pill" id="achievementCount">0 / 5</span></div><div id="achievements"></div></div>
-   <button class="btn secondary" id="reset" style="width:100%">ЗАВЕРШИТЬ СЕССИЮ</button>
+<section id="game" class="hidden" style="margin-top:18px">
+ <div class="game-head"><div><div class="eyebrow">АКТИВНАЯ СЕССИЯ</div><h2 id="gameTitle" class="game-title">Убежище</h2><span class="code" id="gameCode"></span></div><div class="pills"><span id="difficultyPill" class="pill"></span><span class="pill">РАУНД <b id="roundNum">1</b></span></div></div>
+ <div class="hud"><div class="metric"><small>УЧАСТНИКИ</small><strong id="playersMetric">—</strong></div><div class="metric"><small>МЕСТ В БУНКЕРЕ</small><strong id="capacityMetric">—</strong></div><div class="metric"><small>РАСКРЫТО КАРТ</small><strong id="revealedMetric">—</strong></div></div>
+ <div class="alert" style="margin:14px 0"><b>СЦЕНАРИЙ</b><span id="disasterText"></span></div>
+ <div class="game-layout" style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:16px">
+  <div class="panel" style="padding:18px"><h3>УЧАСТНИКИ</h3><div id="gamePlayers" class="players"></div><h3>ВАШИ ЛИЧНЫЕ КАРТЫ</h3><div id="myCards" class="cards"></div><h3>РАСКРЫТЫЕ КАРТЫ</h3><div id="revealedCards" class="cards"></div><div id="resultBox" class="alert hidden"></div></div>
+  <aside class="side-stack" style="display:grid;gap:14px;align-content:start">
+   <div class="panel" style="padding:18px"><h3>СОСТАВ КОМАНДЫ</h3><div id="sidePlayers" class="players"></div></div>
+   <div class="panel" style="padding:18px"><h3>ГОЛОСОВАНИЕ</h3><div id="votePanel" class="hidden"><div id="voteList"></div><button id="resolveVoteBtn" class="btn danger">ПОДСЧИТАТЬ ГОЛОСА</button></div><button id="voteStartBtn" class="btn secondary">НАЧАТЬ ГОЛОСОВАНИЕ</button></div>
+   <div class="panel" style="padding:18px"><h3>СОБЫТИЕ</h3><div id="eventBox" class="event-box hidden"></div><button id="eventBtn" class="btn secondary">СЛУЧАЙНОЕ СОБЫТИЕ</button></div>
+   <div class="panel" style="padding:18px"><h3>ОБЩИЙ ЧАТ</h3><div id="chatLog" class="chat-log" style="max-height:280px;overflow:auto"></div><div class="chat-row"><input id="chatInput" maxlength="500" placeholder="Сообщение..." class="chat-input"><button id="sendChat" class="btn secondary">➤</button></div></div>
   </aside>
  </div>
+ <button id="leaveBtn" class="btn danger" style="margin-top:18px">ПОКИНУТЬ ПАРТИЮ</button>
 </section>
-</main><div class="footer">БУНКЕР // ONLINE · ПРОТОКОЛ ВЫЖИВАНИЯ · BUILD 2.0</div>
-<script>
-const $=id=>document.getElementById(id);
-const jobs=['Врач-хирург','Инженер-энергетик','Агроном','Психолог','Химик-технолог','Военный стратег','Повар','Учитель','Системный администратор','Ветеринар','Геолог','Электрик','Фельдшер','Механик','Микробиолог','Спасатель'];
-const hobbies=['Радиолюбительство','Гидропоника','Шахматы','Ремонт электроники','Консервация продуктов','Ориентирование','Первая помощь','Рыбалка','Изучение языков','Робототехника'];
-const health=['Полностью здоров','Бронхиальная астма','Сильная аллергия','Перелом предплечья','Сахарный диабет','Отличное здоровье','Слабое зрение','Хроническая мигрень'];
-const baggage=['Аптечка на 20 применений','Набор инструментов','Семена редких культур','Рация с запасной батареей','Медицинский справочник','Фильтр для воды','Запас консервов на неделю','Портативный генератор'];
-const traits=['Сохраняет спокойствие в кризисе','Не умеет работать в команде','Прирождённый лидер','Скрывает важную информацию','Высокая выносливость','Клаустрофобия','Быстро обучается','Склонен к конфликтам'];
-const secrets=['Знает расположение старого склада','Когда-то работал на объекте','Имеет иммунитет к одному токсину','Скрывает прошлую ошибку','Обладает редкой группой крови','Получил зашифрованное сообщение'];
-const disasters=['Глобальная пандемия: воздух заражён неизвестным патогеном.','Падение астероида: поверхность покрыта пылью и пеплом.','Ядерная зима: температура за пределами — −45°C.','Сбой автономных систем: энергосети работают нестабильно.','Экологическая катастрофа: открытые источники воды токсичны.','Супервулкан: пепел блокирует солнечный свет на годы.'];
-const events=[['АВАРИЯ ГЕНЕРАТОРА','Энергии хватит только на один сектор. Инженер должен объяснить план ремонта.'],['ЗАПАСЫ НА ИСХОДЕ','Обнаружена порча части продовольствия. Агроном и повар получают слово.'],['РАДИОСИГНАЛ','Снаружи поступил слабый сигнал. Группа должна решить, отвечать ли на него.'],['УТЕЧКА','В техническом отсеке зафиксирован неизвестный газ. Медик и инженер оценивают риск.'],['НЕИЗВЕСТНЫЙ ГОСТЬ','Датчики зафиксировали движение у шлюза. Возможно, рядом есть выжившие.'],['СБОЙ СВЯЗИ','Внутренний канал отключится через час. Нужно назначить ответственного.']];
-const achievementDefs=[['first','🃏','Первое раскрытие','Открой любую характеристику.'],['allcards','🔍','Без секретов','Раскрой все карты одного персонажа.'],['speaker','💬','Голос убеждения','Отправь сообщение в чат.'],['event','⚡','Непредвиденное','Активируй случайное событие.'],['survivor','☢','Последний рубеж','Доведи игру до финального состава.']];
-let state=null,selectedPlayer=0,selectedVote=null,timerLeft=120,timerId=null,soundOn=true,audioCtx=null,mode='classic';
-const pick=a=>a[Math.floor(Math.random()*a.length)];
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function beep(freq=520,duration=.09){if(!soundOn)return;try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();let o=audioCtx.createOscillator(),g=audioCtx.createGain();o.connect(g);g.connect(audioCtx.destination);o.frequency.value=freq;o.type='sine';g.gain.setValueAtTime(.045,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);o.start();o.stop(audioCtx.currentTime+duration)}catch(e){}}
-function person(name){return{name,job:pick(jobs),age:18+Math.floor(Math.random()*53),health:pick(health),hobby:pick(hobbies),baggage:pick(baggage),trait:pick(traits),secret:pick(secrets),revealed:0,alive:true}}
-function start(names,code){let count=names.length;state={code,round:1,mode,disaster:pick(disasters),capacity:Math.ceil(count/2),players:names.map(person),achievements:[],chat:[],event:null};timerLeft=mode==='quick'?60:mode==='hardcore'?90:120;$('home').classList.add('hidden');$('game').classList.remove('hidden');$('modeLabel').textContent=mode==='hardcore'?'ХАРДКОР':mode==='quick'?'БЫСТРАЯ':'КЛАССИКА';addChat('СИСТЕМА','Сессия '+code+' активирована. Участников: '+count+'.',true);render();save()}
-function save(){if(state)try{localStorage.setItem('bunkerProSave',JSON.stringify({state,timerLeft}))}catch(e){}}
-function render(){if(!state)return;$('roomcode').textContent=state.code;$('round').textContent='РАУНД '+String(state.round).padStart(2,'0');$('disaster').querySelector('span').textContent=state.disaster;
-let alive=state.players.filter(p=>p.alive).length,rev=state.players.reduce((s,p)=>s+p.revealed,0);$('aliveMetric').textContent=alive+' / '+state.players.length;$('capacityMetric').textContent=state.capacity;$('revealedMetric').textContent=rev;$('phaseMetric').textContent=$('voting').classList.contains('hidden')?'ДЕБАТЫ':'ГОЛОС';$('countlabel').textContent=alive+' АКТИВНЫХ УЧАСТНИКОВ';
-$('players').innerHTML='';state.players.forEach((p,i)=>{let attrs=[['Возраст',p.age+' лет'],['Здоровье',p.health],['Хобби',p.hobby],['Багаж',p.baggage],['Особенность',p.trait],['Секрет',p.secret]];let d=document.createElement('article');d.className='player'+(p.alive?'':' out')+(selectedPlayer===i?' selected':'');d.innerHTML=`<div class="player-top"><div><h4>${esc(p.name)}</h4><div class="job">${p.revealed>0?esc(p.job):'ПРОФЕССИЯ ЗАСЕКРЕЧЕНА'}</div></div><div class="avatar">${esc(p.name.slice(0,1).toUpperCase())}</div></div><div class="player-meta">ДОСЬЕ № ${String(i+1).padStart(3,'0')} · ${p.alive?'АКТИВЕН':'ИСКЛЮЧЁН'}</div><div class="card-lines">${attrs.map((a,j)=>`<div class="card-line ${p.revealed<=j+1?'locked':''}"><span>${a[0]}</span><strong>${p.revealed>j+1?esc(a[1]):'████████'}</strong></div>`).join('')}</div><div class="card-actions"><button class="mini" data-select="${i}">ВЫБРАТЬ</button><button class="mini" data-reveal="${i}" ${!p.alive||p.revealed>=7?'disabled':''}>ОТКРЫТЬ КАРТУ</button></div>${p.alive?'':'<span class="pill">ВНЕ ИГРЫ</span>'}`;$('players').appendChild(d)});
-document.querySelectorAll('[data-select]').forEach(b=>b.onclick=()=>{selectedPlayer=+b.dataset.select;render()});document.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=()=>reveal(+b.dataset.reveal));
-renderAchievements();$('chatLog').innerHTML=state.chat.map(m=>`<div class="msg ${m.system?'system':''}"><b>${esc(m.name)}</b>${esc(m.text)}</div>`).join('');$('chatLog').scrollTop=$('chatLog').scrollHeight;updateTimer();save()}
-function award(id){if(!state.achievements.includes(id)){state.achievements.push(id);let a=achievementDefs.find(x=>x[0]===id);toast('ДОСТИЖЕНИЕ: '+a[2]);beep(760,.16);renderAchievements()}}
-function renderAchievements(){$('achievements').innerHTML=achievementDefs.map(a=>`<div class="achievement ${state.achievements.includes(a[0])?'':'locked'}"><span class="medal">${a[1]}</span><div><strong>${a[2]}</strong><small>${a[3]}</small></div></div>`).join('');$('achievementCount').textContent=state.achievements.length+' / '+achievementDefs.length}
-function reveal(i){let p=state.players[i];if(!p||!p.alive||p.revealed>=7)return;p.revealed++;selectedPlayer=i;award('first');if(p.revealed===7)award('allcards');beep(600);render()}
-function addChat(name,text,system=false){if(!state)return;state.chat.push({name,text,system});if(state.chat.length>80)state.chat.shift();renderChat()}
-function renderChat(){$('chatLog').innerHTML=state.chat.map(m=>`<div class="msg ${m.system?'system':''}"><b>${esc(m.name)}</b>${esc(m.text)}</div>`).join('');$('chatLog').scrollTop=$('chatLog').scrollHeight;save()}
-function send(){let v=$('chatInput').value.trim();if(!v||!state)return;addChat($('nickname').value.trim()||'Ведущий',v);$('chatInput').value='';award('speaker');beep(460)}
-function triggerEvent(){if(!state)return;let e=pick(events);state.event=e;$('eventBox').innerHTML='<b>⚡ '+e[0]+'</b>'+e[1];addChat('СИСТЕМА','Событие: '+e[0]+'. '+e[1],true);award('event');beep(330,.18);save()}
-function updateTimer(){let m=Math.floor(timerLeft/60),s=timerLeft%60;$('timerFace').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
-function stopTimer(){if(timerId){clearInterval(timerId);timerId=null}$('timerStart').textContent='ПРОДОЛЖИТЬ'}
-function startTimer(){if(timerId){stopTimer();return}$('timerStart').textContent='ПАУЗА';timerId=setInterval(()=>{timerLeft--;updateTimer();if(timerLeft<=0){stopTimer();timerLeft=0;updateTimer();beep(180,.5);addChat('СИСТЕМА','Время обсуждения истекло. Переходите к голосованию.',true);toast('ВРЕМЯ ВЫШЛО');}save()},1000)}
-function resetTimer(){stopTimer();timerLeft=+$('timerDuration').value;updateTimer();save()}
-function toast(t){let el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2300)}
-$('create').onclick=()=>{let n=$('nickname').value.trim()||'Ведущий',c=+$('count').value;start([n,...Array.from({length:c-1},(_,i)=>'Игрок '+(i+2))],Math.random().toString(36).slice(2,8).toUpperCase())};
-$('join').onclick=()=>{let c=$('joincode').value.trim().toUpperCase();if(c.length<4){alert('Введи корректный код комнаты.');return}alert('Комната '+c+' не найдена в локальном режиме. Для подключения других устройств нужен сервер синхронизации.')};
-$('modeList').querySelectorAll('button').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;$('modeList').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b))});
-$('reveal').onclick=()=>reveal(selectedPlayer);$('eventBtn').onclick=triggerEvent;$('eventBtn2').onclick=triggerEvent;
-$('timerStart').onclick=startTimer;$('timerReset').onclick=resetTimer;$('timerDuration').onchange=resetTimer;
-$('sendChat').onclick=send;$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-$('voteStart').onclick=()=>{selectedVote=null;$('voting').classList.remove('hidden');$('voteOptions').innerHTML='';state.players.forEach((p,i)=>{if(!p.alive)return;let b=document.createElement('button');b.className='vote';b.textContent=p.name;b.onclick=()=>{selectedVote=i;document.querySelectorAll('.vote').forEach(x=>x.classList.remove('selected'));b.classList.add('selected')};$('voteOptions').appendChild(b)});$('phaseMetric').textContent='ГОЛОС';beep(390)};
-$('cancelVote').onclick=()=>{$('voting').classList.add('hidden');$('phaseMetric').textContent='ДЕБАТЫ'};
-$('confirmVote').onclick=()=>{if(selectedVote===null){alert('Выбери участника.');return}let p=state.players[selectedVote];p.alive=false;state.round++;state.disaster=pick(disasters);$('voting').classList.add('hidden');stopTimer();addChat('СИСТЕМА',p.name+' исключён из убежища.',true);let alive=state.players.filter(x=>x.alive).length;if(alive<=state.capacity){award('survivor');$('result').textContent='ПРОТОКОЛ ЗАВЕРШЁН. В убежище осталось '+alive+' человек. Выжившие получили шанс на будущее.'}else{$('result').textContent=p.name+' исключён. Осталось участников: '+alive+'. Начинается новый раунд.'}$('result').classList.remove('hidden');beep(240,.2);render();$('result').classList.remove('hidden');$('result').textContent=alive<=state.capacity?'ПРОТОКОЛ ЗАВЕРШЁН. В убежище осталось '+alive+' человек. Выжившие получили шанс на будущее.':p.name+' исключён. Осталось участников: '+alive+'. Начинается новый раунд.';save()};
-$('soundToggle').onclick=()=>{soundOn=!soundOn;$('soundLabel').textContent='ЗВУК: '+(soundOn?'ВКЛ':'ВЫКЛ');$('soundToggle').textContent=soundOn?'♫':'♪';if(soundOn)beep()};
-$('reset').onclick=()=>{if(!confirm('Завершить текущую сессию?'))return;stopTimer();state=null;localStorage.removeItem('bunkerProSave');$('game').classList.add('hidden');$('home').classList.remove('hidden')};
-window.addEventListener('beforeunload',save);
-try{let saved=JSON.parse(localStorage.getItem('bunkerProSave')||'null');if(saved&&saved.state){state=saved.state;timerLeft=saved.timerLeft||120;$('home').classList.add('hidden');$('game').classList.remove('hidden');render();toast('СОХРАНЁННАЯ СЕССИЯ ВОССТАНОВЛЕНА')}}catch(e){}
-</script></body></html>
+</main>
+<style>
+.hidden{display:none!important}.btn{border:1px solid var(--line);border-radius:8px;padding:11px 16px;cursor:pointer;font:600 12px var(--mono);letter-spacing:.04em;margin:4px}.btn:disabled{opacity:.4;cursor:not-allowed}.btn.primary{background:var(--acid);color:#111a12;border-color:var(--acid)}.btn.secondary{background:var(--surface2);color:var(--text)}.btn.danger{background:#542b27;color:#fff;border-color:#81463e}.pill{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:30px;color:var(--acid);font:11px var(--mono);margin:4px}.player,.card,.choice{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px;margin:6px 0}.player{display:flex;align-items:center;gap:10px}.avatar{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:var(--surface3);overflow:hidden;color:var(--acid)}.avatar img{width:100%;height:100%;object-fit:cover}.player-info{flex:1}.player-info small,.sub,.hint{color:var(--muted)}.ready{font:11px var(--mono);color:var(--acid)}.choice{color:var(--text);text-align:left;cursor:pointer}.choice.active{border-color:var(--acid);background:#293525}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.card{display:grid;gap:8px}.card strong{overflow-wrap:anywhere}.chat-row{display:flex;gap:8px;margin-top:10px}.chat-input{min-width:0;flex:1;padding:10px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;color:var(--text)}.chat-log{display:grid;gap:8px}.msg{padding:9px;background:var(--surface2);border-radius:8px}.msg.system{color:var(--acid)}.event-box,.alert{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}.game-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:14px}.hud{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metric{padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:10px}.metric small{display:block;color:var(--muted)}.metric strong{font:600 20px var(--display)}.game-layout{min-width:0}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:50;padding:12px 18px;background:var(--surface3);border:1px solid var(--line);border-radius:10px;color:var(--text)}@media(max-width:760px){.game-layout{grid-template-columns:1fr!important}.hud{grid-template-columns:1fr}.game-head{align-items:flex-start;flex-direction:column}}
+</style>
+
+<script src="/games/bunker-online.js" defer></script>
+</body></html>

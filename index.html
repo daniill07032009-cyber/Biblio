@@ -8,8 +8,9 @@
       content="Biblio — место, где начинаются новые истории. Электронные и аудиокниги на любой вкус."
     />
     <title>Biblio — истории, которые остаются</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" />
-    <link rel="shortcut icon" href="/favicon.svg?v=4" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6" />
+    <link rel="shortcut icon" href="/favicon.svg?v=6" />
+    <link rel="apple-touch-icon" href="/favicon.svg?v=6" />
     <meta name="theme-color" content="#244d3b" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,16 +18,10 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=24" />
-    <script src="/script.js?v=26" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=39" />
+    <script src="/script.js?v=43" defer></script>
   </head>
   <body>
-    <div class="announcement">
-      <span class="announcement__sparkle" aria-hidden="true">✦</span>
-      Все книги в каталоге можно читать бесплатно
-      <a href="/catalog">Выбрать книгу <span aria-hidden="true">→</span></a>
-    </div>
-
     <header class="site-header" id="top">
       <a class="brand" href="/" aria-label="Biblio — на главную">
         <span class="brand__mark" aria-hidden="true">b</span>
@@ -35,6 +30,7 @@
 
       <nav class="main-nav" aria-label="Основная навигация">
         <a href="/" data-page-link="home">Главная</a>
+        <a href="/search" data-page-link="search">Поиск</a>
         <a href="/catalog" data-page-link="catalog">Каталог</a>
         <a href="/authors" data-page-link="authors">Авторы</a>
         <a href="/photographers" data-page-link="photographers">Фотографы</a>
@@ -42,6 +38,7 @@
         <a href="/club" data-page-link="club">Книжный клуб</a>
         <a href="/games" data-page-link="games">Игры</a>
         <a href="/library" data-page-link="library" id="library-nav-link">Моя библиотека</a>
+        <a href="/admin" data-page-link="admin" id="admin-panel-link" class="admin-panel-link" hidden>Панель администратора</a>
         <a href="/settings" data-page-link="settings">Настройки</a>
       </nav>
 
@@ -60,16 +57,15 @@
             <path d="M20.8 8.8c0 5.2-8.8 10.1-8.8 10.1S3.2 14 3.2 8.8a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"></path>
           </svg>
         </button>
-        <a class="reading-settings-button" id="reading-settings-button-header" href="/settings#reading-settings-title" aria-label="Настройки чтения">Aa</a>
         <a class="icon-button site-settings-button" href="/settings#site-settings-title" aria-label="Настройки сайта">⚙</a>
-        <button class="account-button" id="account-button" type="button" data-open="auth-dialog" aria-controls="auth-dialog">Войти</button>
-        <a class="cart-button" id="free-books-button" href="/catalog" aria-label="Перейти к бесплатным книгам">
+        <button class="account-button profile-dock-button" id="account-button" type="button" data-open="auth-dialog" aria-controls="auth-dialog">Войти</button>
+        <button class="icon-button site-settings-button report-site-button" id="report-site-button" type="button" aria-label="Пожаловаться на проблему" title="Пожаловаться">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 3.5h11.5a2 2 0 0 1 2 2V21l-6.7-3.8L5 21V3.5Z"></path>
-            <path d="M8.5 8h7M8.5 11h7"></path>
+            <path d="M12 3 2.8 20h18.4L12 3Z"></path>
+            <path d="M12 9v5m0 3h.01"></path>
           </svg>
-          <span>Бесплатно</span>
-        </a>
+          <span class="visually-hidden">Пожаловаться</span>
+        </button>
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">
           <span></span><span></span>
         </button>
@@ -77,6 +73,45 @@
     </header>
 
     <main>
+      <section class="admin-page section-wrap" id="admin-page" hidden>
+        <div class="section-heading admin-heading">
+          <div><span class="eyebrow">Управление платформой</span><h1>Панель администратора</h1><p>Модерация пользователей, публикаций и фотографий Biblio.</p></div>
+          <a class="button button--secondary" href="/">Вернуться на сайт</a>
+        </div>
+        <div class="admin-stats" id="admin-stats" aria-live="polite"></div>
+        <section class="admin-panel-section admin-top-section" id="admin-top-section">
+          <div class="admin-section-heading">
+            <div><h2>Топ-100 аккаунтов</h2><p class="admin-section-description">Рейтинг участников по подписчикам, публикациям и активности сообщества.</p></div>
+            <button class="button button--secondary" id="admin-top-refresh" type="button">Обновить</button>
+          </div>
+          <div class="admin-top-toolbar">
+            <label>Сортировать по
+              <select id="admin-top-sort">
+                <option value="followers">Подписчики</option>
+                <option value="popularity">Общая популярность</option>
+                <option value="books">Опубликованные книги</option>
+                <option value="photos">Фотографии</option>
+                <option value="following">Подписки</option>
+                <option value="newest">Новые аккаунты</option>
+              </select>
+            </label>
+            <span id="admin-top-count" class="admin-section-hint">До 100 аккаунтов</span>
+          </div>
+          <div id="admin-top-users" class="admin-top-users" aria-live="polite"><p class="admin-empty">Загружаем рейтинг…</p></div>
+        </section>
+        <section class="admin-panel-section" id="admin-search-section">
+          <h2>Поиск и управление</h2>
+          <label class="admin-search">Найти аккаунт, книгу или фотографию
+            <input id="admin-search-input" type="search" maxlength="100" placeholder="Имя, email, название или ID" autocomplete="off">
+          </label>
+          <div id="admin-search-results" class="admin-results" aria-live="polite"><p>Введи минимум два символа для поиска.</p></div>
+        </section>
+        <section class="admin-panel-section">
+          <div class="admin-section-heading"><h2>Жалобы пользователей</h2><button class="button button--secondary" id="admin-refresh-reports" type="button">Обновить</button></div>
+          <div id="admin-reports" class="admin-reports" aria-live="polite"><p>Загрузка жалоб…</p></div>
+        </section>
+      </section>
+
       <section class="community-page section-wrap" id="community-page" hidden>
         <div class="section-heading community-heading">
           <div>
@@ -111,6 +146,31 @@
         </div>
       </section>
 
+      <section class="global-search-page section-wrap" id="global-search-page" hidden>
+        <div class="global-search-hero">
+          <span class="eyebrow">BIBLIO DISCOVERY</span>
+          <h1>Найди то, что ищешь.</h1>
+          <p>Книги, люди и фотографии — всё сообщество Biblio в одном поиске.</p>
+        </div>
+        <form class="global-search-form" id="global-search-form" role="search">
+          <label class="global-search-input-wrap" for="global-search-input">
+            <span aria-hidden="true">⌕</span>
+            <input id="global-search-input" type="search" maxlength="140" placeholder="Название книги, имя человека или фотографии…" autocomplete="off" />
+            <button type="submit">Найти <span aria-hidden="true">↗</span></button>
+          </label>
+        </form>
+        <div class="global-search-filters" role="group" aria-label="Тип результатов">
+          <span>Искать среди:</span>
+          <div class="global-search-filter-list">
+            <button type="button" class="global-search-filter is-active" data-search-type="all" aria-pressed="true">Всё</button>
+            <button type="button" class="global-search-filter" data-search-type="books" aria-pressed="false">Книги</button>
+            <button type="button" class="global-search-filter" data-search-type="users" aria-pressed="false">Пользователи</button>
+            <button type="button" class="global-search-filter" data-search-type="photos" aria-pressed="false">Фотографии</button>
+          </div>
+        </div>
+        <div class="global-search-status" id="global-search-status" aria-live="polite">Введи запрос и выбери, где искать.</div>
+        <div class="global-search-results" id="global-search-results" aria-live="polite"></div>
+      </section>
       <section class="public-profile-page section-wrap" id="public-profile-page" hidden>
         <a class="text-link community-back-link" href="/community">← Вернуться в сообщество</a>
         <div id="public-profile-content" class="public-profile-content" aria-live="polite">
@@ -479,55 +539,68 @@
 
 
       <section class="photographers-page section-wrap" id="photographers-page" hidden>
-        <div class="photographers-hero">
-          <div class="photographers-hero__copy">
-            <span class="eyebrow">Творческое сообщество Biblio</span>
-            <h1>Фотографы</h1>
-            <p>Публикуй свои кадры, собирай портфолио, открывай авторов и вдохновляйся работами сообщества.</p>
-            <button class="button button--light" id="photographers-edit-toggle" type="button">Моё портфолио <span>↗</span></button>
-          </div>
-          <div class="photographers-hero__art" aria-hidden="true"><span>✳</span><b>ВИДЕТЬ<br>ПО-НОВОМУ</b></div>
+        <div class="photographers-page-toolbar photographers-page-toolbar--minimal">
+          <button class="photographers-edit-icon" id="photographers-edit-toggle" type="button" aria-label="Создать публикацию" title="Создать публикацию" aria-expanded="false"><span aria-hidden="true">✎</span></button>
         </div>
-        <section class="photographers-workspace" id="photographers-workspace" hidden>
-          <div class="photographers-workspace__heading"><div><span class="eyebrow">Твой профиль</span><h2>Настроить портфолио</h2></div><span class="photographers-note">Профиль связан с аккаунтом Biblio</span></div>
-          <form class="photographers-profile-form" id="photographers-profile-form">
-            <label>О себе<textarea name="bio" maxlength="500" rows="3" placeholder="Расскажи о себе и своём подходе к фотографии"></textarea></label>
-            <div class="photographers-form-grid">
-              <label>Специализация<input name="specialty" maxlength="80" placeholder="Портрет, пейзаж, репортаж…"></label>
-              <label>Город<input name="location" maxlength="80" placeholder="Например, Кишинёв"></label>
-              <label>Сайт или портфолио<input name="website" maxlength="180" type="url" placeholder="https://…"></label>
+        <section class="photographers-page-feed photographers-feed-section">
+          <div class="photographers-home-feed" id="photographers-page-feed" aria-live="polite"><p class="photographers-feed-loading">Загружаем фотографии сообщества…</p></div>
+        </section>
+
+        <dialog class="photographers-photo-view photographers-photo-dialog" id="photographers-photo-view" aria-label="Просмотр фотографии">
+          <button type="button" class="photographers-photo-view__back" id="photographers-photo-view-back">← Назад к ленте</button>
+          <div class="photographers-photo-view__author" id="photographers-photo-view-author"></div>
+          <div class="photographers-photo-view__layout">
+            <div class="photographers-photo-view__main">
+              <div class="photographers-photo-view__visual" id="photographers-photo-view-visual"></div>
+              <div class="photographers-photo-view__actions" id="photographers-photo-view-actions"></div>
             </div>
-            <button class="button button--primary" type="submit">Сохранить профиль</button>
-            <p class="photographers-form-message" id="photographers-profile-message" aria-live="polite"></p>
-          </form>
-          <div class="photographers-create-grid">
-            <form class="photographers-create-card" id="photographers-photo-form">
-              <h3>Новая публикация</h3>
-              <label>Фотография<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-              <label>Название<input name="title" maxlength="100" required placeholder="Название кадра"></label>
-              <label>Описание<textarea name="description" maxlength="1200" rows="2" placeholder="История снимка"></textarea></label>
-              <label>Категория<select name="category"><option>Пейзаж</option><option>Портрет</option><option>Город</option><option>Архитектура</option><option>Природа</option><option>Макро</option><option>Репортаж</option><option>Другое</option></select></label>
-              <label>Теги<input name="tags" maxlength="240" placeholder="природа, закат, путешествие"></label>
-              <button class="button button--primary" type="submit">Опубликовать снимок</button>
-              <p class="photographers-form-message" id="photographers-photo-message" aria-live="polite"></p>
-            </form>
-            <form class="photographers-create-card" id="photographers-album-form">
-              <h3>Новый альбом</h3>
-              <label>Название<input name="title" maxlength="80" required placeholder="Например, Горы и путешествия"></label>
-              <label>Описание<textarea name="description" maxlength="500" rows="3" placeholder="О чём эта подборка"></textarea></label>
-              <button class="button button--secondary" type="submit">Создать альбом</button>
-              <div id="photographers-albums" class="photographers-albums"></div>
-            </form>
+            <aside class="photographers-photo-view__side" id="photographers-photo-view-side"></aside>
           </div>
-        </section>
-        <section class="photographers-community">
-          <div class="photographers-section-heading"><div><span class="eyebrow">Сообщество Biblio</span><h2>Знакомься с фотографами</h2></div><span id="photographers-count" class="photographers-count"></span></div>
-          <div class="photographers-people" id="photographers-people" aria-live="polite"><p>Загружаем фотографов…</p></div>
-        </section>
+          <section class="photographers-similar"><h2>Похожие фотографии</h2><div class="photographers-similar__grid" id="photographers-similar-grid"></div></section>
+        </dialog>
         <section class="photographers-gallery" id="photographers-gallery" hidden>
           <div class="photographers-section-heading"><div><span class="eyebrow">Портфолио</span><h2 id="photographers-gallery-title">Фотографии</h2><p id="photographers-gallery-meta"></p></div><button type="button" class="button button--secondary" id="photographers-gallery-back">← Все фотографы</button></div>
           <div class="photographers-photo-grid" id="photographers-photo-grid"></div>
         </section>
+      </section>
+
+      <section class="photographers-create-page section-wrap" id="photographers-create-page" hidden>
+        <a class="text-link photographers-create-back" href="/photographers">← Назад к фотографиям</a>
+        <div class="section-heading">
+          <div><span class="eyebrow">Твоя фотостудия</span><h1>Создание публикаций</h1><p>Настрой портфолио, опубликуй фотографию или собери снимки в альбом.</p></div>
+        </div>
+          <section class="photographers-workspace" id="photographers-workspace">
+            <div class="photographers-workspace__heading"><div><span class="eyebrow">Твой профиль</span><h2>Настроить портфолио</h2></div><span class="photographers-note">Профиль связан с аккаунтом Biblio</span></div>
+            <form class="photographers-profile-form" id="photographers-profile-form">
+              <label>О себе<textarea name="bio" maxlength="500" rows="3" placeholder="Расскажи о себе и своём подходе к фотографии"></textarea></label>
+              <div class="photographers-form-grid">
+                <label>Специализация<input name="specialty" maxlength="80" placeholder="Портрет, пейзаж, репортаж…"></label>
+                <label>Город<input name="location" maxlength="80" placeholder="Например, Кишинёв"></label>
+                <label>Сайт или портфолио<input name="website" maxlength="180" type="url" placeholder="https://…"></label>
+              </div>
+              <button class="button button--primary" type="submit">Сохранить профиль</button>
+              <p class="photographers-form-message" id="photographers-profile-message" aria-live="polite"></p>
+            </form>
+            <div class="photographers-create-grid">
+              <form class="photographers-create-card" id="photographers-photo-form">
+                <h3>Новая публикация</h3>
+                <label>Фотография<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+                <label>Название<input name="title" maxlength="100" required placeholder="Название кадра"></label>
+                <label>Описание<textarea name="description" maxlength="1200" rows="2" placeholder="История снимка"></textarea></label>
+                <label>Категория<select name="category"><option>Пейзаж</option><option>Портрет</option><option>Город</option><option>Архитектура</option><option>Природа</option><option>Макро</option><option>Репортаж</option><option>Другое</option></select></label>
+                <label>Теги<input name="tags" maxlength="240" placeholder="природа, закат, путешествие"></label>
+                <button class="button button--primary" type="submit">Опубликовать снимок</button>
+                <p class="photographers-form-message" id="photographers-photo-message" aria-live="polite"></p>
+              </form>
+              <form class="photographers-create-card" id="photographers-album-form">
+                <h3>Новый альбом</h3>
+                <label>Название<input name="title" maxlength="80" required placeholder="Например, Горы и путешествия"></label>
+                <label>Описание<textarea name="description" maxlength="500" rows="3" placeholder="О чём эта подборка"></textarea></label>
+                <button class="button button--secondary" type="submit">Создать альбом</button>
+                <div id="photographers-albums" class="photographers-albums"></div>
+              </form>
+            </div>
+          </section>
       </section>
 
       <section class="games-page section-wrap" id="games-page" hidden>
@@ -561,14 +634,22 @@
         <div class="game-detail-panel" id="game-detail-panel" tabindex="-1" hidden></div>
       </section>
 
-      <section class="newsletter">
-        <div><span class="eyebrow">Письма, которые хочется читать</span><h2>Истории начинаются<br />с одного письма.</h2></div>
-        <form class="newsletter-form" id="newsletter-form">
-          <label class="visually-hidden" for="email">Твой email</label>
-          <input id="email" type="email" placeholder="Твой email" required />
-          <button type="submit" aria-label="Подписаться">Подписаться <span aria-hidden="true">→</span></button>
-          <small id="newsletter-message">Подборки, новинки и немного книжного вдохновения. Без спама.</small>
-        </form>
+      <section class="newsletter newsletter--telegram" aria-label="Личный Telegram-канал разработчика">
+        <div class="newsletter-telegram__copy">
+          <span class="eyebrow"><span class="newsletter-telegram__spark" aria-hidden="true">✦</span> Личный канал разработчика</span>
+          <h2>За Biblio стоит человек.</h2>
+          <p>Мысли, идеи, новости из жизни и заметки о том, как создаётся Biblio. Всё самое интересное — за пределами сайта.</p>
+          <small class="newsletter-telegram__note">Личный Telegram-канал владельца сайта. Не служба поддержки Biblio.</small>
+        </div>
+        <a class="newsletter-telegram__link" href="https://t.me/DariusWriterAuthors" target="_blank" rel="noopener noreferrer">
+          <span class="newsletter-telegram__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M21.4 4.6 18.2 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.6.6-1.2.6l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.4 13.7.5 12.2c-1.1-.3-1.1-1.1.2-1.6L19.8 3c.9-.3 1.8.2 1.6 1.6Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <span><strong>Мой Telegram</strong><small>Заглянуть в личный канал</small></span>
+          <span class="newsletter-telegram__arrow" aria-hidden="true">↗</span>
+        </a>
       </section>
     </main>
 
@@ -577,6 +658,46 @@
       <span>Место, где начинаются новые истории.</span>
       <span>© 2026 Biblio</span>
     </footer>
+
+    <dialog class="dialog report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
+      <span class="eyebrow">Обратная связь</span>
+      <h2 id="report-dialog-title">Пожаловаться</h2>
+      <p>Расскажи, что произошло. Жалоба попадёт в очередь администратора Biblio.</p>
+      <form id="report-form">
+        <div class="report-user-picker">
+          <span class="report-field-label">На кого пожаловаться? <span>Необязательно</span></span>
+          <p class="report-field-hint">Найди человека по имени и выбери его из списка. Если жалоба не на конкретного пользователя, оставь поле пустым.</p>
+          <div class="report-user-search-wrap">
+            <span class="report-search-icon" aria-hidden="true">⌕</span>
+            <input id="report-user-search" type="search" maxlength="80" placeholder="Введи имя пользователя…" autocomplete="off" aria-controls="report-user-results" aria-expanded="false">
+            <button id="report-user-clear-search" class="report-user-clear-search" type="button" aria-label="Очистить поиск" hidden>×</button>
+          </div>
+          <div id="report-user-results" class="report-user-results" role="listbox" aria-label="Найденные пользователи" hidden></div>
+          <div id="report-user-selected" class="report-user-selected" aria-live="polite" hidden></div>
+          <select id="report-user-select" aria-label="Выбранный пользователь" hidden>
+            <option value="">Не выбирать пользователя</option>
+          </select>
+          <p id="report-user-hint" class="report-user-hint" role="status">Начни вводить имя — покажем подходящие аккаунты.</p>
+        </div>
+        <label>Причина
+          <select name="reason" required>
+            <option value="">Выбери причину</option>
+            <option value="spam">Спам или мошенничество</option>
+            <option value="abuse">Оскорбления или травля</option>
+            <option value="copyright">Нарушение авторских прав</option>
+            <option value="inappropriate">Неприемлемый контент</option>
+            <option value="fraud">Обман или вредоносные действия</option>
+            <option value="other">Другая проблема</option>
+          </select>
+        </label>
+        <label>Описание
+          <textarea name="details" rows="4" maxlength="1200" placeholder="Опиши проблему подробнее…" required></textarea>
+        </label>
+        <button class="button button--primary" type="submit">Отправить жалобу</button>
+        <p id="report-message" role="status"></p>
+      </form>
+    </dialog>
     <dialog class="dialog auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
       <button class="dialog-close" id="auth-close" type="button" aria-label="Закрыть" data-close>×</button>
       <button class="dialog-back" type="button" data-back hidden>← Назад</button>
@@ -715,6 +836,7 @@
             <button class="button button--primary" id="details-read-button" type="button">Читать онлайн <span aria-hidden="true">↗</span></button>
             <button class="button button--secondary" id="details-favorite-button" type="button">В избранное</button>
             <button class="button button--secondary" id="details-download-button" type="button">Скачать TXT</button>
+            <button class="button button--secondary" id="details-report-button" type="button">⚑ Пожаловаться</button>
           </div>
                     <section class="book-reviews" id="book-reviews">
             <div class="book-reviews__heading"><h3>Отзывы читателей</h3><span id="book-reviews-count">0</span></div>
