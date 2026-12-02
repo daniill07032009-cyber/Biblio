@@ -637,12 +637,21 @@
       <h2 id="report-dialog-title">Пожаловаться</h2>
       <p>Расскажи, что произошло. Жалоба попадёт в очередь администратора Biblio.</p>
       <form id="report-form">
-        <label>Пользователь (необязательно)
-          <input id="report-user-search" type="search" maxlength="80" placeholder="Начни вводить имя пользователя…" autocomplete="off">
-          <select id="report-user-select" aria-label="Выбранный пользователь">
+        <div class="report-user-picker">
+          <span class="report-field-label">На кого пожаловаться? <span>Необязательно</span></span>
+          <p class="report-field-hint">Найди человека по имени и выбери его из списка. Если жалоба не на конкретного пользователя, оставь поле пустым.</p>
+          <div class="report-user-search-wrap">
+            <span class="report-search-icon" aria-hidden="true">⌕</span>
+            <input id="report-user-search" type="search" maxlength="80" placeholder="Введи имя пользователя…" autocomplete="off" aria-controls="report-user-results" aria-expanded="false">
+            <button id="report-user-clear-search" class="report-user-clear-search" type="button" aria-label="Очистить поиск" hidden>×</button>
+          </div>
+          <div id="report-user-results" class="report-user-results" role="listbox" aria-label="Найденные пользователи" hidden></div>
+          <div id="report-user-selected" class="report-user-selected" aria-live="polite" hidden></div>
+          <select id="report-user-select" aria-label="Выбранный пользователь" hidden>
             <option value="">Не выбирать пользователя</option>
           </select>
-        </label>
+          <p id="report-user-hint" class="report-user-hint" role="status">Начни вводить имя — покажем подходящие аккаунты.</p>
+        </div>
         <label>Причина
           <select name="reason" required>
             <option value="">Выбери причину</option>
