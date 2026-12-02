@@ -2127,6 +2127,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     ]
                 )
             )
+            genre_counts = {
+                item["_id"]: item["count"]
+                for item in db.books.aggregate([
+                    {"$match": {"status": "published"}},
+                    {"$group": {"_id": "$genre", "count": {"$sum": 1}}},
+                ])
+                if item.get("_id")
+            }
             rating_stats = {}
             book_ids = [book["id"] for book in books]
             if book_ids:
@@ -2157,6 +2165,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "limit": limit,
                 "total": total,
                 "pages": max(1, (total + limit - 1) // limit),
+                "genre_counts": genre_counts,
             }, HTTPStatus.OK, []
 
         book_match = re.fullmatch(r"/api/books/(\d+)", path)
@@ -3562,6 +3571,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             where_sql = " AND ".join(conditions)
             total = db.execute(f"SELECT COUNT(*) AS total FROM books WHERE {where_sql}", params).fetchone()["total"]
             offset = (page - 1) * limit
+            genre_rows = db.execute(
+                "SELECT genre, COUNT(*) AS count FROM books WHERE status = 'published' GROUP BY genre"
+            ).fetchall()
+            genre_counts = {row["genre"]: row["count"] for row in genre_rows if row["genre"]}
             rows = db.execute(
                 """
                 WITH rating_stats AS (
@@ -3593,6 +3606,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "limit": limit,
                 "total": total,
                 "pages": max(1, (total + limit - 1) // limit),
+                "genre_counts": genre_counts,
             }, HTTPStatus.OK, []
 
         book_match = re.fullmatch(r"/api/books/(\d+)", path)
