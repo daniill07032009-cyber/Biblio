@@ -364,12 +364,21 @@ function openDialog(dialogOrId, trigger = document.activeElement) {
   const previous = activeDialog?.open
     ? activeDialog
     : document.querySelector("dialog[open]");
-  if (previous && previous !== dialog) {
-    if (!isStandalonePhotoViewer) dialog.dataset.returnDialog = previous.id;
-    else dialog.dataset.returnDialog = "";
+  if (isStandalonePhotoViewer) {
+    // A photo lightbox is a terminal, standalone modal: close every other
+    // dialog first so no stale dialog controls can remain in the top layer.
+    document.querySelectorAll("dialog[open]").forEach((openDialog) => {
+      if (openDialog === dialog) return;
+      switchingDialogs.add(openDialog);
+      openDialog.close();
+    });
+    dialog.dataset.returnDialog = "";
+    document.body.classList.add("photo-viewer-open");
+  } else if (previous && previous !== dialog) {
+    dialog.dataset.returnDialog = previous.id;
     switchingDialogs.add(previous);
     previous.close();
-  } else if (!previous || isStandalonePhotoViewer) {
+  } else if (!previous) {
     dialog.dataset.returnDialog = "";
   }
   if (dialog.id === "chapter-editor-dialog") {
@@ -456,12 +465,15 @@ document.addEventListener("click", (event) => {
 document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("click", (event) => {
     if (dialog.id === "photo-viewer-dialog") {
-      // Swallow every click inside the lightbox surface. Only its explicit close
-      // control may dismiss it; backdrop clicks must never reach underlying UI.
+      // Close only on the native backdrop (event target is the dialog itself)
+      // or the explicit close control. Clicks inside the photo/caption stay put.
       const closeButton = event.target.closest(".photo-viewer-close");
-      event.preventDefault();
+      const backdropClick = event.target === dialog;
       event.stopImmediatePropagation();
-      if (closeButton) closeDialog(dialog, false);
+      if (closeButton || backdropClick) {
+        event.preventDefault();
+        closeDialog(dialog, false);
+      }
       return;
     }
     if (event.target !== dialog) return;
@@ -480,6 +492,7 @@ document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("close", () => {
     if (activeDialog === dialog) activeDialog = null;
     if (dialog.id === "photo-viewer-dialog") {
+      document.body.classList.remove("photo-viewer-open");
       window.requestAnimationFrame(() => window.scrollTo(0, photoViewerReturnScrollY));
     }
     if (switchingDialogs.has(dialog)) {
