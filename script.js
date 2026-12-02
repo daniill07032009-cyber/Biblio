@@ -3383,9 +3383,20 @@ async function renderCommunityNotifications() {
 
 function openPublicPhotoViewer(photos, initialIndex = 0) {
   if (!Array.isArray(photos) || !photos.length) return;
-  // Use a regular overlay instead of a native <dialog>. Native dialog
-  // light-dismiss/focus behavior differs across browsers and caused backdrop
-  // clicks to close the viewer unexpectedly.
+
+  // Keep exactly one viewer alive. A previous close may still have a queued
+  // focus/scroll restoration frame, so that restoration is canceled by state.
+  const previousViewer = window.__biblioActivePhotoViewer;
+  const previousFocus = previousViewer?.returnFocus?.isConnected
+    ? previousViewer.returnFocus
+    : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const returnScrollY = Number.isFinite(previousViewer?.returnScrollY)
+    ? previousViewer.returnScrollY
+    : window.scrollY;
+  if (previousViewer?.close) previousViewer.close({ restoreFocus: false, restoreScroll: false });
+  document.querySelectorAll(".public-photo-viewer").forEach((node) => node.remove());
+  document.body.classList.remove("public-photo-viewer-open");
+
   const overlay = document.createElement("div");
   overlay.className = "public-photo-viewer";
   overlay.setAttribute("aria-label", "Просмотр опубликованных фотографий");
@@ -3423,24 +3434,10 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
   const strip = createElement("div", "public-photo-viewer__thumbnails");
   strip.setAttribute("aria-label", "Все фотографии");
   const hint = createElement("span", "public-photo-viewer__hint", "← → для переключения · Esc для выхода");
-  photos.forEach((photo, photoIndex) => {
-    const thumb = document.createElement("button");
-    thumb.type = "button";
-    thumb.className = "public-photo-viewer__thumbnail";
-    thumb.setAttribute("aria-label", `Открыть фотографию ${photoIndex + 1}`);
-    const thumbImage = document.createElement("img");
-    thumbImage.src = photo.thumbnail_url || photo.image_url || "";
-    thumbImage.alt = "";
-    thumbImage.loading = "lazy";
-    thumb.append(thumbImage);
-    thumb.addEventListener("click", () => { index = photoIndex; render(); });
-    strip.append(thumb);
-  });
-  panel.append(topbar, frame, caption, strip, hint);
-  overlay.append(panel);
-  document.body.append(overlay);
+
   let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
   let touchStartX = 0;
+  let viewerClosed = false;
   const render = () => {
     const photo = photos[index];
     loading.hidden = false;
@@ -3461,18 +3458,26 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     });
     strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   };
-  const returnScrollY = window.scrollY;
-  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  let viewerClosed = false;
-  const closeViewer = () => {
+
+  const closeViewer = (options = {}) => {
     if (viewerClosed) return;
     viewerClosed = true;
     window.removeEventListener("keydown", handleViewerKeydown, true);
     overlay.remove();
-    document.body.classList.remove("public-photo-viewer-open");
+    const isCurrentViewer = window.__biblioActivePhotoViewer === viewerState;
+    if (isCurrentViewer) window.__biblioActivePhotoViewer = null;
+    if (!document.querySelector(".public-photo-viewer")) {
+      document.body.classList.remove("public-photo-viewer-open");
+    }
+    if (options.restoreScroll === false) return;
     window.requestAnimationFrame(() => {
+      // A newly opened viewer owns the page now; stale cleanup must not move
+      // the page or steal focus from its close/navigation controls.
+      if (window.__biblioActivePhotoViewer || document.querySelector(".public-photo-viewer")) return;
       window.scrollTo({ top: returnScrollY, left: 0, behavior: "instant" });
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      if (options.restoreFocus !== false && previousFocus?.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
     });
   };
   const handleViewerKeydown = (event) => {
@@ -3488,22 +3493,53 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
       const controls = [...panel.querySelectorAll("button:not(:disabled)")];
       if (!controls.length) { event.preventDefault(); panel.focus(); return; }
       const first = controls[0], last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (!panel.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   };
+  const viewerState = { close: closeViewer, returnFocus: previousFocus, returnScrollY };
+  window.__biblioActivePhotoViewer = viewerState;
+
+  photos.forEach((photo, photoIndex) => {
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "public-photo-viewer__thumbnail";
+    thumb.setAttribute("aria-label", `Открыть фотографию ${photoIndex + 1}`);
+    const thumbImage = document.createElement("img");
+    thumbImage.src = photo.thumbnail_url || photo.image_url || "";
+    thumbImage.alt = "";
+    thumbImage.loading = "lazy";
+    thumb.append(thumbImage);
+    thumb.addEventListener("click", () => { index = photoIndex; render(); });
+    strip.append(thumb);
+  });
+
+  panel.append(topbar, frame, caption, strip, hint);
+  overlay.append(panel);
+  document.body.append(overlay);
+  document.body.classList.add("public-photo-viewer-open");
+
+  // Stop all viewer clicks at the overlay boundary. Nothing beneath the
+  // modal can receive a click while the photo window is open.
+  overlay.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (event.target === overlay) event.preventDefault();
+  });
+  close.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeViewer();
+  });
   previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
   next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
-  close.addEventListener("click", closeViewer);
-  document.body.classList.add("public-photo-viewer-open");
-  // Backdrop is deliberately inert: clicking outside the panel never closes
-  // the viewer and cannot activate controls from the page underneath.
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  });
   frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
   frame.addEventListener("touchend", (event) => {
     const delta = (event.changedTouches[0]?.clientX || 0) - touchStartX;
