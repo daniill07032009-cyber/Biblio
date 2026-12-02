@@ -360,14 +360,16 @@ function openDialog(dialogOrId, trigger = document.activeElement) {
   const dialog =
     typeof dialogOrId === "string" ? document.getElementById(dialogOrId) : dialogOrId;
   if (!dialog) return;
+  const isStandalonePhotoViewer = dialog.id === "photo-viewer-dialog";
   const previous = activeDialog?.open
     ? activeDialog
     : document.querySelector("dialog[open]");
   if (previous && previous !== dialog) {
-    dialog.dataset.returnDialog = previous.id;
+    if (!isStandalonePhotoViewer) dialog.dataset.returnDialog = previous.id;
+    else dialog.dataset.returnDialog = "";
     switchingDialogs.add(previous);
     previous.close();
-  } else if (!previous) {
+  } else if (!previous || isStandalonePhotoViewer) {
     dialog.dataset.returnDialog = "";
   }
   if (dialog.id === "chapter-editor-dialog") {
@@ -453,9 +455,16 @@ document.addEventListener("click", (event) => {
 
 document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("click", (event) => {
+    if (dialog.id === "photo-viewer-dialog") {
+      // Swallow every click inside the lightbox surface. Only its explicit close
+      // control may dismiss it; backdrop clicks must never reach underlying UI.
+      const closeButton = event.target.closest(".photo-viewer-close");
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (closeButton) closeDialog(dialog, false);
+      return;
+    }
     if (event.target !== dialog) return;
-    // Keep the photo viewer open when the dimmed backdrop is clicked.
-    if (dialog.id === "photo-viewer-dialog") return;
     if (dialog.id === "confirm-dialog") {
       confirmResolver?.(false);
       return;
