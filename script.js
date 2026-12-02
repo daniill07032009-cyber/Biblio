@@ -3504,9 +3504,9 @@ async function renderPublicProfile() {
     });
     info.append(stats);
     if (!person.is_self) {
+      const actions = createElement("div", "public-profile-actions");
       const report = createElement("button","button button--secondary","Пожаловаться на аккаунт");report.type="button";
       report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
-      info.append(report);
       const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
       follow.type = "button";
       follow.addEventListener("click", async () => {
@@ -3518,7 +3518,8 @@ async function renderPublicProfile() {
           await renderPublicProfile();
         } catch (error) { showToast(error.message); follow.disabled = false; }
       });
-      info.append(follow);
+      actions.append(report, follow);
+      info.append(actions);
     } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
     card.append(avatar, info);
     content.append(card);
