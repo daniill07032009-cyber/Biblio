@@ -4384,8 +4384,22 @@ body:has(#book-details-dialog[open]) {
 }
 .photographers-photo-dialog .photographers-photo-view__author h2 { color:var(--ink); }
 .photographers-photo-dialog .photographers-photo-view__side > p { color:var(--muted); }
-.photographers-photo-dialog .photographers-photo-view__visual { background:#111; }
-.photographers-photo-dialog .photographers-photo-view__visual img { max-height:64vh; object-fit:contain; }
+.photographers-photo-dialog .photographers-photo-view__visual {
+  justify-items:center;
+  background:transparent;
+}
+/* Keep the image at its real aspect ratio: scale it only when it exceeds
+   the available width or height, rather than stretching a full-width box. */
+.photographers-photo-dialog .photographers-photo-view__visual img {
+  display:block;
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:64vh;
+  justify-self:center;
+  object-fit:contain;
+  background:transparent;
+}
 .photographers-photo-dialog .photographers-photo-card { background:var(--surface); }
 @media(max-width:600px) {
   .photographers-photo-dialog {
@@ -4395,7 +4409,7 @@ body:has(#book-details-dialog[open]) {
   }
   .photographers-photo-dialog[open] { animation:reader-sheet-enter .24s cubic-bezier(.2,.8,.2,1) both; }
   .photographers-photo-dialog .photographers-photo-view__back { top:-22px; }
-  .photographers-photo-dialog .photographers-photo-view__visual img { max-height:48dvh; }
+  .photographers-photo-dialog .photographers-photo-view__visual img { max-height:48dvh; max-width:100%; }
 }
 
 
