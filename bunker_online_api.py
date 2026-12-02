@@ -302,16 +302,41 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             }
             if reset_tie_break:
                 room_updates["result"] = None
-            db.bunker_rooms.update_one({"code": code}, {
-                "$pull": {
-                    "members": {"user_id": user_id},
-                    "players": {"user_id": user_id},
-                    "revealed_cards": {"user_id": user_id},
-                    "survivors": {"user_id": user_id},
+            remaining_players = [
+                dict(player) for player in room.get("players", [])
+                if int(player.get("user_id", 0)) != user_id and player.get("alive", True)
+            ]
+            if room.get("status") == "started" and len(remaining_players) <= int(room.get("capacity", 1)):
+                survivor_names = ", ".join(
+                    player.get("name", "Игрок") for player in remaining_players
+                )
+                room_updates.update({
+                    "status": "finished",
+                    "voting.open": False,
+                    "voting.votes": {},
+                    "voting.tied_targets": [],
+                    "survivors": remaining_players,
+                    "result": (
+                        "Бункер укомплектован! Внутри: " + survivor_names
+                        + f". Выжили {len(remaining_players)} участников после выхода игрока."
+                    ),
+                    "finished_at": now,
+                })
+            leave_result = db.bunker_rooms.update_one(
+                {"code": code, "members.user_id": user_id, "status": room.get("status")},
+                {
+                    "$pull": {
+                        "members": {"user_id": user_id},
+                        "players": {"user_id": user_id},
+                        "revealed_cards": {"user_id": user_id},
+                        "survivors": {"user_id": user_id},
+                    },
+                    "$unset": {f"private_cards.{user_id}": ""},
+                    "$set": room_updates,
                 },
-                "$unset": {f"private_cards.{user_id}": ""},
-                "$set": room_updates,
-            })
+            )
+            if leave_result.matched_count == 0:
+                raise api_error(HTTPStatus.CONFLICT, "Состояние комнаты изменилось. Обнови игру и попробуй снова.")
         return {"left": True}, HTTPStatus.OK, []
     if not member:
         raise api_error(HTTPStatus.FORBIDDEN, "Сначала войди в комнату по приглашению.")
