@@ -470,6 +470,9 @@ document.querySelectorAll("dialog").forEach((dialog) => {
   });
   dialog.addEventListener("close", () => {
     if (activeDialog === dialog) activeDialog = null;
+    if (dialog.id === "photo-viewer-dialog") {
+      window.requestAnimationFrame(() => window.scrollTo(0, photoViewerReturnScrollY));
+    }
     if (switchingDialogs.has(dialog)) {
       queueMicrotask(() => switchingDialogs.delete(dialog));
     }
