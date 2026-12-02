@@ -4743,12 +4743,10 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   activePhotographerReturnEditToggle=origin?.id==="photographers-page-feed" ? document.querySelector("#photographers-edit-toggle") : null;
   const main=document.querySelector("main")||document.body;
   if(view.parentElement!==document.body)document.body.append(view);
-  document.body.classList.add("photographers-photo-modal-open");
-  view.setAttribute("role","dialog");view.setAttribute("aria-modal","true");view.setAttribute("aria-label","Просмотр фотографии");
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
   const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
-  view.hidden=false;visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
+  if(!view.open)view.showModal();visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
   const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
   authorHost.append(author);
   const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
@@ -4773,17 +4771,19 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   view.scrollTop=0;
 }
 
-document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
-  const view=document.querySelector("#photographers-photo-view");
-  view.hidden=true;
-  document.body.classList.remove("photographers-photo-modal-open");
+function restorePhotographerPhotoOrigin() {
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
   const target=activePhotographerReturnTarget;
-  if(target)target.scrollIntoView({behavior:"smooth",block:"start"});
   activePhotographerOriginFeed=null;
   activePhotographerReturnTarget=null;
   activePhotographerReturnEditToggle=null;
+  if(target)requestAnimationFrame(()=>target.scrollIntoView({behavior:"smooth",block:"start"}));
+}
+document.querySelector("#photographers-photo-view")?.addEventListener("close",restorePhotographerPhotoOrigin);
+document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
+  const view=document.querySelector("#photographers-photo-view");
+  if(view?.open)view.close();
 });
 
 async function refreshPhotographerFeed() {
