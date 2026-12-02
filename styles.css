@@ -4153,6 +4153,7 @@ body:has(#book-details-dialog[open]) {
 /* Personal Telegram feature replacing the old newsletter signup. */
 .newsletter--telegram {
   position: relative;
+  margin-bottom: clamp(56px, 7vw, 84px);
   isolation: isolate;
   display: flex;
   align-items: center;
@@ -4209,7 +4210,7 @@ body:has(#book-details-dialog[open]) {
 .newsletter-telegram__link small { margin-top: 4px; color: #eee7ff; font-size: 10px; }
 .newsletter-telegram__arrow { margin-left: auto; font-size: 21px; }
 @media (max-width: 760px) {
-  .newsletter--telegram { align-items: stretch; flex-direction: column; gap: 22px; margin-top: 54px; padding: 25px 22px; border-radius: 16px; }
+  .newsletter--telegram { align-items: stretch; flex-direction: column; gap: 22px; margin-top: 54px; margin-bottom: 48px; padding: 25px 22px; border-radius: 16px; }
   .newsletter--telegram h2 { font-size: 28px; }
   .newsletter-telegram__copy > p { font-size: 12px; }
   .newsletter-telegram__link { width: 100%; min-width: 0; }
