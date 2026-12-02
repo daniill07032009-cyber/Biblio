@@ -3903,3 +3903,15 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .admin-section-heading{flex-direction:column}
 }
 
+/* Keep the catalog page fixed while the book details modal is open. */
+html:has(#book-details-dialog[open]),
+body:has(#book-details-dialog[open]) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+#book-details-dialog {
+  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
