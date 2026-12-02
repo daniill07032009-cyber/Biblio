@@ -4915,6 +4915,15 @@ function renderAdminSearch(results) {
     const info=createElement("div","admin-result-info");
     const kind={user:"Аккаунт",book:"Книга",photo:"Фотография"}[item.type]||item.type;
     info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
+    if(item.type==="user"){
+      const avatarLink=createElement("a","admin-user-avatar-link");
+      avatarLink.href="/users/"+encodeURIComponent(item.id);
+      avatarLink.setAttribute("aria-label","Открыть профиль "+(item.title||"пользователя"));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(item.title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(item.avatar_url){const image=document.createElement("img");image.src=item.avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      avatarLink.append(avatar);info.prepend(avatarLink);
+    }
     info.append(createElement("strong","",item.title||"Без названия"));
     info.append(createElement("small","",item.subtitle||""));
     row.append(info);
@@ -4949,6 +4958,16 @@ function renderAdminReports() {
     details.append(createElement("span","admin-report-meta",kind+" · #"+(report.target_id||"—")+" · "+statusLabel));
     details.append(createElement("strong","",reason));
     if(report.target_title)details.append(createElement("span","admin-report-target","Объект: "+report.target_title));
+    if(report.target_type==="user"&&report.target_id){
+      const profileLink=createElement("a","admin-report-user-profile");
+      profileLink.href="/users/"+encodeURIComponent(report.target_id);
+      profileLink.setAttribute("aria-label","Открыть профиль пользователя "+(report.target_title||report.target_id));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(report.target_title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(report.target_avatar_url){const image=document.createElement("img");image.src=report.target_avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      profileLink.append(avatar,createElement("span","","Открыть профиль"));
+      details.append(profileLink);
+    }
     details.append(createElement("p","",report.details||"Описание не добавлено."));
     details.append(createElement("small","", "Отправитель: "+(report.reporter||("аккаунт #"+report.reporter_id))+" · "+(report.created_at?new Date(report.created_at).toLocaleString("ru-RU"):"Дата не указана")));
     const controls=createElement("div","admin-report-actions");
@@ -5016,10 +5035,40 @@ function openTargetReport(targetType, targetId, label) {
   if(context)context.textContent="Жалоба на: "+activeReportTarget.label+". Опиши проблему — сообщение попадёт в очередь модерации.";
   if(heading)heading.textContent="Пожаловаться";
   const form=document.querySelector("#report-form");form.reset();
+  const userSearch=document.querySelector("#report-user-search");
+  const userSelect=document.querySelector("#report-user-select");
+  if(userSearch)userSearch.value="";
+  if(userSelect){
+    userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+    if(targetType==="user"&&Number(targetId)>0){
+      const option=new Option(label||("Пользователь #"+targetId),String(targetId),true,true);
+      userSelect.add(option);
+      if(userSearch)userSearch.value=label||"";
+    }
+  }
   const message=document.querySelector("#report-message");if(message)message.textContent="";
   openDialog("report-dialog");
 }
 
+const reportUserSearch=document.querySelector("#report-user-search");
+const reportUserSelect=document.querySelector("#report-user-select");
+reportUserSearch?.addEventListener("input",()=>{
+  const term=reportUserSearch.value.trim();
+  if(term.length<2){reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));return;}
+  window.clearTimeout(window.reportUserSearchTimer);
+  window.reportUserSearchTimer=window.setTimeout(async()=>{
+    try{
+      const result=await api("/api/users?limit=30&q="+encodeURIComponent(term));
+      const current=reportUserSelect.value;
+      reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+      (result.users||[]).filter(person=>!person.is_self).forEach(person=>{
+        reportUserSelect.add(new Option(person.display_name+" · #"+person.id,String(person.id)));
+      });
+      if(current&&[...reportUserSelect.options].some(option=>option.value===current))reportUserSelect.value=current;
+      if(reportUserSelect.options.length===1)reportUserSelect.add(new Option("Пользователи не найдены",""));
+    }catch(error){showToast(error.message);}
+  },220);
+});
 document.querySelector("#report-site-button")?.addEventListener("click",()=>{
   openTargetReport("site",0,"сайте Biblio");
 });
@@ -5028,7 +5077,9 @@ document.querySelector("#report-form")?.addEventListener("submit",async event=>{
   button.disabled=true;message.textContent="Отправляем…";
   try{
     const data=Object.fromEntries(new FormData(form));
-    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,...activeReportTarget})});
+    const selectedUser=document.querySelector("#report-user-select")?.value;
+    const target=selectedUser?{target_type:"user",target_id:Number(selectedUser)}:activeReportTarget;
+    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,...target})});
     message.textContent="Жалоба отправлена. Спасибо за обратную связь.";form.reset();
     window.setTimeout(()=>closeDialog(document.querySelector("#report-dialog")),1200);
   }catch(error){message.textContent=error.message;}
