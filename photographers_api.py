@@ -66,9 +66,15 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             ]
         if mongo:
             total=db.photographer_photos.count_documents(selector)
-            rows=list(db.photographer_photos.find(
-                selector, {"image_data":0}
-            ).sort("created_at",-1).limit(limit))
+            photo_query=db.photographer_photos.find(selector, {"image_data":0})
+            if (query.get("random") or ["0"])[0]=="1":
+                rows=list(db.photographer_photos.aggregate([
+                    {"$match":selector},
+                    {"$sample":{"size":limit}},
+                    {"$project":{"image_data":0}}
+                ]))
+            else:
+                rows=list(photo_query.sort("created_at",-1).limit(limit))
             photo_ids=[photo["id"] for photo in rows]
             user_ids=list({photo["user_id"] for photo in rows})
             authors={
@@ -126,7 +132,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 "EXISTS(SELECT 1 FROM photographer_favorites f WHERE f.user_id=? AND f.photo_id=p.id) is_favorite "
                 "FROM photographer_photos p JOIN users u ON u.id=p.user_id "
                 "LEFT JOIN photographer_profiles pr ON pr.user_id=p.user_id "
-                "WHERE "+where+" ORDER BY p.created_at DESC LIMIT ?",
+                "WHERE "+where+(" ORDER BY RANDOM()" if (query.get("random") or ["0"])[0]=="1" else " ORDER BY p.created_at DESC")+" LIMIT ?",
                 (user["id"] if user else 0,user["id"] if user else 0,*search_args,limit)
             ).fetchall()
             result=[]
