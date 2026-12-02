@@ -3451,11 +3451,23 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     });
     strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   };
+  const returnScrollY = window.scrollY;
   const closeViewer = () => { if (dialog.open) dialog.close(); };
   previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
   next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
   close.addEventListener("click", closeViewer);
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeViewer(); });
+  // The lightbox is a standalone modal. Close stale dialogs before opening it
+  // so their controls cannot reappear behind or above the photo viewer.
+  document.querySelectorAll("dialog[open]").forEach((openDialog) => {
+    if (openDialog !== dialog) openDialog.close();
+  });
+  document.body.classList.add("public-photo-viewer-open");
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog) return;
+    // Ignore backdrop clicks: only the close button or Escape dismisses the viewer.
+    event.preventDefault();
+    event.stopPropagation();
+  });
   frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
   frame.addEventListener("touchend", (event) => {
     const delta = (event.changedTouches[0]?.clientX || 0) - touchStartX;
@@ -3466,7 +3478,14 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
     if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
   });
-  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    // A delayed close event from a previous viewer must not unlock a newer one.
+    if (!document.querySelector("dialog.public-photo-viewer[open]")) {
+      document.body.classList.remove("public-photo-viewer-open");
+      window.requestAnimationFrame(() => window.scrollTo(0, returnScrollY));
+    }
+  }, { once: true });
   render();
   dialog.showModal();
   close.focus();
