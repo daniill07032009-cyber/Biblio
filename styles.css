@@ -2978,6 +2978,9 @@ body, main, .section-wrap, .site-footer { transition: background-color .2s ease,
   }
   .account-button { flex: 1; padding: 8px 12px; font-size: 11px; }
   .account-button:hover, .reading-settings-button:hover { border-color: #a78bfa; background: #292437; }
+  .header-actions .report-site-button { order: 0; flex: 0 0 42px; width: 42px; min-width: 42px; height: 42px; padding: 0; border: 1px solid #393347; border-radius: 9px; background: #201d29; color: #c8b9e7; }
+  .header-actions .report-site-button:hover { border-color: #a78bfa; background: #292437; }
+  .header-actions .profile-dock-button { order: 2; flex: 0 0 100%; width: 100%; min-height: 42px; margin-top: 2px; }
   .cart-button { color: #c8b9e7; }
   .menu-toggle { display: none; }
   .site-footer { margin-left: 0; padding-inline: 48px; background: #15131d; }
