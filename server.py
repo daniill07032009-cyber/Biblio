@@ -1312,6 +1312,74 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             }
         return {"admin": True, "counts": counts}, HTTPStatus.OK, []
 
+    if method == "GET" and path == "/api/admin/top-users":
+        metric = (query.get("sort") or ["followers"])[0].strip().lower()
+        if metric not in {"followers", "following", "books", "photos", "newest", "popularity"}:
+            metric = "followers"
+        if mongo:
+            people = list(db.users.find(
+                {}, {"_id": 0, "id": 1, "display_name": 1, "avatar_url": 1, "created_at": 1}
+            ))
+            def grouped_counts(collection, field, extra=None):
+                pipeline = []
+                if extra:
+                    pipeline.append({"$match": extra})
+                pipeline.extend([
+                    {"$group": {"_id": "$" + field, "count": {"$sum": 1}}},
+                ])
+                return {item["_id"]: item["count"] for item in collection.aggregate(pipeline) if item.get("_id") is not None}
+            followers = grouped_counts(db.follows, "followed_id")
+            following = grouped_counts(db.follows, "follower_id")
+            books = grouped_counts(db.books, "owner_id", {"status": "published"})
+            photos = grouped_counts(db.photographer_photos, "user_id", {"status": "published"})
+        else:
+            people = [dict(person) for person in db.execute(
+                "SELECT id,display_name,avatar_url,created_at FROM users"
+            ).fetchall()]
+            followers = {row["id"]: row["count"] for row in db.execute(
+                "SELECT followed_id AS id,COUNT(*) AS count FROM follows GROUP BY followed_id"
+            ).fetchall()}
+            following = {row["id"]: row["count"] for row in db.execute(
+                "SELECT follower_id AS id,COUNT(*) AS count FROM follows GROUP BY follower_id"
+            ).fetchall()}
+            books = {row["id"]: row["count"] for row in db.execute(
+                "SELECT owner_id AS id,COUNT(*) AS count FROM books WHERE status='published' GROUP BY owner_id"
+            ).fetchall()}
+            photos = {row["id"]: row["count"] for row in db.execute(
+                "SELECT user_id AS id,COUNT(*) AS count FROM photographer_photos WHERE status='published' GROUP BY user_id"
+            ).fetchall()}
+        ranked = []
+        for person in people:
+            user_id = person["id"]
+            person_followers = int(followers.get(user_id, 0))
+            person_following = int(following.get(user_id, 0))
+            person_books = int(books.get(user_id, 0))
+            person_photos = int(photos.get(user_id, 0))
+            ranked.append({
+                "id": user_id,
+                "display_name": person.get("display_name", ""),
+                "avatar_url": person.get("avatar_url", ""),
+                "created_at": person.get("created_at", ""),
+                "followers_count": person_followers,
+                "following_count": person_following,
+                "books_count": person_books,
+                "photos_count": person_photos,
+                "popularity_score": person_followers * 3 + person_books * 2 + person_photos,
+            })
+        sort_fields = {
+            "followers": ("followers_count", "popularity_score"),
+            "following": ("following_count", "followers_count"),
+            "books": ("books_count", "followers_count"),
+            "photos": ("photos_count", "followers_count"),
+            "popularity": ("popularity_score", "followers_count"),
+        }
+        if metric == "newest":
+            ranked.sort(key=lambda person: (person.get("created_at", ""), person["id"]), reverse=True)
+        else:
+            primary, secondary = sort_fields[metric]
+            ranked.sort(key=lambda person: (person[primary], person[secondary], person["id"]), reverse=True)
+        return {"users": ranked[:100], "total": len(ranked), "sort": metric}, HTTPStatus.OK, []
+
     if method == "GET" and path == "/api/admin/search":
         term = (query.get("q") or [""])[0].strip()[:100]
         if len(term) < 2:
