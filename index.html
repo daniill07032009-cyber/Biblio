@@ -79,6 +79,26 @@
           <a class="button button--secondary" href="/">Вернуться на сайт</a>
         </div>
         <div class="admin-stats" id="admin-stats" aria-live="polite"></div>
+        <section class="admin-panel-section admin-top-section" id="admin-top-section">
+          <div class="admin-section-heading">
+            <div><h2>Топ-100 аккаунтов</h2><p class="admin-section-description">Рейтинг участников по подписчикам, публикациям и активности сообщества.</p></div>
+            <button class="button button--secondary" id="admin-top-refresh" type="button">Обновить</button>
+          </div>
+          <div class="admin-top-toolbar">
+            <label>Сортировать по
+              <select id="admin-top-sort">
+                <option value="followers">Подписчики</option>
+                <option value="popularity">Общая популярность</option>
+                <option value="books">Опубликованные книги</option>
+                <option value="photos">Фотографии</option>
+                <option value="following">Подписки</option>
+                <option value="newest">Новые аккаунты</option>
+              </select>
+            </label>
+            <span id="admin-top-count" class="admin-section-hint">До 100 аккаунтов</span>
+          </div>
+          <div id="admin-top-users" class="admin-top-users" aria-live="polite"><p class="admin-empty">Загружаем рейтинг…</p></div>
+        </section>
         <section class="admin-panel-section" id="admin-search-section">
           <h2>Поиск и управление</h2>
           <label class="admin-search">Найти аккаунт, книгу или фотографию
