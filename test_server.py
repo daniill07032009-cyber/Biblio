@@ -6,6 +6,9 @@ import threading
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from types import SimpleNamespace
+
+from bunker_online_api import bunker_reveal_card
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
@@ -2018,6 +2021,51 @@ class BiblioServerTests(unittest.TestCase):
         saved_state = json.loads(row["story_state"])
         self.assertEqual(saved_state["concurrent_marker"], "saved by another request")
         self.assertEqual(saved_state["scene_index"], 0)
+
+
+    def test_bunker_reveal_uses_atomic_counter_update(self):
+        class FakeCollection:
+            def __init__(self):
+                self.call = None
+
+            def update_one(self, query, update, **kwargs):
+                self.call = (query, update, kwargs)
+                return SimpleNamespace(matched_count=1)
+
+        class FakeDatabase:
+            def __init__(self):
+                self.bunker_rooms = FakeCollection()
+
+        db = FakeDatabase()
+        revealed = {"user_id": 17, "category": "profession", "value": "Врач"}
+        self.assertTrue(bunker_reveal_card(db, "AB12CD", 17, "profession", revealed, 1234))
+
+        query, update, kwargs = db.bunker_rooms.call
+        self.assertEqual(query["status"], "started")
+        self.assertEqual(query["members.user_id"], 17)
+        self.assertEqual(query["players"], {
+            "$elemMatch": {"user_id": 17, "alive": {"$ne": False}}
+        })
+        self.assertIn("revealed_cards", query)
+        self.assertEqual(update["$push"]["revealed_cards"], revealed)
+        self.assertEqual(update["$inc"], {"players.$[player].revealed_count": 1})
+        self.assertNotIn("players", update.get("$set", {}))
+        self.assertEqual(kwargs["array_filters"], [
+            {"player.user_id": 17, "player.alive": {"$ne": False}}
+        ])
+
+    def test_bunker_reveal_returns_conflict_when_atomic_update_matches_nothing(self):
+        class FakeCollection:
+            def update_one(self, query, update, **kwargs):
+                return SimpleNamespace(matched_count=0)
+
+        class FakeDatabase:
+            bunker_rooms = FakeCollection()
+
+        self.assertFalse(bunker_reveal_card(
+            FakeDatabase(), "AB12CD", 17, "profession",
+            {"user_id": 17, "category": "profession"}, 1234
+        ))
 
 
 if __name__ == "__main__":
