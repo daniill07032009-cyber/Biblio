@@ -3915,3 +3915,185 @@ body:has(#book-details-dialog[open]) {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+
+
+/* Platform-wide spacing system: keep controls, fields and adjacent content visually separated on every page. */
+:root {
+  --ui-space-1: 6px;
+  --ui-space-2: 10px;
+  --ui-space-3: 14px;
+  --ui-space-4: 18px;
+  --ui-space-5: 24px;
+}
+
+/* Action clusters and toolbars use consistent breathing room without changing icon-only controls. */
+:where(
+  .hero__buttons,
+  .header-actions,
+  .section-heading__actions,
+  .dialog-actions,
+  .editor-actions,
+  .library-book__actions,
+  .reader-completion-actions,
+  .reader-navigation,
+  .game-detail__actions,
+  .game-detail__header-actions,
+  .game-room-card__actions,
+  .game-card__actions,
+  .game-page__actions,
+  .game-dice__controls,
+  .game-combat__actions,
+  .game-combat__hp-controls,
+  .game-dice__advanced-controls,
+  .critical-dnd__actions,
+  .chess-home__action,
+  .chess-home__nav,
+  .chess-side-actions,
+  .global-search-filters,
+  .global-search-filter-list,
+  .photographers-photo-view__actions,
+  .photographer-person__actions,
+  .photographer-photo-card__actions,
+  .photographer-feed-card__actions,
+  .admin-heading-actions,
+  .admin-quick-nav,
+  .admin-report-actions,
+  .admin-report-filters,
+  .settings-shortcuts,
+  [class*="__actions"],
+  [class*="-actions"],
+  [class*="__toolbar"],
+  [class$="-toolbar"]
+) {
+  gap: var(--ui-space-2);
+}
+
+/* Give form controls room to breathe; retain each page's existing layout and visual theme. */
+:where(
+  .settings-form,
+  .dialog-form,
+  .games-form,
+  .game-room-create__footer,
+  .game-hero-card__form,
+  .game-hero-card__hp-form,
+  .game-room-create__field,
+  .photographers-profile-form,
+  .photographers-form-grid,
+  .global-search-form,
+  .book-review-form,
+  .photographer-comment-form,
+  .newsletter-form,
+  .report-dialog form,
+  .admin-search
+) {
+  row-gap: var(--ui-space-3);
+  column-gap: var(--ui-space-2);
+}
+
+:where(
+  .settings-form label,
+  .dialog-form label,
+  .games-form label,
+  .game-room-create__field,
+  .admin-search,
+  .report-dialog form label
+) {
+  gap: var(--ui-space-1);
+}
+
+/* Avoid controls visually touching neighboring text, borders or one another. */
+:where(
+  .settings-card,
+  .settings-page__heading,
+  .settings-grid,
+  .settings-card--account,
+  .account-settings__forms,
+  .catalog-toolbar,
+  .community-toolbar,
+  .game-detail-panel,
+  .games-panel,
+  .game-lobby__panel,
+  .game-room__panel,
+  .game-room__settings,
+  .critical-dnd__panel,
+  .admin-panel-section,
+  .photographers-card,
+  .photographers-photo-view__side
+) {
+  min-width: 0;
+}
+
+:where(
+  .settings-card,
+  .admin-panel-section,
+  .game-detail-panel,
+  .games-panel,
+  .game-lobby__panel,
+  .game-room__panel,
+  .critical-dnd__panel
+) > :where(h1, h2, h3, h4, p, form, .button, button) + :where(h1, h2, h3, h4, p, form, .button, button) {
+  margin-top: var(--ui-space-2);
+}
+
+/* Inputs remain comfortably separated and large enough to use on touch screens. */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  max-width: 100%;
+}
+:where(
+  .settings-form input,
+  .settings-form select,
+  .settings-form textarea,
+  .dialog-form input,
+  .dialog-form select,
+  .dialog-form textarea,
+  .games-form input,
+  .games-form select,
+  .games-form textarea,
+  .global-search-form input,
+  .global-search-form select,
+  .global-search-form textarea,
+  .book-review-form input,
+  .book-review-form textarea,
+  .photographer-comment-form input,
+  .report-dialog input,
+  .report-dialog select,
+  .report-dialog textarea
+) {
+  min-height: 42px;
+}
+:where(textarea) {
+  line-height: 1.55;
+}
+
+/* Keep wrapped action rows evenly spaced on narrow screens too. */
+@media (max-width: 760px) {
+  :where(
+    .hero__buttons,
+    .dialog-actions,
+    .editor-actions,
+    .game-detail__actions,
+    .game-page__actions,
+    .critical-dnd__actions,
+    .photographers-photo-view__actions,
+    .admin-heading-actions,
+    .admin-report-actions,
+    [class*="__actions"],
+    [class*="-actions"]
+  ) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    column-gap: 10px;
+  }
+
+  :where(
+    .settings-card,
+    .admin-panel-section,
+    .game-detail-panel,
+    .games-panel,
+    .game-lobby__panel,
+    .game-room__panel,
+    .critical-dnd__panel
+  ) {
+    min-width: 0;
+  }
+}
