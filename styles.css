@@ -3844,7 +3844,8 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .admin-empty,.admin-access-denied{color:var(--muted,#777);padding:12px 0}
 .admin-access-denied{color:#b44b42}
 .admin-panel-link[hidden]{display:none}
-.report-site-button{cursor:pointer;font:inherit}
+.report-site-button{cursor:pointer;font:inherit;display:grid;place-items:center;justify-content:center;align-content:center;line-height:1}
+.report-site-button svg{display:block;width:19px;height:19px;margin:0;flex:0 0 auto}
 .report-dialog{max-width:480px}
 .report-dialog form{display:grid;gap:14px}
 .report-dialog form label{display:grid;gap:7px}
