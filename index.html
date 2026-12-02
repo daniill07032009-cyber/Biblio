@@ -637,6 +637,12 @@
       <h2 id="report-dialog-title">Пожаловаться</h2>
       <p>Расскажи, что произошло. Жалоба попадёт в очередь администратора Biblio.</p>
       <form id="report-form">
+        <label>Пользователь (необязательно)
+          <input id="report-user-search" type="search" maxlength="80" placeholder="Начни вводить имя пользователя…" autocomplete="off">
+          <select id="report-user-select" aria-label="Выбранный пользователь">
+            <option value="">Не выбирать пользователя</option>
+          </select>
+        </label>
         <label>Причина
           <select name="reason" required>
             <option value="">Выбери причину</option>
