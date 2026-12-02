@@ -784,6 +784,16 @@
         </div>
       </form>
     </dialog>
+    <dialog class="photo-viewer-dialog" id="photo-viewer-dialog" aria-labelledby="photo-viewer-title">
+      <button class="photo-viewer-close" type="button" aria-label="Закрыть фотографию" data-close>×</button>
+      <div class="photo-viewer-media"><img id="photo-viewer-image" alt=""></div>
+      <div class="photo-viewer-caption">
+        <span class="photo-viewer-category" id="photo-viewer-category"></span>
+        <h2 id="photo-viewer-title"></h2>
+        <p id="photo-viewer-description" hidden></p>
+        <small id="photo-viewer-tags" hidden></small>
+      </div>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
