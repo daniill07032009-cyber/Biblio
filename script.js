@@ -4765,7 +4765,9 @@ document.querySelector("#photographers-photo-view-back")?.addEventListener("clic
 });
 
 async function refreshPhotographerFeed() {
-  const feeds=[...document.querySelectorAll("#photographers-home-feed, #photographers-page-feed")];
+  const home=document.querySelector("#photographers-home-feed");
+  const page=document.querySelector("#photographers-page-feed");
+  const feeds=[home,page].filter(Boolean);
   if(!feeds.length)return;
   const renderFeed=(feed,photos,isPage=false)=>{
     feed.replaceChildren();
@@ -4773,14 +4775,15 @@ async function refreshPhotographerFeed() {
     photos.forEach(photo=>{
       const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
       const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
-      if(isPage)card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
-      else card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
+      card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
       feed.append(card);
     });
   };
   feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…")));
-  try{const result=await api("/api/photographers/feed?limit=24");photographerFeedCache=result.photos||[];feeds.forEach(feed=>renderFeed(feed,photographerFeedCache,feed.id==="photographers-page-feed"));}
-  catch(error){feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту.")));}
+  const requests=[];
+  if(home)requests.push(api("/api/photographers/feed?limit=8&random=1").then(result=>renderFeed(home,result.photos||[])).catch(error=>home.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  if(page)requests.push(api("/api/photographers/feed?limit=24").then(result=>{photographerFeedCache=result.photos||[];renderFeed(page,photographerFeedCache,true);}).catch(error=>page.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  await Promise.all(requests);
 }
 
 
