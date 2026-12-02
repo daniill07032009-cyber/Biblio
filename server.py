@@ -1764,6 +1764,18 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         if isinstance(name, str) and name.strip()
                     }),
                 })
+            if (query.get("daily") or ["0"])[0] == "1":
+                # Keep the same eight featured authors for every visitor during a UTC day.
+                # Randomize only within the most prolific 40 authors so the section stays relevant.
+                day_key = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+                candidates = authors[:40]
+                candidates.sort(key=lambda author: hashlib.sha256(
+                    f"{day_key}:{author['id']}".encode("utf-8")
+                ).hexdigest())
+                authors = [
+                    {**author, "daily_rank": rank}
+                    for rank, author in enumerate(candidates[:8])
+                ]
             return {"authors": authors}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/me":
