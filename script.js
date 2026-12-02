@@ -4827,10 +4827,18 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
   const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
   if(!view.open) {
-    activePhotographerPageScrollY=window.scrollY;
+    // A native dialog queues its "close" event. If the user reopens the
+    // viewer before that event runs, keep the original scroll lock and
+    // scroll position instead of replacing them with the temporary 0px.
+    const alreadyScrollLocked =
+      document.documentElement.classList.contains("photographers-photo-modal-open") ||
+      document.body.classList.contains("photographers-photo-modal-open");
+    if(!alreadyScrollLocked) {
+      activePhotographerPageScrollY=window.scrollY;
+      document.body.style.top="-"+activePhotographerPageScrollY+"px";
+    }
     document.documentElement.classList.add("photographers-photo-modal-open");
     document.body.classList.add("photographers-photo-modal-open");
-    document.body.style.top="-"+activePhotographerPageScrollY+"px";
     view.showModal();
   }
   visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
@@ -4868,6 +4876,10 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
 }
 
 function restorePhotographerPhotoOrigin() {
+  // The close event is queued by the browser. Ignore a stale close event if
+  // this same dialog has already been reopened in the meantime.
+  const view=document.querySelector("#photographers-photo-view");
+  if(view?.open)return;
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
   activePhotographerOriginFeed=null;
