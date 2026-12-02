@@ -4800,7 +4800,7 @@ function restorePhotographerPhotoOrigin() {
   if(activePhotographerPageScrollY!==null) {
     const restoreY=activePhotographerPageScrollY;
     activePhotographerPageScrollY=null;
-    window.scrollTo({top:restoreY,left:0,behavior:"instant"});
+    window.scrollTo(0,restoreY);
   }
 }
 document.querySelector("#photographers-photo-view")?.addEventListener("close",restorePhotographerPhotoOrigin);
