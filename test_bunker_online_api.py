@@ -306,6 +306,24 @@ class BunkerOnlineAPITests(unittest.TestCase):
         player_member = next(m for m in persisted["members"] if m["user_id"] == 202)
         self.assertGreater(player_member["last_seen"], 1)
 
+    def test_room_poll_refreshes_presence_for_online_badge(self):
+        code = self.create_two_player_room()
+        self.db.bunker_rooms.update_one(
+            {"code": code, "members.user_id": 202},
+            {"$set": {"members.$.last_seen": 1}},
+        )
+
+        result, status, _ = self.call_api(
+            self.player, "GET", f"/api/bunker/rooms/{code}"
+        )
+
+        self.assertEqual(HTTPStatus.OK, status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        player_member = next(m for m in persisted["members"] if m["user_id"] == 202)
+        self.assertGreater(player_member["last_seen"], 1)
+        public_member = next(m for m in result["room"]["members"] if m["user_id"] == 202)
+        self.assertTrue(public_member["online"])
+
     def test_new_player_cannot_join_started_game(self):
         code = self.create_two_player_room()
         self.call_api(
