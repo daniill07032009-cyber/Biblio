@@ -1974,5 +1974,56 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(1, story["story_state"]["scene_index"])
         self.assertEqual("Осмотреть следы и колодец", story["story_state"]["history"][0]["choice"])
 
+    def test_dnd_solo_story_rejects_stale_concurrent_choice(self):
+        self.register("solo-dnd-race@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Проверка конфликта сцен",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+
+        original_state = server.dnd_solo_transition
+
+        def simulate_concurrent_story_update(state, choice_id, character):
+            newer_state = dict(state)
+            newer_state["concurrent_marker"] = "saved by another request"
+            with server.connect_db() as db:
+                db.execute(
+                    "UPDATE games SET story_state = ? WHERE id = ?",
+                    (json.dumps(newer_state, ensure_ascii=False), game_id),
+                )
+            return original_state_value(state)
+
+        def original_state_value(state):
+            return dict(state)
+
+        with patch("server.dnd_solo_transition", side_effect=simulate_concurrent_story_update):
+            status, result = self.request(
+                "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+            )
+
+        self.assertEqual(status, 409, result)
+        self.assertIn("Сцена уже изменилась", result["error"])
+        with server.connect_db() as db:
+            row = db.execute("SELECT story_state FROM games WHERE id = ?", (game_id,)).fetchone()
+        saved_state = json.loads(row["story_state"])
+        self.assertEqual(saved_state["concurrent_marker"], "saved by another request")
+        self.assertEqual(saved_state["scene_index"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
