@@ -1260,6 +1260,14 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             target_id = int(data.get("target_id") or 0)
         except (TypeError, ValueError):
             target_id = 0
+        if target_type == "user":
+            if target_id <= 0:
+                raise error(HTTPStatus.BAD_REQUEST, "Выбери пользователя, на которого подаётся жалоба.")
+            target_user = db.users.find_one({"id": target_id}, {"id": 1}) if mongo else db.execute("SELECT id FROM users WHERE id=?", (target_id,)).fetchone()
+            if target_user is None:
+                raise error(HTTPStatus.NOT_FOUND, "Выбранный пользователь не найден.")
+            if int(user["id"]) == target_id:
+                raise error(HTTPStatus.BAD_REQUEST, "Нельзя пожаловаться на собственный аккаунт.")
         reasons = {"spam", "abuse", "copyright", "inappropriate", "fraud", "other"}
         reason = str(data.get("reason", "")).strip().lower()
         details = str(data.get("details", "")).strip()[:1200]
@@ -1327,18 +1335,18 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             ]}, {"image_data": 0}).limit(15))
             results = []
             for x in users:
-                results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"created_at":x.get("created_at","")})
+                results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"avatar_url":x.get("avatar_url",""),"created_at":x.get("created_at","")})
             for x in books:
                 results.append({"type":"book","id":x["id"],"title":x.get("title",""),"subtitle":x.get("author",""),"owner_id":x.get("owner_id"),"status":x.get("status","")})
             for x in photos:
                 results.append({"type":"photo","id":x["id"],"title":x.get("title","Фотография"),"subtitle":"Фотограф · аккаунт #"+str(x.get("user_id","")),"owner_id":x.get("user_id"),"status":x.get("status","")})
         else:
             like = "%"+term.replace("%","\\%").replace("_","\\_")+"%"
-            users = db.execute("SELECT id,display_name,email,created_at FROM users WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR email LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            users = db.execute("SELECT id,display_name,email,avatar_url,created_at FROM users WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR email LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
             books = db.execute("SELECT id,title,author,owner_id,status FROM books WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR author LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
             photos = db.execute("SELECT id,title,user_id,status FROM photographer_photos WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR description LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
             results = []
-            for x in users: results.append({"type":"user","id":x["id"],"title":x["display_name"],"subtitle":x["email"],"created_at":x["created_at"]})
+            for x in users: results.append({"type":"user","id":x["id"],"title":x["display_name"],"subtitle":x["email"],"avatar_url":x["avatar_url"],"created_at":x["created_at"]})
             for x in books: results.append({"type":"book","id":x["id"],"title":x["title"],"subtitle":x["author"],"owner_id":x["owner_id"],"status":x["status"]})
             for x in photos: results.append({"type":"photo","id":x["id"],"title":x["title"],"subtitle":"Фотограф · аккаунт #"+str(x["user_id"]),"owner_id":x["user_id"],"status":x["status"]})
         return {"results": results[:40]}, HTTPStatus.OK, []
@@ -1361,11 +1369,17 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 continue
             if mongo:
                 collection = {"user": db.users, "book": db.books, "photo": db.photographer_photos}[target_type]
-                target = collection.find_one({"id": target_id}, {"display_name": 1, "title": 1})
+                target = collection.find_one({"id": target_id}, {"display_name": 1, "title": 1, "avatar_url": 1})
                 report["target_title"] = (target or {}).get("display_name" if target_type == "user" else "title", "Объект удалён")
+                if target_type == "user":
+                    report["target_avatar_url"] = (target or {}).get("avatar_url", "")
             else:
                 table, field = {"user": ("users", "display_name"), "book": ("books", "title"), "photo": ("photographer_photos", "title")}[target_type]
-                target = db.execute(f"SELECT {field} AS title FROM {table} WHERE id=?", (target_id,)).fetchone()
+                if target_type == "user":
+                    target = db.execute("SELECT display_name AS title, avatar_url FROM users WHERE id=?", (target_id,)).fetchone()
+                    report["target_avatar_url"] = target["avatar_url"] if target else ""
+                else:
+                    target = db.execute(f"SELECT {field} AS title FROM {table} WHERE id=?", (target_id,)).fetchone()
                 report["target_title"] = target["title"] if target else "Объект удалён"
         return {"reports": reports}, HTTPStatus.OK, []
 
