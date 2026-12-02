@@ -291,6 +291,7 @@ const pageSize = 8;
 let serverPage = 1;
 let serverPageCount = 1;
 let serverBookTotal = 0;
+let serverGenreCounts = {};
 let allBooks = [];
 let allBooksById = new Map();
 let allBooksByAuthor = new Map();
@@ -585,18 +586,30 @@ function updateFavoriteButtons() {
 
 function updateGenreCounts(cards) {
   const byGenre = new Map();
-  cards.forEach((card) => {
-    const book = allBooksById.get(card.dataset.bookId);
-    if (book && (!favoritesOnly || favoriteIds.has(String(book.id)))) {
-      byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
-    }
-  });
+  if (Object.keys(serverGenreCounts).length) {
+    Object.entries(serverGenreCounts).forEach(([genre, count]) => {
+      byGenre.set(genre, Number(count) || 0);
+    });
+  } else {
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book) byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+    });
+  }
+  if (favoritesOnly) {
+    byGenre.clear();
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book && favoriteIds.has(String(book.id))) {
+        byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+      }
+    });
+  }
   document.querySelectorAll("[data-genre-count]").forEach((counter) => {
     const genre = counter.dataset.genreCount;
-    const count =
-      genre === "Все"
-        ? [...byGenre.values()].reduce((total, value) => total + value, 0)
-        : byGenre.get(genre) || 0;
+    const count = genre === "Все"
+      ? [...byGenre.values()].reduce((total, value) => total + value, 0)
+      : byGenre.get(genre) || 0;
     counter.textContent = String(count).padStart(2, "0");
   });
 }
@@ -1376,6 +1389,7 @@ async function refreshPublishedBooks(page = serverPage) {
   serverPage = Number(data.page) || 1;
   serverPageCount = Number(data.pages) || 1;
   serverBookTotal = Number(data.total) || books.length;
+  serverGenreCounts = data.genre_counts || {};
   allBooks = books;
   allBooksById = new Map(books.map((book) => [String(book.id), book]));
   searchableTextById = new Map(
