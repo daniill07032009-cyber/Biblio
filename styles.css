@@ -4373,3 +4373,68 @@ body:has(#book-details-dialog[open]) {
   .photographers-photo-dialog .photographers-photo-view__back { top:-22px; }
   .photographers-photo-dialog .photographers-photo-view__visual img { max-height:48dvh; }
 }
+
+
+/* Refined title, description and tags in the photographer photo dialog. */
+.photographers-photo-dialog .photographers-photo-view__details {
+  display:grid;
+  gap:10px;
+  margin-top:15px;
+  padding:17px 19px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+}
+.photographers-photo-dialog .photographers-photo-view__title {
+  margin:0;
+  color:var(--ink);
+  font:500 clamp(23px,2.6vw,31px)/1.15 var(--serif);
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+.photographers-photo-dialog .photographers-photo-view__description {
+  margin:0;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+  overflow-wrap:anywhere;
+}
+.photographers-photo-dialog .photographers-photo-view__meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:7px;
+  margin-top:3px;
+}
+.photographers-photo-dialog .photographers-photo-view__category,
+.photographers-photo-dialog .photographers-photo-view__tag {
+  display:inline-flex;
+  align-items:center;
+  min-height:27px;
+  padding:4px 10px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--paper);
+  color:var(--muted);
+  font-size:11px;
+  font-weight:600;
+  line-height:1.25;
+}
+.photographers-photo-dialog .photographers-photo-view__category {
+  border-color:color-mix(in srgb,var(--green) 28%,var(--line));
+  background:color-mix(in srgb,var(--green) 9%,var(--surface));
+  color:var(--green);
+}
+html.photographers-photo-modal-open,
+body.photographers-photo-modal-open {
+  overflow:hidden !important;
+  overscroll-behavior:none;
+}
+body.photographers-photo-modal-open {
+  position:fixed !important;
+  inset-inline:0;
+  width:100%;
+  max-width:100%;
+  touch-action:none;
+}
+.photographers-photo-dialog { overscroll-behavior:contain; }
