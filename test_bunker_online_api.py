@@ -374,7 +374,11 @@ class BunkerOnlineAPITests(unittest.TestCase):
         self.assertEqual([101], [member["user_id"] for member in persisted["members"]])
         self.assertEqual([101], [player["user_id"] for player in persisted["players"]])
         self.assertEqual([], persisted["revealed_cards"])
-        self.assertEqual([], persisted["survivors"])
+        # The departing player leaves one survivor for a one-person bunker;
+        # the round must finish and retain that survivor as the final result.
+        self.assertEqual([101], [player["user_id"] for player in persisted["survivors"]])
+        self.assertEqual("finished", persisted["status"])
+        self.assertIsNotNone(persisted["finished_at"])
         self.assertEqual({"101"}, set(persisted["private_cards"]))
         self.assertEqual({}, persisted["voting"]["votes"])
         self.assertEqual([], persisted["voting"]["tied_targets"])
