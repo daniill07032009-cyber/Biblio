@@ -312,6 +312,7 @@ let catalogPresenceRequestPending = false;
 let readerReturnHash = "#popular";
 let toastTimeout;
 let activeDialog = null;
+let photoViewerReturnScrollY = 0;
 const switchingDialogs = new WeakSet();
 let confirmResolver = null;
 let editingChapters = [];
@@ -453,6 +454,8 @@ document.addEventListener("click", (event) => {
 document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;
+    // Keep the photo viewer open when the dimmed backdrop is clicked.
+    if (dialog.id === "photo-viewer-dialog") return;
     if (dialog.id === "confirm-dialog") {
       confirmResolver?.(false);
       return;
@@ -4095,9 +4098,29 @@ async function openPhotographer(userId) {
   } catch(error) { showToast(error.message); }
 }
 
+function openPhotographerPhotoViewer(photo) {
+  const dialog = document.querySelector("#photo-viewer-dialog");
+  if (!dialog || !photo?.image_url) return;
+  const image = dialog.querySelector("#photo-viewer-image");
+  const title = dialog.querySelector("#photo-viewer-title");
+  const category = dialog.querySelector("#photo-viewer-category");
+  const description = dialog.querySelector("#photo-viewer-description");
+  const tags = dialog.querySelector("#photo-viewer-tags");
+  photoViewerReturnScrollY = window.scrollY;
+  image.src = photo.image_url;
+  image.alt = photo.title || "Фотография";
+  title.textContent = photo.title || "Без названия";
+  category.textContent = photo.category || "Фотография";
+  description.textContent = photo.description || "";
+  description.hidden = !photo.description;
+  tags.textContent = Array.isArray(photo.tags) ? photo.tags.map((tag) => "#" + tag).join("  ") : "";
+  tags.hidden = !tags.textContent;
+  openDialog(dialog);
+}
+
 function renderPhotographerPhoto(photo, owner) {
   const card=photographerNode("article","photographer-photo-card");
-  const img=document.createElement("img"); img.src=photo.thumbnail_url || photo.image_url; img.alt=photo.title || "Фотография"; img.loading="lazy"; img.decoding="async";
+  const img=document.createElement("img"); img.src=photo.thumbnail_url || photo.image_url; img.alt=photo.title || "Фотография"; img.loading="lazy"; img.decoding="async"; img.tabIndex=0; img.setAttribute("role","button"); img.setAttribute("aria-label","Открыть фотографию: "+(photo.title || "Без названия")); img.addEventListener("click",()=>openPhotographerPhotoViewer(photo)); img.addEventListener("keydown",(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotographerPhotoViewer(photo);}});
   const body=photographerNode("div","photographer-photo-card__body");
   body.append(photographerNode("span","photographer-photo-card__category",photo.category || "Фотография"));
   body.append(photographerNode("h3","",photo.title || "Без названия"));
@@ -4213,9 +4236,11 @@ async function refreshPhotographerFeed() {
       const authorMeta=photographerNode("span","photographer-feed-card__author-meta",photo.specialty||"Фотограф Biblio");
       const authorText=photographerNode("span","photographer-feed-card__author-text");authorText.append(authorLink,authorMeta);
       author.append(avatar,authorText);card.append(author);
-      const imageLink=photographerNode("a","photographer-feed-card__image-link");
-      imageLink.href="/photographers#photographer/"+photo.user_id;
+      const imageLink=photographerNode("button","photographer-feed-card__image-link");
+      imageLink.type="button";
+      imageLink.setAttribute("aria-label","Открыть фотографию: "+(photo.title||"Фотография участника"));
       const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
+      imageLink.addEventListener("click",()=>openPhotographerPhotoViewer(photo));
       imageLink.append(image);card.append(imageLink);
       const body=photographerNode("div","photographer-feed-card__body");
       body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"));
