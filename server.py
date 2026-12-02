@@ -831,10 +831,19 @@ def dispatch_dnd_solo_story(handler, db, method, path, api_error, mongodb_enable
         raise api_error(HTTPStatus.BAD_REQUEST, str(error) or "Не удалось продолжить приключение.")
     now = utc_timestamp()
     if mongodb_enabled:
-        db.games.update_one({"id": game_id, "owner_id": user["id"]}, {"$set": {"story_state": updated, "updated_at": now}})
+        result = db.games.update_one(
+            {"id": game_id, "owner_id": user["id"], "story_state": raw_state},
+            {"$set": {"story_state": updated, "updated_at": now}},
+        )
+        if result.matched_count == 0:
+            raise api_error(HTTPStatus.CONFLICT, "Сцена уже изменилась. Обнови приключение и выбери действие ещё раз.")
     else:
-        db.execute("UPDATE games SET story_state = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
-                   (json.dumps(updated, ensure_ascii=False), now, game_id, user["id"]))
+        cursor = db.execute(
+            "UPDATE games SET story_state = ?, updated_at = ? WHERE id = ? AND owner_id = ? AND story_state = ?",
+            (json.dumps(updated, ensure_ascii=False), now, game_id, user["id"], raw_state),
+        )
+        if cursor.rowcount == 0:
+            raise api_error(HTTPStatus.CONFLICT, "Сцена уже изменилась. Обнови приключение и выбери действие ещё раз.")
     return {"story_state": updated}, HTTPStatus.OK, []
 
 
