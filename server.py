@@ -3273,22 +3273,53 @@ class BiblioHandler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
             search = (query.get("q") or [""])[0].strip()[:80]
-            where = "WHERE display_name LIKE ? OR bio LIKE ?" if search else ""
-            params = (f"%{search}%", f"%{search}%") if search else ()
-            total = db.execute(f"SELECT COUNT(*) AS total FROM users {where}", params).fetchone()["total"]
-            people = db.execute(
-                f"""
-                SELECT users.id, users.display_name, users.bio, users.avatar_url,
-                    (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
-                    (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
-                    EXISTS(
-                        SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
-                    ) AS is_following
-                FROM users {where}
-                ORDER BY users.created_at DESC, users.id DESC LIMIT ? OFFSET ?
-                """,
-                ((viewer["id"] if viewer else -1), *params, limit, offset),
-            ).fetchall()
+            # SQLite LIKE/NOCASE does not case-fold Cyrillic. Filter normalized
+            # names in Python so suggestions work regardless of letter case.
+            if search:
+                needle = search.casefold()
+                candidates = db.execute(
+                    "SELECT id, display_name, bio FROM users ORDER BY created_at DESC, id DESC"
+                ).fetchall()
+                matched_ids = [
+                    person["id"] for person in candidates
+                    if needle in str(person["display_name"] or "").casefold()
+                    or needle in str(person["bio"] or "").casefold()
+                    or (search.isdigit() and str(person["id"]) == search)
+                ]
+                total = len(matched_ids)
+                page_ids = matched_ids[offset:offset + limit]
+                if page_ids:
+                    placeholders = ",".join("?" for _ in page_ids)
+                    people = db.execute(
+                        f"""
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url,
+                            (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
+                            (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
+                            EXISTS(
+                                SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
+                            ) AS is_following
+                        FROM users WHERE users.id IN ({placeholders})
+                        ORDER BY users.created_at DESC, users.id DESC
+                        """,
+                        ((viewer["id"] if viewer else -1), *page_ids),
+                    ).fetchall()
+                else:
+                    people = []
+            else:
+                total = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
+                people = db.execute(
+                    """
+                    SELECT users.id, users.display_name, users.bio, users.avatar_url,
+                        (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
+                        (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
+                        EXISTS(
+                            SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
+                        ) AS is_following
+                    FROM users
+                    ORDER BY users.created_at DESC, users.id DESC LIMIT ? OFFSET ?
+                    """,
+                    ((viewer["id"] if viewer else -1), limit, offset),
+                ).fetchall()
             users = [{
                 "id": person["id"],
                 "display_name": person["display_name"],
