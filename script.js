@@ -4486,22 +4486,6 @@ document.querySelector("#password-form").addEventListener("submit", async (event
   }
 });
 
-document.querySelector("#newsletter-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const email = document.querySelector("#email");
-  const message = document.querySelector("#newsletter-message");
-  try {
-    await api("/api/newsletter", {
-      method: "POST",
-      body: JSON.stringify({ email: email.value }),
-    });
-    message.textContent = "Готово! Ты подписан на книжные новости.";
-    email.value = "";
-  } catch (error) {
-    message.textContent = error.message;
-  }
-});
-
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     event.preventDefault();
