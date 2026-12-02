@@ -226,13 +226,19 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     member = next((m for m in room.get("members", []) if int(m["user_id"]) == user_id), None)
     action = parts[4] if len(parts) > 4 else ""
     if method == "POST" and action == "join":
-        if room.get("status") != "lobby":
-            raise api_error(HTTPStatus.CONFLICT, "Партия уже началась. Войти можно только в комнату ожидания.")
+        # Existing members may reconnect after a network interruption even after
+        # the game has started. New members can only enter an open lobby.
+        if not member and room.get("status") != "lobby":
+            raise api_error(HTTPStatus.CONFLICT, "Партия уже началась. Повторно подключиться могут только её участники.")
         if not member and len(room.get("members", [])) >= int(room.get("max_players", 10)):
             raise api_error(HTTPStatus.CONFLICT, "В комнате больше нет свободных мест.")
         if member:
-            db.bunker_rooms.update_one({"code": code, "members.user_id": user_id},
-                {"$set": {"members.$.last_seen": now, "updated_at": now}})
+            reconnect_result = db.bunker_rooms.update_one(
+                {"code": code, "members.user_id": user_id, "status": room.get("status")},
+                {"$set": {"members.$.last_seen": now, "updated_at": now}},
+            )
+            if reconnect_result.matched_count == 0:
+                raise api_error(HTTPStatus.CONFLICT, "Состояние комнаты изменилось. Обнови игру и попробуй снова.")
         else:
             db.bunker_rooms.update_one({"code": code, "status": "lobby", "members.user_id": {"$ne": user_id},
                 "$expr": {"$lt": [{"$size": "$members"}, "$max_players"]}},
