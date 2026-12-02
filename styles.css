@@ -2978,8 +2978,6 @@ body, main, .section-wrap, .site-footer { transition: background-color .2s ease,
   }
   .account-button { flex: 1; padding: 8px 12px; font-size: 11px; }
   .account-button:hover, .reading-settings-button:hover { border-color: #a78bfa; background: #292437; }
-  .header-actions .report-site-button { order: 0; flex: 0 0 42px; width: 42px; min-width: 42px; height: 42px; padding: 0; border: 1px solid #393347; border-radius: 9px; background: #201d29; color: #c8b9e7; }
-  .header-actions .report-site-button:hover { border-color: #a78bfa; background: #292437; }
   .header-actions .profile-dock-button { order: 2; flex: 0 0 100%; width: 100%; min-height: 42px; margin-top: 2px; }
   .cart-button { color: #c8b9e7; }
   .menu-toggle { display: none; }
@@ -3847,7 +3845,6 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .admin-access-denied{color:#b44b42}
 .admin-panel-link[hidden]{display:none}
 .report-site-button{cursor:pointer;font:inherit}
-.report-site-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .report-dialog{max-width:480px}
 .report-dialog form{display:grid;gap:14px}
 .report-dialog form label{display:grid;gap:7px}
