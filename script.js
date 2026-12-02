@@ -1302,8 +1302,13 @@ function renderPublishedAuthors(authorRows = null) {
   if (Array.isArray(authorRows)) {
     authors = authorRows
       .filter((author) => Number.isInteger(Number(author.id)) && author.display_name)
-      .sort((a, b) => Number(b.book_count || 0) - Number(a.book_count || 0)
-        || String(a.display_name).localeCompare(String(b.display_name), "ru"));
+      .sort((a, b) => {
+        if (Number.isFinite(Number(a.daily_rank)) && Number.isFinite(Number(b.daily_rank))) {
+          return Number(a.daily_rank) - Number(b.daily_rank);
+        }
+        return Number(b.book_count || 0) - Number(a.book_count || 0)
+          || String(a.display_name).localeCompare(String(b.display_name), "ru");
+      });
   } else {
     const byOwner = new Map();
     allBooks.forEach((book) => {
@@ -1367,7 +1372,7 @@ async function refreshPublishedAuthors() {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
   try {
-    const result = await api("/api/authors");
+    const result = await api("/api/authors?daily=1");
     renderPublishedAuthors(result.authors || []);
   } catch (error) {
     console.warn("Не удалось загрузить список авторов:", error);
