@@ -4720,8 +4720,12 @@ document.querySelector("#photographers-album-form")?.addEventListener("submit",a
 
 
 let photographerFeedCache = [];
+let activePhotographerOriginFeed = null;
+let activePhotographerReturnTarget = null;
+let activePhotographerReturnEditToggle = null;
+let activePhotographerPhotoList = photographerFeedCache;
 
-async function openPhotographerPhotoView(photo, photos = photographerFeedCache) {
+async function openPhotographerPhotoView(photo, photos = photographerFeedCache, originFeed = null) {
   const view=document.querySelector("#photographers-photo-view");
   const visual=document.querySelector("#photographers-photo-view-visual");
   const authorHost=document.querySelector("#photographers-photo-view-author");
@@ -4729,9 +4733,19 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache) 
   const actions=document.querySelector("#photographers-photo-view-actions");
   const similar=document.querySelector("#photographers-similar-grid");
   if(!view||!visual||!authorHost||!side||!actions||!similar)return;
-  document.querySelector("#photographers-page-feed").closest(".photographers-page-feed").hidden=true;
-  document.querySelector("#photographers-edit-toggle").hidden=true;
-  document.querySelector("#photographers-gallery").hidden=true;
+  if(originFeed)activePhotographerOriginFeed=originFeed;
+  if(!activePhotographerOriginFeed)activePhotographerOriginFeed=document.querySelector("#photographers-page-feed");
+  activePhotographerPhotoList=photos;
+  const origin=activePhotographerOriginFeed;
+  activePhotographerReturnTarget=origin?.id==="photographers-home-feed"
+    ? origin.closest(".photographers-feed-section")
+    : origin?.closest(".photographers-page-feed") || origin?.parentElement;
+  activePhotographerReturnEditToggle=origin?.id==="photographers-page-feed" ? document.querySelector("#photographers-edit-toggle") : null;
+  const main=document.querySelector("main")||document.body;
+  if(view.parentElement!==main)main.append(view);
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
+  const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
   view.hidden=false;visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
   const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
   authorHost.append(author);
@@ -4752,16 +4766,21 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache) 
   commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
   side.append(commentsCard);
   const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
-  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos));similar.append(b);});
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
   if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
   view.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
 document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
-  document.querySelector("#photographers-photo-view").hidden=true;
-  document.querySelector(".photographers-page-feed").hidden=false;
-  document.querySelector("#photographers-edit-toggle").hidden=false;
-  document.querySelector(".photographers-page-feed").scrollIntoView({behavior:"smooth",block:"start"});
+  const view=document.querySelector("#photographers-photo-view");
+  view.hidden=true;
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
+  const target=activePhotographerReturnTarget;
+  if(target)target.scrollIntoView({behavior:"smooth",block:"start"});
+  activePhotographerOriginFeed=null;
+  activePhotographerReturnTarget=null;
+  activePhotographerReturnEditToggle=null;
 });
 
 async function refreshPhotographerFeed() {
@@ -4775,7 +4794,7 @@ async function refreshPhotographerFeed() {
     photos.forEach(photo=>{
       const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
       const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
-      card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos));
+      card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos,feed));
       feed.append(card);
     });
   };
