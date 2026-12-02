@@ -4148,3 +4148,69 @@ body:has(#book-details-dialog[open]) {
     padding-bottom: 52px;
   }
 }
+
+
+/* Personal Telegram feature replacing the old newsletter signup. */
+.newsletter--telegram {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 36px;
+  overflow: hidden;
+  margin-top: 76px;
+  padding: 34px 38px;
+  border: 1px solid #514568;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 92% 12%, #7353a52b 0, transparent 38%),
+    linear-gradient(120deg, #1d1928 0%, #211d2d 58%, #29213a 100%);
+  box-shadow: 0 18px 48px #08061038, inset 0 1px #ffffff0b;
+}
+.newsletter--telegram::before {
+  position: absolute;
+  z-index: -1;
+  right: 25%;
+  bottom: -115px;
+  width: 250px;
+  height: 180px;
+  border: 1px solid #a78bfa20;
+  border-radius: 50%;
+  content: "";
+  transform: rotate(-22deg);
+}
+.newsletter-telegram__copy { max-width: 590px; }
+.newsletter--telegram .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: #c7b1ff; }
+.newsletter-telegram__spark { color: #b69aff; font-size: 14px; }
+.newsletter--telegram h2 { margin-top: 12px; color: #f4effb; font-size: clamp(27px, 3vw, 36px); }
+.newsletter-telegram__copy > p { max-width: 540px; margin: 12px 0 13px; color: #c0b8cd; font-size: 13px; line-height: 1.75; }
+.newsletter-telegram__note { color: #938aa4; font-size: 10px; line-height: 1.5; }
+.newsletter-telegram__link {
+  display: flex;
+  min-width: 255px;
+  min-height: 76px;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 17px;
+  border: 1px solid #8b70cb;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #a78bfa, #7654c5);
+  box-shadow: 0 10px 28px #8b68d43d, inset 0 1px #ffffff35;
+  color: #fff;
+  text-decoration: none;
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.newsletter-telegram__link:hover { transform: translateY(-3px); box-shadow: 0 15px 32px #8b68d45c, inset 0 1px #ffffff40; filter: brightness(1.06); }
+.newsletter-telegram__icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border: 1px solid #ffffff38; border-radius: 12px; background: #ffffff20; }
+.newsletter-telegram__icon svg { width: 23px; height: 23px; }
+.newsletter-telegram__link strong, .newsletter-telegram__link small { display: block; }
+.newsletter-telegram__link strong { font-size: 13px; font-weight: 700; }
+.newsletter-telegram__link small { margin-top: 4px; color: #eee7ff; font-size: 10px; }
+.newsletter-telegram__arrow { margin-left: auto; font-size: 21px; }
+@media (max-width: 760px) {
+  .newsletter--telegram { align-items: stretch; flex-direction: column; gap: 22px; margin-top: 54px; padding: 25px 22px; border-radius: 16px; }
+  .newsletter--telegram h2 { font-size: 28px; }
+  .newsletter-telegram__copy > p { font-size: 12px; }
+  .newsletter-telegram__link { width: 100%; min-width: 0; }
+}
