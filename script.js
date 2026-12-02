@@ -4844,8 +4844,9 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
   const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
   authorHost.append(author);
+  const mediaContent=photographerNode("div","photographers-photo-view__media-content");
   const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
-  visual.append(image);
+  mediaContent.append(image);
   const details=photographerNode("div","photographers-photo-view__details");
   if(photo.title)details.append(photographerNode("h1","photographers-photo-view__title",photo.title));
   if(photo.description)details.append(photographerNode("p","photographers-photo-view__description",photo.description));
@@ -4856,7 +4857,8 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
     tags.forEach(tag=>meta.append(photographerNode("span","photographers-photo-view__tag","#"+String(tag).replace(/^#/,""))));
     details.append(meta);
   }
-  if(details.childElementCount)visual.append(details);
+  if(details.childElementCount)mediaContent.append(details);
+  visual.append(mediaContent);
   const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
   like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
   actions.append(like);

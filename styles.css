@@ -4388,6 +4388,22 @@ body:has(#book-details-dialog[open]) {
   justify-items:center;
   background:transparent;
 }
+.photographers-photo-dialog .photographers-photo-view__media-content {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  width:fit-content;
+  max-width:100%;
+  justify-self:center;
+}
+.photographers-photo-dialog .photographers-photo-view__media-content > img {
+  width:auto;
+  max-width:100%;
+}
+.photographers-photo-dialog .photographers-photo-view__media-content .photographers-photo-view__details {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+}
 /* Keep the image at its real aspect ratio: scale it only when it exceeds
    the available width or height, rather than stretching a full-width box. */
 .photographers-photo-dialog .photographers-photo-view__visual img {
