@@ -4742,7 +4742,9 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
     : origin?.closest(".photographers-page-feed") || origin?.parentElement;
   activePhotographerReturnEditToggle=origin?.id==="photographers-page-feed" ? document.querySelector("#photographers-edit-toggle") : null;
   const main=document.querySelector("main")||document.body;
-  if(view.parentElement!==main)main.append(view);
+  if(view.parentElement!==document.body)document.body.append(view);
+  document.body.classList.add("photographers-photo-modal-open");
+  view.setAttribute("role","dialog");view.setAttribute("aria-modal","true");view.setAttribute("aria-label","Просмотр фотографии");
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
   const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
@@ -4768,12 +4770,13 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
   related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
   if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
-  view.scrollIntoView({behavior:"smooth",block:"start"});
+  view.scrollTop=0;
 }
 
 document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
   const view=document.querySelector("#photographers-photo-view");
   view.hidden=true;
+  document.body.classList.remove("photographers-photo-modal-open");
   if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
   if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
   const target=activePhotographerReturnTarget;
