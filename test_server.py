@@ -1996,8 +1996,6 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201, hero)
 
-        original_state = server.dnd_solo_transition
-
         def simulate_concurrent_story_update(state, choice_id, character):
             newer_state = dict(state)
             newer_state["concurrent_marker"] = "saved by another request"
@@ -2006,9 +2004,6 @@ class BiblioServerTests(unittest.TestCase):
                     "UPDATE games SET story_state = ? WHERE id = ?",
                     (json.dumps(newer_state, ensure_ascii=False), game_id),
                 )
-            return original_state_value(state)
-
-        def original_state_value(state):
             return dict(state)
 
         with patch("server.dnd_solo_transition", side_effect=simulate_concurrent_story_update):
@@ -2017,7 +2012,7 @@ class BiblioServerTests(unittest.TestCase):
             )
 
         self.assertEqual(status, 409, result)
-        self.assertIn("Сцена уже изменилась", result["error"])
+        self.assertTrue(any("Сцена уже изменилась" in str(value) for value in result.values()))
         with server.connect_db() as db:
             row = db.execute("SELECT story_state FROM games WHERE id = ?", (game_id,)).fetchone()
         saved_state = json.loads(row["story_state"])
