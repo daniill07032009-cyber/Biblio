@@ -1864,6 +1864,63 @@ class BiblioServerTests(unittest.TestCase):
         with self.assertRaises(server.APIError):
             server.game_combat_transition("start", {"monsters": ["Гоблин | nope | 7"]}, [])
 
+    def test_admin_moderation_search_reports_and_user_deletion(self):
+        with patch.dict("os.environ", {"BIBLIO_ADMIN_EMAIL": "owner@example.com"}):
+            owner = self.register("owner@example.com")
+            status, result = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 200)
+            self.assertTrue(result["admin"])
+
+            self.request("POST", "/api/logout", {})
+            reporter = self.register("reporter@example.com")
+            status, _ = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 403)
+
+            status, report = self.request("POST", "/api/reports", {
+                "target_type": "user",
+                "target_id": reporter["id"],
+                "reason": "spam",
+                "details": "Проверка очереди модерации.",
+            })
+            self.assertEqual(status, 201)
+
+            self.request("POST", "/api/logout", {})
+            status, login = self.request("POST", "/api/login", {
+                "email": "owner@example.com",
+                "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(login["user"]["id"], owner["id"])
+
+            status, search = self.request("GET", "/api/admin/search?q=reporter")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(item["type"] == "user" and item["id"] == reporter["id"] for item in search["results"]))
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], reporter["display_name"])
+            self.assertEqual(item["status"], "new")
+
+            status, updated = self.request("PATCH", f"/api/admin/reports/{report['report_id']}", {"status": "reviewed"})
+            self.assertEqual(status, 200)
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["status"], "reviewed")
+
+            status, deleted = self.request("DELETE", f"/api/admin/users/{reporter['id']}", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(deleted["ok"])
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], "Объект удалён")
+
+            status, protected = self.request("DELETE", f"/api/admin/users/{owner['id']}", {})
+            self.assertEqual(status, 403)
+
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")
         with self.client.open(request) as response:
