@@ -2624,6 +2624,12 @@ body[data-game-site="true"] .game-detail-panel .game-room-tabs > button {
 .public-profile-book-grid { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
 .public-profile-book-grid .book-card { min-width:0; width:100%; }
 .public-profile-photo__image { width:100%; padding:0; border:0; cursor:zoom-in; }
+/* Isolate the community photo lightbox from every page control underneath it. */
+body.public-photo-viewer-open { overflow:hidden; }
+body.public-photo-viewer-open > :not(.public-photo-viewer) {
+  visibility:hidden !important;
+  pointer-events:none !important;
+}
 .public-photo-viewer {
   width:min(1100px,calc(100vw - 28px));
   max-width:none;
