@@ -4331,3 +4331,55 @@ body:has(#book-details-dialog[open]) {
 @media(max-width:560px) {
   #photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 }
+
+
+/* Photo viewer is a true modal overlay, independent of the page flow. */
+body.photographers-photo-modal-open { overflow:hidden; }
+#photographers-photo-view[hidden] { display:none !important; }
+#photographers-photo-view:not([hidden]) {
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  display:block;
+  width:100%;
+  height:100dvh;
+  max-height:100dvh;
+  box-sizing:border-box;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:clamp(16px,3vw,34px);
+  margin:0;
+  background:var(--page,#f7f6f1);
+  color:var(--ink,#25231f);
+  border:0;
+  border-radius:0;
+  box-shadow:0 0 0 100vmax rgba(8,7,12,.82);
+}
+#photographers-photo-view:not([hidden]) > * {
+  width:min(100%,1240px);
+  margin-left:auto;
+  margin-right:auto;
+}
+#photographers-photo-view .photographers-photo-view__back {
+  position:sticky;
+  top:0;
+  z-index:2;
+  display:inline-flex;
+  align-items:center;
+  padding:10px 14px;
+  margin:0 0 18px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface,#fff);
+  box-shadow:0 5px 22px rgba(0,0,0,.12);
+}
+#photographers-photo-view .photographers-photo-view__layout {
+  width:min(100%,1240px);
+}
+#photographers-photo-view .photographers-photo-view__visual img {
+  max-height:72vh;
+}
+@media(max-width:760px) {
+  #photographers-photo-view:not([hidden]) { padding:12px 12px 28px; }
+  #photographers-photo-view .photographers-photo-view__visual img { max-height:55vh; }
+}
