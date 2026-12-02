@@ -3748,6 +3748,31 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
  .photographers-photo-view__visual img { max-height:62vh; }
 }
 
+/* Photographer discovery feed: never crop or stretch source photos, regardless of orientation. */
+.photographers-page-feed .photographers-home-feed {
+  align-items: start;
+  grid-auto-rows: auto;
+}
+.photographers-page-feed .photographer-feed-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: visible;
+  background: transparent;
+}
+.photographers-page-feed .photographer-feed-photo img {
+  display: block;
+  width: 100%;
+  height: auto !important;
+  max-height: none;
+  aspect-ratio: auto !important;
+  object-fit: contain !important;
+  object-position: center;
+  background: var(--surface-soft, #f1efe9);
+}
+
 /* Homepage photographer feed: show each complete photo without stretching or cropping. */
 #photographers-home-feed > .photographer-feed-card {
   display:block;
