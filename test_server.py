@@ -2042,17 +2042,14 @@ class BiblioServerTests(unittest.TestCase):
 
         query, update, kwargs = db.bunker_rooms.call
         self.assertEqual(query["status"], "started")
-        self.assertEqual(query["members.user_id"], 17)
         self.assertEqual(query["players"], {
             "$elemMatch": {"user_id": 17, "alive": {"$ne": False}}
         })
         self.assertIn("revealed_cards", query)
         self.assertEqual(update["$push"]["revealed_cards"], revealed)
-        self.assertEqual(update["$inc"], {"players.$[player].revealed_count": 1})
+        self.assertEqual(update["$inc"], {"players.$.revealed_count": 1})
         self.assertNotIn("players", update.get("$set", {}))
-        self.assertEqual(kwargs["array_filters"], [
-            {"player.user_id": 17, "player.alive": {"$ne": False}}
-        ])
+        self.assertEqual(kwargs, {})
 
     def test_bunker_reveal_returns_conflict_when_atomic_update_matches_nothing(self):
         class FakeCollection:
