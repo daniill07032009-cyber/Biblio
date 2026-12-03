@@ -2404,25 +2404,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ])
                 if item.get("_id")
             }
-            rating_stats = {}
-            book_ids = [book["id"] for book in books]
-            if book_ids:
-                for item in db.book_ratings.aggregate(
-                    [
-                        {"$match": {"book_id": {"$in": book_ids}}},
-                        {
-                            "$group": {
-                                "_id": "$book_id",
-                                "rating": {"$avg": "$rating"},
-                                "rating_count": {"$sum": 1},
-                            }
-                        },
-                    ]
-                ):
-                    rating_stats[item["_id"]] = {
-                        "rating": round(item["rating"], 1),
-                        "rating_count": item["rating_count"],
-                    }
+            # Ratings are already calculated in the catalog aggregation above.
+            # Reuse those values instead of querying book_ratings a second time.
+            rating_stats = {
+                book["id"]: {
+                    "rating": round(float(book.get("rating", 0) or 0), 1),
+                    "rating_count": int(book.get("rating_count", 0) or 0),
+                }
+                for book in books
+            }
             return {
                 "books": [
                     mongo_book_record(
