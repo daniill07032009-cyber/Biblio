@@ -3384,112 +3384,112 @@ hr { border: 0; border-top: 1px solid var(--nook-border); }
   border: 1px solid #393347; border-radius: 9px; background: #201d29; color: var(--nook-text);
 }
 
-/* Chess is a dynamically mounted app, so its entire visual system is styled here. */
-.chess-home {
-  --chess-bg: #111018; --chess-panel: #15131d; --chess-raised: #201d29;
-  --chess-line: #302c3b; --chess-text: #f4f0f7; --chess-muted: #aaa2b7;
-  --chess-accent: #a78bfa;
-  display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: min(900px,calc(100vh - 110px));
-  overflow: hidden; border: 1px solid var(--chess-line); border-radius: 16px;
-  background: var(--chess-bg); color: var(--chess-text); font-family: "DM Sans",Arial,sans-serif;
-}
-.chess-home * { box-sizing: border-box; }
-.chess-home__sidebar { display:flex; flex-direction:column; gap:16px; padding:22px 14px; background:var(--chess-panel); border-right:1px solid var(--chess-line); }
-.chess-home__brand { display:flex; align-items:center; gap:10px; padding:5px 7px 18px; color:var(--chess-text); font-weight:800; letter-spacing:.13em; }
-.chess-home__brand > span:last-child > span { display:block; color:var(--chess-accent); font-size:9px; letter-spacing:.25em; }
-.chess-home__brand-mark { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,#b69aff,#805cdb); color:#fff; font-size:21px; }
-.chess-home__new-game, .chess-home__action, .chess-home__room-button {
-  display:flex; align-items:center; justify-content:center; min-height:42px; padding:10px 13px;
-  border:0; border-radius:9px; background:linear-gradient(135deg,#b69aff,#805cdb); color:#fff; font-weight:700; cursor:pointer;
-}
-.chess-home__nav { display:grid; gap:5px; }
-.chess-home__nav a, .chess-home__nav-link { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 11px; border-radius:9px; color:var(--chess-muted); font-size:12px; }
-.chess-home__nav a:hover, .chess-home__nav a.is-active, .chess-home__nav-link:hover { background:#292437; color:#fff; }
-.chess-home__sidebar-caption { margin-top:10px; padding:0 10px; color:#827b91; font-size:9px; letter-spacing:.18em; }
-.chess-home__sidebar-bottom { margin-top:auto; padding:12px 9px 0; border-top:1px solid var(--chess-line); color:var(--chess-muted); font-size:10px; }
-.chess-home__online-dot, .chess-live-indicator { display:inline-block; width:7px; height:7px; border-radius:50%; background:#a78bfa; box-shadow:0 0 9px #a78bfa; }
-.chess-home__workspace { min-width:0; background:var(--chess-bg); }
-.chess-home__topbar, .chess-arena__topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:58px; padding:10px 22px; border-bottom:1px solid var(--chess-line); background:#15131d; color:var(--chess-muted); }
-.chess-home__content { max-width:1180px; margin:auto; padding:clamp(18px,3vw,34px); }
-.chess-home__welcome { display:flex; align-items:center; justify-content:space-between; gap:22px; padding:clamp(22px,4vw,42px); border:1px solid #514566; border-radius:15px; background:radial-gradient(ellipse at 82% 10%,#44365b 0,transparent 42%),linear-gradient(135deg,#211b2d,#15131d); }
-.chess-home__welcome h1, .chess-home__section-heading h2 { color:var(--chess-text); font-family:"Playfair Display",Georgia,serif; }
-.chess-home__eyebrow { color:var(--chess-accent); font-size:10px; letter-spacing:.18em; }
-.chess-home__welcome-copy p, .chess-home__crumb, .chess-home__room-info small { color:var(--chess-muted); }
-.chess-home__hero-art { display:grid; place-items:center; width:min(34%,260px); aspect-ratio:1; border:1px solid #514566; border-radius:14px; background:#201d29; }
-.chess-home__hero-board { display:grid; grid-template-columns:repeat(4,1fr); width:75%; aspect-ratio:1; overflow:hidden; border-radius:8px; transform:rotate(-8deg); box-shadow:0 16px 30px #0006; }
-.chess-home__hero-board span:nth-child(odd) { background:#b9a6d8; }
-.chess-home__hero-board span:nth-child(even) { background:#514566; }
-.chess-home__section-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:30px 0 15px; }
-.chess-home__section-heading h2 { margin:0; font-size:22px; }
-.chess-home__play-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
-.chess-home__card, .chess-home__rooms { min-width:0; padding:20px; border:1px solid var(--chess-line); border-radius:13px; background:var(--chess-panel); }
-.chess-home__card h3, .chess-home__rooms h3 { margin:0 0 7px; color:var(--chess-text); font-family:"Playfair Display",Georgia,serif; }
-.chess-home__card p, .chess-home__join-note { color:var(--chess-muted); font-size:12px; }
-.chess-home__card-icon { color:var(--chess-accent); font-size:24px; }
-.chess-home__field-label { display:block; margin:13px 0 6px; color:var(--chess-muted); font-size:11px; }
-.chess-home input, .chess-home select { width:100%; min-height:40px; padding:9px 11px; border:1px solid #393347; border-radius:9px; background:#201d29; color:var(--chess-text); }
-.chess-home__time-presets { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0 14px; }
-.chess-home__time-presets button { padding:8px 10px; border:1px solid var(--chess-line); border-radius:8px; background:#201d29; color:var(--chess-muted); cursor:pointer; }
-.chess-home__time-presets button.is-selected { border-color:var(--chess-accent); background:#44365b; color:#fff; }
-.chess-home__action--outline { border:1px solid #514566; background:#292437; color:#eee5fb; }
-.chess-home__rooms { margin-top:18px; }
-.chess-home__room-list { display:grid; gap:9px; }
-.chess-home__room { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid var(--chess-line); border-radius:10px; background:#201d29; }
-.chess-home__room-info { display:grid; gap:4px; color:var(--chess-text); }
-.chess-home__room-code { color:var(--chess-accent); font-size:11px; letter-spacing:.12em; }
-.chess-home__empty, .chess-home__empty-state { padding:20px; border:1px dashed #514566; border-radius:10px; color:var(--chess-muted); text-align:center; }
-.chess-home__footer { padding:20px 0 0; color:var(--chess-muted); font-size:10px; }
 
-/* Live chess arena: board, clocks, captured pieces and move panel. */
-.chess-arena { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; max-width:1240px; margin:0 auto; padding:20px; background:var(--chess-bg); color:var(--chess-text); }
-.chess-arena__brand { color:var(--chess-text); font-weight:800; letter-spacing:.12em; }
-.chess-arena__mark { color:var(--chess-accent); }
-.chess-arena__meta { display:flex; flex-wrap:wrap; align-items:center; gap:9px; color:var(--chess-muted); font-size:10px; }
-.chess-room-pill, .chess-control, .chess-tool-button { padding:9px 12px; border:1px solid #514566; border-radius:9px; background:#292437; color:#eee5fb; cursor:pointer; }
-.chess-control--accent { border:0; background:linear-gradient(135deg,#b69aff,#805cdb); color:#fff; }
-.chess-control--danger, .chess-tool-button--cancel { border-color:#74464f; background:#38232d; color:#ffdbe1; }
-.chess-control--subtle { background:#201d29; color:var(--chess-muted); }
-.chess-arena__layout { display:grid; grid-template-columns:minmax(0,1fr) 275px; gap:18px; align-items:start; }
-.chess-play-area { width:min(100%,760px); margin:auto; }
-.chess-playerbar { display:flex; align-items:center; gap:10px; min-height:58px; padding:9px 12px; border:1px solid var(--chess-line); border-radius:10px; background:var(--chess-panel); }
-.chess-playerbar__identity { display:flex; align-items:center; gap:9px; min-width:0; flex:1; color:var(--chess-text); font-size:12px; }
-.chess-avatar, .chess-home__avatar { display:grid; place-items:center; width:34px; height:34px; flex:0 0 auto; overflow:hidden; border-radius:50%; background:#44365b; color:#fff; font-weight:700; }
-.chess-avatar__image { width:100%; height:100%; object-fit:cover; }
-.chess-clock { min-width:72px; padding:8px 10px; border-radius:8px; background:#292437; color:#fff; font:700 19px/1 "DM Sans",sans-serif; text-align:center; font-variant-numeric:tabular-nums; }
-.chess-playerbar--self .chess-clock { background:#44365b; }
-.chess-playerbar__turn { color:var(--chess-accent); font-size:9px; font-weight:800; letter-spacing:.08em; }
-.chess-board-frame { width:100%; margin:10px auto; padding:9px; border:1px solid #514566; border-radius:13px; background:#15131d; box-shadow:0 18px 40px #0006; }
-.chess-board { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); width:100%; aspect-ratio:1; overflow:hidden; border-radius:6px; }
-.chess-square { position:relative; display:grid; place-items:center; min-width:0; aspect-ratio:1; padding:0; border:0; border-radius:0; cursor:pointer; font-size:clamp(22px,4.5vw,52px); line-height:1; }
-.chess-square.is-light { background:#e5d9ee; color:#2a2036; }
-.chess-square.is-dark { background:#78658f; color:#fff; }
-.chess-square.is-selected { box-shadow:inset 0 0 0 4px #b69aff; }
-.chess-square.is-last-move { background-image:linear-gradient(#b69aff55,#b69aff55); }
-.chess-square.is-target::after { content:""; width:22%; aspect-ratio:1; border-radius:50%; background:#31234466; }
-.chess-square.is-capture::after { content:""; position:absolute; inset:5%; border:4px solid #b69affaa; border-radius:50%; }
-.chess-square__piece { position:relative; z-index:1; filter:drop-shadow(0 2px 1px #0005); }
-.chess-coordinate { position:absolute; z-index:2; font:700 9px "DM Sans",sans-serif; opacity:.7; }
-.chess-coordinate--rank { top:3px; left:4px; }
-.chess-coordinate--file { right:4px; bottom:3px; }
-.chess-board-tools { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
-.chess-turn-status { padding:12px; border:1px solid var(--chess-line); border-radius:9px; background:var(--chess-panel); color:var(--chess-muted); text-align:center; font-size:11px; }
-.chess-arena__sidebar { display:grid; gap:12px; }
-.chess-side-card { min-width:0; padding:15px; border:1px solid var(--chess-line); border-radius:12px; background:var(--chess-panel); color:var(--chess-text); }
-.chess-side-tabs { display:flex; gap:5px; border-bottom:1px solid var(--chess-line); }
-.chess-side-tabs button { padding:9px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--chess-muted); cursor:pointer; }
-.chess-side-tabs button.is-active { border-color:var(--chess-accent); color:var(--chess-accent); }
-.chess-side-card__heading, .chess-moves-heading { display:flex; justify-content:space-between; gap:8px; margin:0 0 10px; color:var(--chess-text); font-weight:700; }
-.chess-state-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#a78bfa; }
-.chess-move-list { display:grid; gap:4px; max-height:300px; overflow:auto; color:var(--chess-muted); font:12px/1.6 "DM Sans",sans-serif; }
-.chess-move-list > * { padding:5px 7px; border-radius:6px; }
-.chess-move-list .is-current { background:#292437; color:#fff; }
-.chess-result-banner { padding:12px; border:1px solid #514566; border-radius:9px; background:#292437; color:#eee5fb; }
-.chess-side-status, .chess-sidebar-note { color:var(--chess-muted); font-size:11px; line-height:1.6; }
-.chess-side-actions { display:flex; flex-wrap:wrap; gap:7px; }
-.chess-promotion-dialog { border:1px solid #514566; border-radius:14px; background:#191621; color:#fff; box-shadow:0 20px 60px #0009; }
-.chess-promotion-options { display:flex; gap:8px; }
-.chess-promotion-choice { border:1px solid #514566; border-radius:9px; background:#292437; color:#fff; font-size:32px; cursor:pointer; }
-.chess-promotion-cancel { border:1px solid var(--chess-line); border-radius:8px; background:#201d29; color:var(--chess-muted); }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Common room surfaces and status chips. */
 .game-room-create, .game-room-list, .game-room-card, .room-card,
@@ -3505,35 +3505,35 @@ hr { border: 0; border-top: 1px solid var(--nook-border); }
 }
 
 /* Responsive treatment for all nested game interfaces. */
-@media (max-width: 900px) {
-  .chess-home { grid-template-columns:1fr; }
-  .chess-home__sidebar { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; padding:12px; border-right:0; border-bottom:1px solid var(--chess-line); }
-  .chess-home__brand { padding:0; }
-  .chess-home__sidebar-bottom, .chess-home__sidebar-caption { display:none; }
-  .chess-home__nav { display:flex; flex:1; flex-wrap:wrap; }
-  .chess-home__nav a, .chess-home__nav-link { min-height:34px; padding:0 8px; }
-  .chess-home__new-game { min-height:36px; }
-  .chess-arena { grid-template-columns:1fr; padding:12px; }
-  .chess-arena__layout { grid-template-columns:minmax(0,1fr); }
-  .chess-arena__sidebar { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
+
+
+
+
+
+
+
+
+
+
+
+
 @media (max-width: 600px) {
   .critical-dnd { grid-template-columns:1fr; min-height:0; }
   .critical-dnd__side { padding:12px; border-right:0; border-bottom:1px solid var(--nook-border); }
   .critical-dnd__content { padding:14px; gap:16px; }
   .critical-dnd__top { padding:0 14px; }
-  .chess-home__content { padding:14px; }
-  .chess-home__welcome { align-items:flex-start; flex-direction:column; }
-  .chess-home__hero-art { width:100%; max-width:180px; }
-  .chess-home__play-grid { grid-template-columns:1fr; }
-  .chess-arena__topbar { flex-wrap:wrap; padding:10px; }
-  .chess-arena__sidebar { grid-template-columns:1fr; }
-  .chess-playerbar { gap:6px; padding:7px; }
-  .chess-clock { min-width:58px; padding:7px; font-size:16px; }
-  .chess-board-frame { padding:4px; }
-  .chess-square { font-size:clamp(18px,8vw,38px); }
-  .chess-board-tools { gap:5px; }
-  .chess-control, .chess-tool-button { padding:8px 9px; font-size:10px; }
+
+
+
+
+
+
+
+
+
+
+
+
 }
 
 
@@ -3547,15 +3547,15 @@ hr { border: 0; border-top: 1px solid var(--nook-border); }
 .dnd-solo-story__choices { display:grid; gap:9px; }
 .game-detail__header-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
 .game-hero-account { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--nook-border); border-radius:10px; background:var(--nook-panel-2); color:var(--nook-text); }
-.chess-square.is-premove { box-shadow:inset 0 0 0 4px #c7b1ff; background-image:linear-gradient(#c7b1ff55,#c7b1ff55); }
-.chess-square.is-check { background-image:radial-gradient(circle,#e36c8b99 0,transparent 72%); }
-.chess-playerbar.is-active-turn { border-color:#a78bfa; box-shadow:0 0 0 1px #a78bfa33; }
-.chess-captured { color:var(--chess-muted); font-size:10px; }
-.chess-you-tag { display:inline-block; margin-left:4px; padding:2px 5px; border-radius:4px; background:#44365b; color:#eee5fb; font-size:8px; }
-.chess-invite { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.chess-control:disabled, .chess-tool-button:disabled, .chess-square:disabled { cursor:not-allowed; opacity:.62; }
-.chess-move-empty { padding:12px; color:var(--chess-muted); text-align:center; }
-.chess-draw-response { display:flex; gap:8px; flex-wrap:wrap; }
+
+
+
+
+
+
+
+
+
 @media(max-width:700px) {
  .dnd-gm-dashboard__columns { grid-template-columns:1fr; }
 }
@@ -3579,22 +3579,22 @@ html[data-theme="light"] .game-detail textarea,
 html[data-theme="light"] .game-catalog-detail input,
 html[data-theme="light"] .game-catalog-detail select,
 html[data-theme="light"] .game-catalog-detail textarea { background:#fff; color:#282722; border-color:#ded7e9; }
-html[data-theme="light"] .chess-home,
-html[data-theme="light"] .chess-arena { --chess-bg:#fbfaf6; --chess-panel:#fff; --chess-raised:#f3eff8; --chess-line:#e7e2ef; --chess-text:#282722; --chess-muted:#77766f; }
-html[data-theme="light"] .chess-home__sidebar,
-html[data-theme="light"] .chess-home__topbar,
-html[data-theme="light"] .chess-arena__topbar,
-html[data-theme="light"] .chess-side-card,
-html[data-theme="light"] .chess-playerbar,
-html[data-theme="light"] .chess-home__card,
-html[data-theme="light"] .chess-home__rooms { background:#fff; color:#282722; }
-html[data-theme="light"] .chess-home__welcome { background:linear-gradient(135deg,#f1edf7,#fff); }
-html[data-theme="light"] .chess-home__welcome h1,
-html[data-theme="light"] .chess-home__section-heading h2,
-html[data-theme="light"] .chess-home__card h3,
-html[data-theme="light"] .chess-home__rooms h3 { color:#282722; }
-html[data-theme="light"] .chess-home input,
-html[data-theme="light"] .chess-home select { background:#fff; color:#282722; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 /* A closed native dialog must never be painted by the custom reader grid layout. */
