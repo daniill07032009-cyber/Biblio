@@ -3663,6 +3663,7 @@ async function renderPublicProfile() {
         image.src = photo.thumbnail_url || photo.image_url;
         image.alt = photo.title || "Фотография пользователя";
         image.loading = "lazy";
+        image.decoding = "async";
         button.append(image);
         button.addEventListener("click", () => openPublicPhotoViewer(publishedPhotos, photoIndex));
         item.append(button);
@@ -5586,7 +5587,7 @@ if (communitySearch) {
     const avatar = createElement("span", "global-search-result__avatar", (person.display_name || "B").trim().slice(0,1).toLocaleUpperCase("ru"));
     if (person.avatar_url) {
       const image = document.createElement("img");
-      image.src = person.avatar_url; image.alt = ""; image.loading = "lazy";
+      image.src = person.avatar_url; image.alt = ""; image.loading = "lazy"; image.decoding = "async";
       image.addEventListener("error", () => image.remove(), { once: true });
       avatar.replaceChildren(image);
     }
@@ -5604,6 +5605,7 @@ if (communitySearch) {
     image.src = photo.thumbnail_url || photo.image_url;
     image.alt = photo.title || "Фотография";
     image.loading = "lazy";
+    image.decoding = "async";
     const body = createElement("span", "global-search-result__body");
     body.append(createElement("strong", "", photo.title || "Без названия"));
     body.append(createElement("small", "", (photo.display_name || "Фотограф") + (photo.category ? " · " + photo.category : "")));
