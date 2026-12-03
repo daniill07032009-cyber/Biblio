@@ -4760,12 +4760,28 @@ async function loadRegisteredAccountCount() {
   }
 }
 
-// Automatically reload the page once every hour.
+// Refresh the homepage periodically without interrupting active work.
 const HOURLY_PAGE_RELOAD_MS = 60 * 60 * 1000;
-window.setInterval(() => {
-  window.location.reload();
-}, HOURLY_PAGE_RELOAD_MS);
+const RELOAD_IDLE_GRACE_MS = 5 * 60 * 1000;
+const isHomePage = window.location.pathname === "/" || window.location.pathname === "/index.html";
 
+if (isHomePage) {
+  let lastUserActivityAt = Date.now();
+  const markUserActivity = () => {
+    lastUserActivityAt = Date.now();
+  };
+
+  ["pointerdown", "keydown", "input", "touchstart"].forEach((eventName) => {
+    window.addEventListener(eventName, markUserActivity, { passive: true });
+  });
+
+  window.setInterval(() => {
+    const idleLongEnough = Date.now() - lastUserActivityAt >= RELOAD_IDLE_GRACE_MS;
+    if (document.visibilityState === "visible" && idleLongEnough) {
+      window.location.reload();
+    }
+  }, HOURLY_PAGE_RELOAD_MS);
+}
 let activePhotographerId = null;
 let photographerAlbumsCache = [];
 
