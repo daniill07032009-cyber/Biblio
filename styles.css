@@ -3729,6 +3729,8 @@ html[data-theme="dark"] .global-search-result__cover, html[data-theme="dark"] .g
 .photographers-feed-more[hidden] { display:none; }
 @media(max-width:560px){.photographers-page-feed .photographers-feed-more { padding:14px 0 22px; }.photographers-page-feed .photographers-feed-more button { width:100%; min-height:44px; }}
 .photographers-photo-view { padding:12px 0 50px; }
+.photographers-photo-view__media-content img.is-loading { min-height:180px; background:linear-gradient(110deg,#eeece6 8%,#f7f5ef 18%,#eeece6 33%); background-size:200% 100%; }
+.photographers-photo-view__media-content img.is-unavailable { min-height:180px; object-fit:contain; background:#f1eee8; }
 .photographers-photo-view__back { margin:0 0 18px; padding:9px 0; border:0; background:transparent; color:var(--green); font:600 13px var(--sans); cursor:pointer; }
 .photographers-photo-view__layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr); gap:26px; align-items:start; }
 .photographers-photo-view__visual { overflow:hidden; border-radius:16px; background:#111; }
