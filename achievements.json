@@ -207,7 +207,7 @@
     "points": 5,
     "metric": "chess_games_finished",
     "target": 1,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 22,
@@ -227,7 +227,7 @@
     "points": 5,
     "metric": "bunker_games",
     "target": 1,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 24,
@@ -497,7 +497,7 @@
     "points": 10,
     "metric": "chess_games_finished",
     "target": 5,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 51,
@@ -507,7 +507,7 @@
     "points": 10,
     "metric": "chess_wins",
     "target": 1,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 52,
@@ -517,7 +517,7 @@
     "points": 10,
     "metric": "chess_wins",
     "target": 3,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 53,
@@ -537,7 +537,7 @@
     "points": 10,
     "metric": "bunker_games_finished",
     "target": 3,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 55,
@@ -777,7 +777,7 @@
     "points": 25,
     "metric": "chess_games_finished",
     "target": 30,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 79,
@@ -787,7 +787,7 @@
     "points": 25,
     "metric": "chess_wins",
     "target": 10,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 80,
@@ -827,7 +827,7 @@
     "points": 25,
     "metric": "bunker_wins",
     "target": 10,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 84,
@@ -837,7 +837,7 @@
     "points": 25,
     "metric": "all_game_modes",
     "target": 3,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 85,
@@ -1067,7 +1067,7 @@
     "points": 50,
     "metric": "chess_games_finished",
     "target": 100,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 108,
@@ -1117,7 +1117,7 @@
     "points": 50,
     "metric": "bunker_wins",
     "target": 30,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 113,
@@ -1357,7 +1357,7 @@
     "points": 100,
     "metric": "chess_games_finished",
     "target": 500,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 137,
@@ -1407,7 +1407,7 @@
     "points": 100,
     "metric": "bunker_wins",
     "target": 100,
-    "enabled": false
+    "enabled": true
   },
   {
     "id": 142,
