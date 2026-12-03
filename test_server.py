@@ -1966,6 +1966,10 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(refreshed["summary"]["unlocked"], streak_result["summary"]["unlocked"])
         self.assertEqual(refreshed["summary"]["points"], streak_result["summary"]["points"])
 
+    def test_docker_image_includes_achievement_catalog(self):
+        dockerfile = (Path(server.ROOT) / "Dockerfile").read_text(encoding="utf-8")
+        self.assertRegex(dockerfile, r"COPY[^\n]*achievements\.json")
+
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")
         with self.client.open(request) as response:
