@@ -5016,7 +5016,7 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
   side.append(commentsCard);
   const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
-  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.thumbnail_url||p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
   if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
   view.scrollTop=0;
 }
@@ -5056,7 +5056,7 @@ async function refreshPhotographerFeed() {
     if(!photos.length){const empty=photographerNode("div","photographers-feed-empty");empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));empty.append(photographerNode("p","","Поделись первым кадром с сообществом Biblio."));const link=photographerNode("button","button button--primary","Опубликовать фотографию");link.type="button";link.addEventListener("click",openPhotographersWorkspace);empty.append(link);feed.append(empty);return;}
     photos.forEach(photo=>{
       const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
-      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
+      const image=document.createElement("img");image.src=photo.thumbnail_url||photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
       card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos,feed));
       feed.append(card);
     });
