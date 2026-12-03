@@ -31,6 +31,7 @@ from bunker_online_api import dispatch_bunker_api
 
 
 ROOT = Path(__file__).resolve().parent
+ACHIEVEMENT_CATALOG = json.loads((ROOT / "achievements.json").read_text(encoding="utf-8"))
 DATABASE_PATH = Path(os.environ.get("BIBLIO_DB_PATH", ROOT / "data" / "biblio.sqlite3"))
 MONGODB_URI = os.environ.get("MONGODB_URI", "")
 MONGODB_DATABASE = os.environ.get("MONGODB_DATABASE", "biblio")
@@ -146,6 +147,8 @@ def initialize_db():
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.user_achievements.create_index([("user_id", ASCENDING), ("achievement_id", ASCENDING)], unique=True)
+        db.user_activity_days.create_index([("user_id", ASCENDING), ("activity_date", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
@@ -242,6 +245,8 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
+            CREATE TABLE IF NOT EXISTS user_achievements (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, achievement_id INTEGER NOT NULL, unlocked_at TEXT NOT NULL, PRIMARY KEY (user_id, achievement_id));
+            CREATE TABLE IF NOT EXISTS user_activity_days (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, activity_date TEXT NOT NULL, PRIMARY KEY (user_id, activity_date));
             CREATE TABLE IF NOT EXISTS pending_email_verifications (
                 email TEXT PRIMARY KEY COLLATE NOCASE,
                 display_name TEXT NOT NULL,
@@ -1600,6 +1605,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        db.execute("INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)", (row["id"], datetime.datetime.now(datetime.timezone.utc).date().isoformat()))
         return row
 
     def current_user_mongo(self, db, required=False):
@@ -1622,6 +1628,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        activity_date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        db.user_activity_days.update_one({"user_id": user["id"], "activity_date": activity_date}, {"$setOnInsert": {"user_id": user["id"], "activity_date": activity_date}}, upsert=True)
         return user
 
     def serve_photographer_image(self, photo_id):
@@ -1797,6 +1805,37 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
             )
+        if method == "GET" and path == "/api/achievements":
+            user=self.current_user_mongo(db,required=True); uid=user["id"]
+            library=list(db.user_book_library.find({"user_id":uid})); reading=[x for x in library if x.get("status") in ("reading","completed")]
+            ids=[int(x["book_id"]) for x in reading]; genres=set()
+            if ids: genres={x.get("genre") for x in db.books.find({"id":{"$in":ids}},{"genre":1}) if x.get("genre")}
+            reviews=list(db.book_reviews.find({"user_id":uid},{"content":1})); photos=list(db.photographer_photos.find({"user_id":uid,"status":"published"},{"id":1}))
+            photo_ids=[x["id"] for x in photos]; chess=list(db.chess_rooms.find({"status":"finished","$or":[{"white_id":uid},{"black_id":uid}]},{"white_id":1,"black_id":1,"result":1}))
+            chess_wins=sum(1 for x in chess if (("белые" in str(x.get("result","")).lower() and x.get("white_id")==uid) or ("чёрные" in str(x.get("result","")).lower() and x.get("black_id")==uid)))
+            bunker_games=db.bunker_rooms.count_documents({"members.user_id":uid}); bunker_finished=db.bunker_rooms.count_documents({"members.user_id":uid,"status":"finished"}); bunker_wins=db.bunker_rooms.count_documents({"survivors.user_id":uid,"status":"finished"})
+            dnd_sessions=db.game_sessions.count_documents({"user_id":uid}); unlocked_docs=list(db.user_achievements.find({"user_id":uid}))
+            metrics={"account":1,"avatar":int(bool(user.get("avatar_url"))),"bio":int(bool(str(user.get("bio","")).strip())),
+             "library_books":len(library),"reading_books":sum(x.get("status")=="reading" for x in library),"chapters_read":sum(max(0,int(x.get("chapter",0)))+1 for x in reading),
+             "bookmarks":db.bookmarks.count_documents({"user_id":uid}),"ratings":db.book_ratings.count_documents({"user_id":uid}),"reviews":len(reviews),"long_reviews":sum(len(str(x.get("content","")))>=500 for x in reviews),
+             "comments":db.photographer_comments.count_documents({"user_id":uid}),"photo_likes_given":db.photographer_likes.count_documents({"user_id":uid}),"photos":len(photos),
+             "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
+             "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
+             "dnd_sessions":dnd_sessions,"dnd_level":max([int(x.get("level",1)) for x in db.game_characters.find({"user_id":uid},{"level":1})] or [1]),
+             "active_days":db.user_activity_days.count_documents({"user_id":uid}),"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
+             "chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
+            metrics["all_game_modes"]=int(metrics["chess_games_finished"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
+            newly=[]
+            for item in ACHIEVEMENT_CATALOG:
+             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             result=db.user_achievements.update_one({"user_id":uid,"achievement_id":item["id"]},{"$setOnInsert":{"user_id":uid,"achievement_id":item["id"],"unlocked_at":utc_timestamp()}},upsert=True)
+             if result.upserted_id is not None: newly.append(item["id"]); metrics["unlocked_count"]+=1
+            docs=list(db.user_achievements.find({"user_id":uid})); unlocked={int(x["achievement_id"]):x.get("unlocked_at") for x in docs}; achievements=[]
+            for item in ACHIEVEMENT_CATALOG:
+             available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
+             achievements.append({**item,"enabled":available,"current":current,"progress":100 if done else (min(100,int(current*100/target)) if available and target else None),"unlocked":done,"unlocked_at":unlocked.get(item["id"])})
+            return {"achievements":achievements,"newly_unlocked":newly,"summary":{"unlocked":len(unlocked),"total":len(ACHIEVEMENT_CATALOG),"points":sum(int(x["points"]) for x in ACHIEVEMENT_CATALOG if x["id"] in unlocked)}},HTTPStatus.OK,[]
+
         if method == "GET" and path == "/api/authors":
             grouped = list(db.books.aggregate([
                 {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
@@ -3246,6 +3285,38 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
+        if method == "GET" and path == "/api/achievements":
+            user=self.current_user(db,required=True); uid=user["id"]; library=db.execute("SELECT book_id,status,chapter FROM user_book_library WHERE user_id=?",(uid,)).fetchall()
+            reading=[x for x in library if x["status"] in ("reading","completed")]; ids=[int(x["book_id"]) for x in reading]; genres=set()
+            if ids:
+             marks=",".join("?" for _ in ids); genres={x["genre"] for x in db.execute(f"SELECT DISTINCT genre FROM books WHERE id IN ({marks}) AND genre<>''",ids).fetchall()}
+            reviews=db.execute("SELECT content FROM book_reviews WHERE user_id=?",(uid,)).fetchall(); photos=db.execute("SELECT id FROM photographer_photos WHERE user_id=? AND status='published'",(uid,)).fetchall()
+            pids=[int(x["id"]) for x in photos]; likes_received=0
+            if pids:
+             marks=",".join("?" for _ in pids); likes_received=db.execute(f"SELECT COUNT(*) n FROM photographer_likes WHERE photo_id IN ({marks})",pids).fetchone()["n"]
+            chess=db.execute("SELECT white_id,black_id,result FROM chess_rooms WHERE status='finished' AND (white_id=? OR black_id=?)",(uid,uid)).fetchall()
+            chess_wins=sum(1 for x in chess if (("белые" in str(x["result"]).lower() and x["white_id"]==uid) or ("чёрные" in str(x["result"]).lower() and x["black_id"]==uid)))
+            metrics={"account":1,"avatar":int(bool(user["avatar_url"] if "avatar_url" in user.keys() else "")),"bio":int(bool(str(user["bio"] if "bio" in user.keys() else "").strip())),
+             "library_books":len(library),"reading_books":sum(x["status"]=="reading" for x in library),"chapters_read":sum(max(0,int(x["chapter"]))+1 for x in reading),
+             "bookmarks":db.execute("SELECT COUNT(*) n FROM bookmarks WHERE user_id=?",(uid,)).fetchone()["n"],"ratings":db.execute("SELECT COUNT(*) n FROM book_ratings WHERE user_id=?",(uid,)).fetchone()["n"],
+             "reviews":len(reviews),"long_reviews":sum(len(x["content"])>=500 for x in reviews),"comments":db.execute("SELECT COUNT(*) n FROM photographer_comments WHERE user_id=?",(uid,)).fetchone()["n"],
+             "photo_likes_given":db.execute("SELECT COUNT(*) n FROM photographer_likes WHERE user_id=?",(uid,)).fetchone()["n"],"photos":len(photos),"photo_likes_received":likes_received,
+             "following":db.execute("SELECT COUNT(*) n FROM follows WHERE follower_id=?",(uid,)).fetchone()["n"],"followers":db.execute("SELECT COUNT(*) n FROM follows WHERE followed_id=?",(uid,)).fetchone()["n"],
+             "dnd_sessions":db.execute("SELECT COUNT(*) n FROM game_sessions WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_level":db.execute("SELECT COALESCE(MAX(level),1) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],
+             "active_days":db.execute("SELECT COUNT(*) n FROM user_activity_days WHERE user_id=?",(uid,)).fetchone()["n"],"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
+             "chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
+            metrics["all_game_modes"]=int(metrics["chess_games_finished"]>0)+int(metrics["dnd_sessions"]>0)
+            newly=[]
+            for item in ACHIEVEMENT_CATALOG:
+             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             cur=db.execute("INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,item["id"],utc_timestamp()))
+             if cur.rowcount: newly.append(item["id"]); metrics["unlocked_count"]+=1
+            rows=db.execute("SELECT achievement_id,unlocked_at FROM user_achievements WHERE user_id=?",(uid,)).fetchall(); unlocked={int(x["achievement_id"]):x["unlocked_at"] for x in rows}; achievements=[]
+            for item in ACHIEVEMENT_CATALOG:
+             available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
+             achievements.append({**item,"enabled":available,"current":current,"progress":100 if done else (min(100,int(current*100/target)) if available and target else None),"unlocked":done,"unlocked_at":unlocked.get(item["id"])})
+            return {"achievements":achievements,"newly_unlocked":newly,"summary":{"unlocked":len(unlocked),"total":len(ACHIEVEMENT_CATALOG),"points":sum(int(x["points"]) for x in ACHIEVEMENT_CATALOG if x["id"] in unlocked)}},HTTPStatus.OK,[]
+
         if method == "GET" and path == "/api/authors":
             rows = db.execute(
                 """
@@ -4934,6 +5005,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/photographers/create",
                 "/admin",
                 "/search",
+                "/achievements",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
             or re.fullmatch(r"/users/\d+/?", path)
