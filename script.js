@@ -3152,6 +3152,133 @@ async function loadPublicProfileConnections(userId, kind) {
   } catch (error) { target.replaceChildren(createElement("p", "community-empty", error.message)); }
 }
 
+
+let achievementsData = [];
+let activeAchievementTier = "all";
+
+function renderAchievementCards() {
+  const grid = document.querySelector("#achievements-grid");
+  if (!grid) return;
+  const search = (document.querySelector("#achievements-search")?.value || "").trim().toLocaleLowerCase("ru");
+  const status = document.querySelector("#achievements-status")?.value || "all";
+  const items = achievementsData.filter((item) => {
+    if (activeAchievementTier !== "all" && Number(item.tier) !== Number(activeAchievementTier)) return false;
+    if (search && !(item.title + " " + item.description).toLocaleLowerCase("ru").includes(search)) return false;
+    if (status === "locked" && item.unlocked) return false;
+    if (status === "unlocked" && !item.unlocked) return false;
+    if (status === "available" && (!item.enabled || item.unlocked)) return false;
+    return true;
+  });
+  grid.replaceChildren();
+  if (!items.length) {
+    grid.append(createElement("p", "achievements-empty", "По этому запросу достижений не найдено."));
+    return;
+  }
+  const symbols = ["✦", "▣", "◈", "♛", "✧"];
+  items.forEach((item) => {
+    const card = createElement("article", "achievement-card" + (item.unlocked ? " is-unlocked" : "") + (!item.enabled ? " is-coming" : ""));
+    card.dataset.tier = String(item.tier);
+    const emblem = createElement("div", "achievement-card__emblem", symbols[item.tier - 1]);
+    emblem.setAttribute("aria-hidden", "true");
+    const copy = createElement("div", "achievement-card__copy");
+    const title = createElement("h3", "", item.title);
+    const description = createElement("p", "", item.description);
+    const meta = createElement("div", "achievement-card__meta");
+    const tierNames = ["Новичок", "Читатель", "Знаток", "Мастер", "Легенда"];
+    meta.append(createElement("span", "achievement-card__tier", tierNames[item.tier - 1]));
+    meta.append(createElement("span", "achievement-card__points", "+" + item.points + " очков"));
+    copy.append(title, description, meta);
+    const state = createElement("div", "achievement-card__state");
+    if (item.unlocked) {
+      state.append(createElement("span", "achievement-card__status is-done", "Получено"));
+      if (item.unlocked_at) {
+        const date = new Date(item.unlocked_at);
+        state.append(createElement("small", "", Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("ru-RU")));
+      }
+    } else if (!item.enabled) {
+      state.append(createElement("span", "achievement-card__status is-soon", "Скоро"));
+      state.append(createElement("small", "", "Функция ещё не подключена"));
+    } else {
+      const current = Math.max(0, Number(item.current || 0));
+      const target = Math.max(1, Number(item.target || 1));
+      state.append(createElement("span", "achievement-card__count", current.toLocaleString("ru-RU") + " / " + target.toLocaleString("ru-RU")));
+      const progress = createElement("div", "achievement-card__progress");
+      const fill = createElement("span");
+      fill.style.width = Math.max(0, Math.min(100, Number(item.progress || 0))) + "%";
+      progress.append(fill);
+      state.append(progress);
+    }
+    card.append(emblem, copy, state);
+    grid.append(card);
+  });
+}
+
+async function loadAchievements() {
+  const grid = document.querySelector("#achievements-grid");
+  if (!grid) return;
+  if (!currentUser) {
+    grid.replaceChildren();
+    const empty = createElement("div", "achievements-login");
+    empty.append(createElement("h2", "", "Твоя коллекция начинается здесь"));
+    empty.append(createElement("p", "", "Войди в Biblio, чтобы сохранять прогресс и получать достижения за свои действия."));
+    const button = createElement("button", "button button--primary", "Войти в аккаунт");
+    button.type = "button";
+    button.addEventListener("click", () => openDialog("auth-dialog", button));
+    empty.append(button);
+    grid.append(empty);
+    document.querySelector("#achievements-total").textContent = "0 / 150";
+    document.querySelector("#achievements-points").textContent = "0";
+    return;
+  }
+  grid.replaceChildren(createElement("p", "achievements-empty", "Собираем твою коллекцию…"));
+  try {
+    const result = await api("/api/achievements");
+    achievementsData = result.achievements || [];
+    const summary = result.summary || { unlocked: 0, total: 150, points: 0 };
+    const percent = summary.total ? Math.round(summary.unlocked * 100 / summary.total) : 0;
+    document.querySelector("#achievements-total").textContent = summary.unlocked + " / " + summary.total;
+    document.querySelector("#achievements-points").textContent = Number(summary.points || 0).toLocaleString("ru-RU");
+    document.querySelector("#achievements-progress-bar").style.width = percent + "%";
+    document.querySelector("#achievements-progress-caption").textContent = "Получено " + percent + "% коллекции";
+    const tierSummary = document.querySelector("#achievements-tier-summary");
+    tierSummary.replaceChildren();
+    ["Новичок", "Читатель", "Знаток", "Мастер", "Легенда"].forEach((name, index) => {
+      const tierItems = achievementsData.filter((item) => Number(item.tier) === index + 1);
+      const done = tierItems.filter((item) => item.unlocked).length;
+      const chip = createElement("button", "achievements-tier-chip" + (activeAchievementTier === String(index + 1) ? " is-active" : ""));
+      chip.type = "button";
+      chip.dataset.achievementTier = String(index + 1);
+      chip.append(createElement("strong", "", done + " / " + tierItems.length));
+      chip.append(createElement("span", "", name));
+      tierSummary.append(chip);
+    });
+    if ((result.newly_unlocked || []).length) {
+      const fresh = achievementsData.find((item) => item.id === result.newly_unlocked[0]);
+      if (fresh) showToast("Новое достижение: " + fresh.title);
+    }
+    renderAchievementCards();
+  } catch (error) {
+    grid.replaceChildren(createElement("p", "achievements-empty", error.message || "Не удалось загрузить достижения."));
+  }
+}
+
+document.querySelector("#achievements-filters")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-achievement-tier]");
+  if (!button) return;
+  activeAchievementTier = button.dataset.achievementTier;
+  document.querySelectorAll("#achievements-filters [data-achievement-tier]").forEach((item) => item.classList.toggle("is-active", item === button));
+  renderAchievementCards();
+});
+document.querySelector("#achievements-tier-summary")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-achievement-tier]");
+  if (!button) return;
+  activeAchievementTier = button.dataset.achievementTier;
+  document.querySelectorAll("#achievements-filters [data-achievement-tier]").forEach((item) => item.classList.toggle("is-active", item.dataset.achievementTier === activeAchievementTier));
+  renderAchievementCards();
+});
+document.querySelector("#achievements-search")?.addEventListener("input", renderAchievementCards);
+document.querySelector("#achievements-status")?.addEventListener("change", renderAchievementCards);
+
 function applyPageLayout() {
   const routes = {
     "/community": "community",
@@ -3161,6 +3288,7 @@ function applyPageLayout() {
     "/photographers": "photographers",
     "/club": "club",
     "/games": "games",
+    "/achievements": "achievements",
     "/library": "library",
     "/settings": "settings",
   };
@@ -3174,6 +3302,7 @@ function applyPageLayout() {
     photographers: ["#photographers-page"],
     club: ["#club", ".newsletter"],
     games: ["#games-page"],
+    achievements: ["#achievements-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
     settings: ["#settings-page"],
     community: ["#community-page"],
@@ -3209,6 +3338,7 @@ function applyPageLayout() {
     photographers: "Фотографы — Biblio",
     club: "Книжный клуб — Biblio",
     games: "Каталог игр — Biblio",
+    achievements: "Достижения — Biblio",
     library: "Моя библиотека — Biblio",
     settings: "Настройки — Biblio",
     community: "Сообщество — Biblio",
@@ -4319,6 +4449,7 @@ async function initialize() {
     if (currentUser) {
       await loadLibraryFromServer();
     }
+    if (location.pathname === "/achievements") await loadAchievements();
     await refreshGameCatalog();
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
