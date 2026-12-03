@@ -340,6 +340,10 @@ async function api(path, options = {}) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "Не удалось выполнить запрос.");
+  const method = String(options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && path !== "/api/logout" && currentUser) {
+    window.setTimeout(() => refreshAchievementProgress().catch(() => {}), 0);
+  }
   return result;
 }
 
@@ -3786,6 +3790,33 @@ document.querySelector("#achievements-tier-summary")?.addEventListener("click",e
 document.querySelector("#achievements-search")?.addEventListener("input",renderAchievementCards);
 document.querySelector("#achievements-status")?.addEventListener("change",renderAchievementCards);
 document.querySelector("#achievements-category")?.addEventListener("change",renderAchievementCards);
+
+let achievementRefreshInFlight = false;
+let achievementRefreshQueued = false;
+async function refreshAchievementProgress() {
+ if (!currentUser) return;
+ if (achievementRefreshInFlight) {
+  achievementRefreshQueued = true;
+  return;
+ }
+ achievementRefreshInFlight = true;
+ try {
+  do {
+   achievementRefreshQueued = false;
+   if (location.pathname === "/achievements") {
+    await loadAchievements();
+   } else {
+    const result = await api("/api/achievements");
+    achievementsData = result.achievements || [];
+    if ((result.newly_unlocked || []).length) queueAchievementUnlocks(result.newly_unlocked);
+   }
+  } while (achievementRefreshQueued && currentUser);
+ } catch {
+  // Achievement refresh must never interrupt the action that the user just completed.
+ } finally {
+  achievementRefreshInFlight = false;
+ }
+}
 
 function applyPageLayout() {
   const routes = {
