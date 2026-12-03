@@ -3727,6 +3727,39 @@ async function loadPublicProfileConnections(userId, kind) {
 
 
 let achievementsData = [], activeAchievementTier = "all";
+let achievementUnlockQueue = [];
+function showNextAchievementUnlock() {
+ const dialog=document.querySelector("#achievement-unlock-dialog");
+ if(!dialog||dialog.open||!achievementUnlockQueue.length)return;
+ const item=achievementUnlockQueue.shift();
+ const tierNames=["Новичок","Читатель","Знаток","Мастер","Легенда Biblio"];
+ const title=document.querySelector("#achievement-unlock-title");
+ const description=document.querySelector("#achievement-unlock-description");
+ const tier=document.querySelector("#achievement-unlock-tier");
+ const points=document.querySelector("#achievement-unlock-points");
+ if(!title||!description||!tier||!points)return;
+ title.textContent=item.title;
+ description.textContent=item.description;
+ tier.textContent=tierNames[Number(item.tier)-1]||"Достижение Biblio";
+ points.textContent="+"+Number(item.points||0).toLocaleString("ru-RU")+" очков";
+ dialog.dataset.tier=String(item.tier||1);
+ dialog.showModal();
+}
+function queueAchievementUnlocks(ids) {
+ const known=new Set(achievementUnlockQueue.map(item=>item.id));
+ (ids||[]).forEach(id=>{
+  const item=achievementsData.find(entry=>Number(entry.id)===Number(id));
+  if(item&&!known.has(item.id)){achievementUnlockQueue.push(item);known.add(item.id);}
+ });
+ showNextAchievementUnlock();
+}
+document.querySelector("#achievement-unlock-dismiss")?.addEventListener("click",()=>{
+ const dialog=document.querySelector("#achievement-unlock-dialog");
+ if(dialog?.open)dialog.close();
+});
+document.querySelector("#achievement-unlock-dialog")?.addEventListener("close",()=>{
+ window.setTimeout(showNextAchievementUnlock,140);
+});
 function renderAchievementCards(){
  const grid=document.querySelector("#achievements-grid");if(!grid)return;
  const search=(document.querySelector("#achievements-search")?.value||"").trim().toLocaleLowerCase("ru"),status=document.querySelector("#achievements-status")?.value||"all",category=document.querySelector("#achievements-category")?.value||"all";
@@ -3745,7 +3778,7 @@ async function loadAchievements(){
  grid.replaceChildren(createElement("p","achievements-empty","Собираем твою коллекцию…"));
  try{const result=await api("/api/achievements");achievementsData=result.achievements||[];const sum=result.summary||{unlocked:0,total:150,points:0},pct=sum.total?Math.round(sum.unlocked*100/sum.total):0;document.querySelector("#achievements-total").textContent=sum.unlocked+" / "+sum.total;document.querySelector("#achievements-points").textContent=Number(sum.points||0).toLocaleString("ru-RU");document.querySelector("#achievements-progress-bar").style.width=pct+"%";document.querySelector("#achievements-progress-caption").textContent="Получено "+pct+"% коллекции";
  const summary=document.querySelector("#achievements-tier-summary");summary.replaceChildren();["Новичок","Читатель","Знаток","Мастер","Легенда"].forEach((name,i)=>{const group=achievementsData.filter(x=>Number(x.tier)===i+1),chip=createElement("button","achievements-tier-chip");chip.type="button";chip.dataset.achievementTier=String(i+1);chip.append(createElement("strong","",group.filter(x=>x.unlocked).length+" / "+group.length),createElement("span","",name));summary.append(chip);});
- if((result.newly_unlocked||[]).length){const fresh=achievementsData.find(x=>x.id===result.newly_unlocked[0]);if(fresh)showToast("Новое достижение: "+fresh.title);}renderAchievementCards();
+ if((result.newly_unlocked||[]).length)queueAchievementUnlocks(result.newly_unlocked);renderAchievementCards();
  }catch(e){grid.replaceChildren(createElement("p","achievements-empty",e.message||"Не удалось загрузить достижения."));}
 }
 document.querySelector("#achievements-filters")?.addEventListener("click",e=>{const b=e.target.closest("[data-achievement-tier]");if(!b)return;activeAchievementTier=b.dataset.achievementTier;document.querySelectorAll("#achievements-filters [data-achievement-tier]").forEach(x=>x.classList.toggle("is-active",x===b));renderAchievementCards();});
