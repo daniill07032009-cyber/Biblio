@@ -1452,7 +1452,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 {"title": {"$regex": pattern, "$options": "i"}},
                 {"description": {"$regex": pattern, "$options": "i"}},
                 {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
-            ]}, {"image_data": 0}).limit(15))
+            ]}, {"image_data": 0, "thumbnail_data": 0}).limit(15))
             results = []
             for x in users:
                 results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"avatar_url":x.get("avatar_url",""),"created_at":x.get("created_at","")})
