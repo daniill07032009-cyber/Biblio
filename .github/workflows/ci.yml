@@ -37,6 +37,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check script.js
+          node --check admin.js
           node --check chess.js
           node --check games/bunker-online.js
 
