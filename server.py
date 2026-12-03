@@ -4,6 +4,7 @@
 import base64
 import datetime
 import gzip
+import io
 import hashlib
 import hmac
 import json
@@ -25,6 +26,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from PIL import Image, UnidentifiedImageError
 from photographers_api import dispatch_photographers_api
 from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
 from chess_online_api import dispatch_chess_api
@@ -1715,6 +1717,25 @@ class BiblioHandler(BaseHTTPRequestHandler):
             header, encoded = image_data.split(",", 1)
             content_type = header[5:].split(";", 1)[0]
             body = base64.b64decode(encoded, validate=True)
+            is_thumbnail = (parse_qs(urlsplit(self.path).query).get("size") or [""])[0] == "thumb"
+            if is_thumbnail:
+                try:
+                    with Image.open(io.BytesIO(body)) as source:
+                        source.thumbnail((640, 640), Image.Resampling.LANCZOS)
+                        has_alpha = "A" in source.getbands()
+                        thumbnail = source.convert("RGBA" if has_alpha else "RGB")
+                        output = io.BytesIO()
+                        try:
+                            thumbnail.save(output, format="WEBP", quality=78, method=4)
+                            content_type = "image/webp"
+                        except (OSError, ValueError):
+                            output = io.BytesIO()
+                            thumbnail.convert("RGB").save(output, format="JPEG", quality=80, optimize=True)
+                            content_type = "image/jpeg"
+                        body = output.getvalue()
+                except (UnidentifiedImageError, OSError, ValueError):
+                    # Older uploads may contain non-decodable image bytes; keep the original usable.
+                    pass
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
