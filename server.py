@@ -1579,7 +1579,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         accepted = self.headers.get("Accept-Encoding", "").lower()
         gzip_supported = any(
             item.split(";", 1)[0].strip() == "gzip"
-            and not re.search(r";\\s*q=0(?:\\.0*)?(?:\\s|$)", item)
+            and not re.search(r";\s*q=0(?:\.0*)?(?:\s|$)", item)
             for item in accepted.split(",")
         )
         if gzip_supported and len(body) >= 512:
