@@ -1,4 +1,5 @@
 import datetime
+import gzip
 import http.cookiejar
 import json
 import sqlite3
@@ -60,6 +61,18 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         return result["user"]
+
+    def test_static_assets_use_gzip_and_http11_keep_alive(self):
+        request = Request(
+            self.base_url + "/script.js?v=1",
+            headers={"Accept-Encoding": "gzip"},
+        )
+        with self.client.open(request) as response:
+            self.assertEqual(response.version, 11)
+            self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
+            self.assertIn("immutable", response.headers.get("Cache-Control", ""))
+            decoded = gzip.decompress(response.read()).decode("utf-8")
+        self.assertIn("async function api(", decoded)
 
     def test_registration_login_and_account_password_change(self):
         user = self.register()
