@@ -136,6 +136,30 @@ def utc_timestamp():
         .replace("+00:00", "Z")
     )
 
+def calculate_account_age_days(created_at, today=None):
+    if not created_at:
+        return 0
+    try:
+        created = datetime.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=datetime.timezone.utc)
+        current_day = today or datetime.datetime.now(datetime.timezone.utc).date()
+        return max(0, (current_day - created.astimezone(datetime.timezone.utc).date()).days)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def calculate_active_day_streak(activity_dates, today=None):
+    dates = {str(value)[:10] for value in activity_dates if value}
+    current_day = today or datetime.datetime.now(datetime.timezone.utc).date()
+    if current_day.isoformat() not in dates:
+        current_day -= datetime.timedelta(days=1)
+    streak = 0
+    while current_day.isoformat() in dates:
+        streak += 1
+        current_day -= datetime.timedelta(days=1)
+    return streak
+
 
 def initialize_db():
     if MONGODB_URI:
@@ -1813,6 +1837,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ids=[int(x["book_id"]) for x in reading]; genres=set()
             if ids: genres={x.get("genre") for x in db.books.find({"id":{"$in":ids}},{"genre":1}) if x.get("genre")}
             reviews=list(db.book_reviews.find({"user_id":uid},{"content":1})); photos=list(db.photographer_photos.find({"user_id":uid,"status":"published"},{"id":1}))
+            activity_dates=[x.get("activity_date") for x in db.user_activity_days.find({"user_id":uid},{"activity_date":1})]
+            active_days=len(activity_dates); active_streak=calculate_active_day_streak(activity_dates)
+            account_days=calculate_account_age_days(user.get("created_at",""))
             photo_ids=[x["id"] for x in photos]; chess_played=db.chess_rooms.count_documents({"status":{"$in":["active","finished"]},"$or":[{"white_id":uid},{"black_id":uid}]}); chess=list(db.chess_rooms.find({"status":"finished","$or":[{"white_id":uid},{"black_id":uid}]},{"white_id":1,"black_id":1,"result":1}))
             chess_wins=sum(1 for x in chess if (("белые" in str(x.get("result","")).lower() and x.get("white_id")==uid) or ("чёрные" in str(x.get("result","")).lower() and x.get("black_id")==uid)))
             bunker_games=db.bunker_rooms.count_documents({"members.user_id":uid}); bunker_finished=db.bunker_rooms.count_documents({"members.user_id":uid,"status":"finished"}); bunker_wins=db.bunker_rooms.count_documents({"survivors.user_id":uid,"status":"finished"})
@@ -1824,7 +1851,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
              "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
              "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":max([int(x.get("level",1)) for x in db.game_characters.find({"user_id":uid},{"level":1})] or [1]),
-             "active_days":db.user_activity_days.count_documents({"user_id":uid}),"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
+             "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
              "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
             metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
             newly=[]
@@ -3293,6 +3320,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if ids:
              marks=",".join("?" for _ in ids); genres={x["genre"] for x in db.execute(f"SELECT DISTINCT genre FROM books WHERE id IN ({marks}) AND genre<>''",ids).fetchall()}
             reviews=db.execute("SELECT content FROM book_reviews WHERE user_id=?",(uid,)).fetchall(); photos=db.execute("SELECT id FROM photographer_photos WHERE user_id=? AND status='published'",(uid,)).fetchall()
+            activity_dates=[x["activity_date"] for x in db.execute("SELECT activity_date FROM user_activity_days WHERE user_id=?",(uid,)).fetchall()]
+            active_days=len(activity_dates); active_streak=calculate_active_day_streak(activity_dates)
+            account_days=calculate_account_age_days(user["created_at"] if "created_at" in user.keys() else "")
             pids=[int(x["id"]) for x in photos]; likes_received=0
             if pids:
              marks=",".join("?" for _ in pids); likes_received=db.execute(f"SELECT COUNT(*) n FROM photographer_likes WHERE photo_id IN ({marks})",pids).fetchone()["n"]
@@ -3305,7 +3335,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "photo_likes_given":db.execute("SELECT COUNT(*) n FROM photographer_likes WHERE user_id=?",(uid,)).fetchone()["n"],"photos":len(photos),"photo_likes_received":likes_received,
              "following":db.execute("SELECT COUNT(*) n FROM follows WHERE follower_id=?",(uid,)).fetchone()["n"],"followers":db.execute("SELECT COUNT(*) n FROM follows WHERE followed_id=?",(uid,)).fetchone()["n"],
              "dnd_sessions":db.execute("SELECT COUNT(*) n FROM game_sessions WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_characters":db.execute("SELECT COUNT(*) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_level":db.execute("SELECT COALESCE(MAX(level),1) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],
-             "active_days":db.execute("SELECT COUNT(*) n FROM user_activity_days WHERE user_id=?",(uid,)).fetchone()["n"],"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
+             "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
              "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
             newly=[]
             for item in ACHIEVEMENT_CATALOG:
