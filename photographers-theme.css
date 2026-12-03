@@ -1,0 +1,679 @@
+/* Biblio photographer feed, gallery and photo viewer styles. Loaded only on relevant pages. */
+
+
+
+/* Photographers landing page */
+.photographers-page { padding-top: clamp(28px, 5vw, 64px); padding-bottom: clamp(48px, 7vw, 88px); }
+.photographers-hero { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(220px,.65fr); gap:28px; align-items:center; padding:clamp(28px,5vw,64px); border-radius:28px; background:linear-gradient(125deg,#1f4535 0%,#315b48 58%,#8b9b76 100%); color:#fff; overflow:hidden; }
+.photographers-hero h1 { margin:12px 0; font-family:var(--font-display,Georgia,serif); font-size:clamp(42px,7vw,76px); line-height:1.02; }
+.photographers-hero p { max-width:620px; color:rgba(255,255,255,.82); font-size:clamp(16px,2vw,19px); line-height:1.7; }
+.photographers-hero .eyebrow { color:#d7e5d8; }
+.photographers-hero__art { min-height:210px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; border:1px solid rgba(255,255,255,.28); border-radius:22px; background:rgba(255,255,255,.09); transform:rotate(2deg); }
+.photographers-hero__art span { font-size:64px; line-height:1; }
+.photographers-hero__art b { font-size:12px; letter-spacing:.2em; text-align:center; line-height:1.8; }
+.photographers-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.8fr); gap:28px; align-items:center; padding:clamp(28px,5vw,56px) 0; }
+.photographers-intro h2 { margin:10px 0; font-family:var(--font-display,Georgia,serif); font-size:clamp(28px,4vw,42px); }
+.photographers-intro p { color:var(--muted,#777); line-height:1.7; }
+.photographers-empty { padding:30px; border:1px solid var(--line,#deded7); border-radius:22px; background:var(--surface,#fff); text-align:center; }
+.photographers-empty__icon { display:grid; place-items:center; width:58px; height:58px; margin:0 auto 16px; border-radius:18px; background:rgba(48,91,69,.1); color:#315b48; font-size:30px; }
+.photographers-empty strong { display:block; font-size:18px; }
+.photographers-empty .button { margin-top:12px; }
+@media (max-width:760px) { .photographers-hero,.photographers-intro { grid-template-columns:1fr; } .photographers-hero__art { min-height:150px; } .photographers-empty { padding:24px 18px; }}
+
+
+/* Stage 1: mobile layout hardening for account, library and long-form pages. */
+@media (max-width: 760px) {
+  .photographers-page {
+    min-width: 0;
+  }
+
+  .photographers-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 25px 20px;
+  }
+
+  .photographers-hero h1 {
+    font-size: clamp(36px, 11vw, 58px);
+    overflow-wrap: anywhere;
+  }
+
+  .photographers-hero__art {
+    min-height: 150px;
+  }}
+
+@media (max-width: 420px) {
+  .photographers-page {
+    padding-right: 14px;
+    padding-left: 14px;
+  }}
+
+
+/* Photographers page: community feed first, creation tools in the top-right panel. */
+.photographers-page-toolbar { display:flex; align-items:center; justify-content:space-between; gap:22px; margin-bottom:28px; padding:24px 0 18px; border-bottom:1px solid var(--line); }
+.photographers-page-toolbar h1 { margin:7px 0 5px; color:var(--ink); font:500 clamp(32px,5vw,48px)/1.05 var(--serif); }
+.photographers-page-toolbar p { margin:0; color:var(--muted); font-size:12px; line-height:1.6; }
+.photographers-page-toolbar > .button { flex:0 0 auto; min-height:44px; padding:0 19px; }
+.photographers-page-feed { padding-top:8px; padding-bottom:22px; }
+.photographers-page-feed .photographers-feed-heading { margin-bottom:18px; }
+.photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:850px) { .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); }}
+@media(max-width:600px) {
+  .photographers-page-toolbar { align-items:flex-start; flex-direction:column; gap:14px; padding-top:12px; }
+  .photographers-page-toolbar > .button { width:100%; }
+  .photographers-page-feed .photographers-home-feed { grid-template-columns:1fr; }}
+
+/* Photographers community workspace */
+.photographers-workspace { margin: 30px 0 54px; padding: clamp(20px,3vw,34px); border:1px solid var(--line); border-radius:20px; background:#fff; }
+.photographers-workspace__heading,.photographers-section-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin-bottom:22px; }
+.photographers-workspace__heading h2,.photographers-section-heading h2 { margin:8px 0 0; font:500 clamp(26px,3vw,36px)/1.15 var(--serif); }
+.photographers-note,.photographers-count { color:var(--muted); font-size:12px; }
+.photographers-profile-form,.photographers-create-card { display:grid; gap:14px; }
+.photographers-profile-form label,.photographers-create-card label { display:grid; gap:7px; color:#55564f; font-size:12px; font-weight:600; }
+.photographers-profile-form input,.photographers-profile-form textarea,.photographers-create-card input,.photographers-create-card textarea,.photographers-create-card select { width:100%; min-width:0; padding:12px 13px; border:1px solid var(--line); border-radius:9px; background:#fbfaf6; color:var(--ink); font:400 13px var(--sans); }
+.photographers-profile-form textarea,.photographers-create-card textarea { resize:vertical; }
+.photographers-form-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.photographers-form-message { min-height:18px; margin:0; color:var(--green); font-size:12px; }
+.photographers-create-grid { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; margin-top:25px; }
+.photographers-create-card { align-content:start; padding:20px; border:1px solid var(--line); border-radius:15px; background:#fbfaf6; }
+.photographers-create-card h3 { margin:0 0 4px; font:500 22px var(--serif); }
+.photographers-create-card input[type=file] { background:#fff; }
+.photographers-albums { display:grid; gap:8px; margin-top:6px; }
+.photographers-album-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); color:var(--ink); font-size:12px; }
+.photographer-delete-button { border:0; background:transparent; color:#a75e4a; cursor:pointer; font-size:12px; }
+.photographers-community,.photographers-gallery { margin:45px 0; }
+.photographers-people { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.photographer-person { display:flex; align-items:center; gap:14px; min-width:0; padding:17px; border:1px solid var(--line); border-radius:15px; background:#fff; }
+.photographer-person__avatar { display:grid; width:54px; height:54px; flex:0 0 54px; overflow:hidden; place-items:center; border-radius:50%; background:#e9eee6; color:var(--green); font:600 23px var(--serif); }
+.photographer-person__avatar img { width:100%; height:100%; object-fit:cover; }
+.photographer-person__info { flex:1; min-width:0; }
+.photographer-person__info h3 { margin:0 0 4px; font:600 16px var(--sans); }
+.photographer-person__info p { margin:3px 0; color:var(--muted); font-size:11px; line-height:1.5; }
+.photographer-person__info small { display:block; margin-top:6px; color:var(--green); font-size:10px; }
+.photographer-person__actions { display:grid; gap:7px; }
+.photographer-person__actions .button { min-height:34px; padding:0 10px; font-size:10px; white-space:nowrap; }
+.photographers-photo-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.photographer-photo-card { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:15px; background:#fff; }
+.photographer-photo-card > img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#eee; }
+.photographer-photo-card__body { padding:15px; }
+.photographer-photo-card__category { color:var(--green); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.photographer-photo-card h3 { margin:7px 0; font:500 21px var(--serif); }
+.photographer-photo-card p { margin:0 0 9px; color:var(--muted); font-size:12px; line-height:1.6; white-space:pre-wrap; }
+.photographer-photo-card small { color:var(--muted); font-size:10px; }
+.photographer-photo-card__actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+.photographer-photo-card__actions .button { min-height:32px; padding:0 10px; font-size:10px; }
+.photographers-empty-state { grid-column:1/-1; padding:28px; border:1px dashed #d8d8cc; border-radius:14px; color:var(--muted); text-align:center; font-size:13px; }
+.photographers-gallery .photographers-section-heading p { margin:7px 0 0; color:var(--muted); font-size:12px; }
+.photographer-comments { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+.photographer-comments__list { display:grid; gap:6px; margin-bottom:10px; }
+.photographer-comments__list p { margin:0; padding:7px 9px; border-radius:8px; background:#f5f3ed; font-size:11px; }
+.photographer-comment-form { display:flex; gap:7px; }
+.photographer-comment-form input { min-width:0; flex:1; padding:9px; border:1px solid var(--line); border-radius:8px; font:12px var(--sans); }
+.photographer-comment-form .button { min-height:34px; padding:0 10px; font-size:10px; }
+
+@media(max-width:760px) {
+  .photographers-form-grid,.photographers-create-grid { grid-template-columns:1fr; }
+  .photographers-people { grid-template-columns:1fr; }
+  .photographers-photo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; }
+  .photographer-person { flex-wrap:wrap; }
+  .photographer-person__actions { display:flex; width:100%; margin-left:68px; }
+  .photographers-workspace__heading,.photographers-section-heading { align-items:flex-start; flex-direction:column; }}
+@media(max-width:430px) {
+  .photographers-photo-grid { grid-template-columns:1fr; }
+  .photographer-photo-card > img { aspect-ratio:5/4; }
+  .photographers-create-card { padding:15px; }}
+
+.photographer-photo-album { display:flex; gap:7px; margin-top:12px; }
+.photographer-photo-album select { min-width:0; flex:1; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fbfaf6; font:11px var(--sans); }
+.photographer-photo-album .button { min-height:32px; padding:0 9px; font-size:10px; }
+
+
+/* Homepage community photography feed */
+.photographers-feed-section { padding-top:clamp(38px,5vw,68px); padding-bottom:clamp(38px,5vw,68px); }
+.photographers-feed-heading { align-items:flex-end; margin-bottom:24px; }
+.photographers-feed-heading h2 { margin:8px 0 0; }
+.photographers-feed-heading p { margin:9px 0 0; max-width:560px; color:var(--muted); font-size:13px; line-height:1.6; }
+.photographers-home-feed { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.photographer-feed-card { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:#fff; }
+.photographer-feed-card__author { display:flex; align-items:center; gap:10px; padding:13px 15px; }
+.photographer-feed-card__avatar { display:grid; width:38px; height:38px; flex:0 0 38px; overflow:hidden; place-items:center; border-radius:50%; background:#e9eee6; color:var(--green); font:600 17px var(--serif); }
+.photographer-feed-card__avatar img { width:100%; height:100%; object-fit:cover; }
+.photographer-feed-card__author-text { display:grid; gap:3px; min-width:0; }
+.photographer-feed-card__author-name { overflow:hidden; color:var(--ink); font-size:12px; font-weight:700; text-decoration:none; text-overflow:ellipsis; white-space:nowrap; }
+.photographer-feed-card__author-name:hover { color:var(--green); }
+.photographer-feed-card__author-meta { color:var(--muted); font-size:10px; }
+.photographer-feed-card__image-link { display:block; overflow:hidden; background:#f1f0eb; }
+.photographer-feed-card__image-link img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; transition:transform .35s ease; }
+.photographer-feed-card__image-link:hover img { transform:scale(1.025); }
+.photographer-feed-card__body { padding:14px 15px 16px; }
+.photographer-feed-card__category { color:var(--green); font-size:9px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.photographer-feed-card__body h3 { margin:6px 0; color:var(--ink); font:500 21px/1.2 var(--serif); }
+.photographer-feed-card__body > p { margin:0 0 9px; color:var(--muted); font-size:11px; line-height:1.6; white-space:pre-wrap; }
+.photographer-feed-card__tags { display:block; color:var(--green); font-size:10px; }
+.photographer-feed-card__actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+.photographer-feed-action,.photographer-feed-profile-link,.photographer-feed-comments { border:0; background:transparent; color:var(--muted); cursor:pointer; font:600 10px var(--sans); text-decoration:none; }
+.photographer-feed-action[aria-pressed="true"] { color:var(--green); }
+.photographer-feed-profile-link { margin-left:auto; color:var(--green); }
+.photographer-feed-comments { margin-top:10px; padding:0; }
+.photographers-feed-empty { grid-column:1/-1; display:grid; justify-items:center; gap:10px; padding:36px 20px; border:1px dashed #d8d8cc; border-radius:16px; text-align:center; }
+.photographers-feed-empty strong { color:var(--ink); font:500 22px var(--serif); }
+.photographers-feed-empty p,.photographers-feed-loading { max-width:480px; margin:0; color:var(--muted); font-size:12px; line-height:1.6; text-align:center; }
+.photographers-feed-empty .button { margin-top:5px; }
+@media(max-width:850px) { .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }}
+@media(max-width:560px) {
+  .photographers-home-feed { grid-template-columns:1fr; }
+  .photographers-feed-heading { align-items:flex-start; flex-direction:column; }
+  .photographer-feed-card__image-link img { aspect-ratio:5/4; }}
+.photographer-person, .photographer-photo-card, .photographers-workspace,
+.photographers-create-card{
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+} .photographers-note, .photographers-count,
+.photographer-person__info p, .photographer-photo-card p{ color: var(--muted); } .photographers-profile-form input,
+.photographers-profile-form textarea, .photographers-create-card input,
+.photographers-create-card textarea, .photographers-create-card select{
+  border-color: #393347;
+  border-radius: 9px;
+  background: #201d29;
+  color: #f4f0f7;
+}
+
+/* Photographer, community, profile and library sections. */
+.photographers-hero {
+  border: 1px solid #514566;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 85% 10%,#49345f 0,transparent 42%),linear-gradient(135deg,#211b2d,#15131d);
+}
+.photographers-hero__art { border-color: #514566; border-radius: 14px; background: #292437; }
+.photographers-empty, .photographers-empty-state{
+  border-color: #393347;
+  background: #191621;
+  color: var(--muted);
+}
+.photographers-empty__icon { background: #292437; color: #c7b1ff; }
+.photographers-form-message, .photographer-person__info small,
+.photographer-photo-card__category { color: #c7b1ff; }
+.photographer-photo-card { border-radius: 12px; }
+.photographer-photo-card > img { background: #201d29; }
+.photographer-comments { border-color: var(--line); }
+.photographer-comments__list p { background: #292437; color: #e8def7; }
+html[data-theme="light"] .photographers-workspace,
+html[data-theme="light"] .photographers-create-card,
+html[data-theme="light"] .photographer-photo-card,
+html[data-theme="light"] .photographer-person { background: #fff; color: #282722; }
+
+@media (max-width: 760px) {
+  .photographers-hero { padding: 24px; }}
+
+
+/* Final component coverage and theme-safe light-mode compatibility. */
+.photographers-hero__copy { position:relative; z-index:1; color:var(--nook-text); }
+
+
+/* Photographers page: clean, photo-first feed with a compact create control. */
+.photographers-page { padding-top: 18px; }
+.photographers-page-toolbar--minimal { display:flex; justify-content:flex-end; min-height:44px; margin-bottom:10px; }
+.photographers-edit-icon { display:grid; place-items:center; width:46px; height:46px; border:1px solid var(--line); border-radius:50%; background:var(--surface,#fff); color:var(--ink); font-size:25px; line-height:1; cursor:pointer; transition:background .18s ease,transform .18s ease,border-color .18s ease; }
+.photographers-edit-icon:hover { background:var(--surface-soft,#f4f2ec); border-color:var(--green); transform:translateY(-1px); }
+.photographers-page-feed { padding:0 0 32px; }
+.photographers-page-feed .photographers-feed-heading { display:none; }
+.photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.photographers-page-feed .photographer-feed-card__body > :not(.photographer-feed-card__actions) { display:none; }
+.photographers-page-feed .photographer-feed-card__body { padding-top:10px; }
+.photographers-page-feed .photographer-feed-card__author-meta { display:none; }
+.photographers-page-feed .photographer-feed-card__image-link { display:block; overflow:hidden; border-radius:14px; }
+.photographers-page-feed .photographer-feed-card__image-link img { display:block; width:100%; aspect-ratio:4/5; object-fit:cover; }
+.photographers-page .photographers-community { display:none; }
+@media(max-width:850px) { .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); }}
+@media(max-width:600px) {
+  .photographers-page { padding-top:10px; }
+  .photographers-page-toolbar--minimal { margin-bottom:8px; }
+  .photographers-edit-icon { width:44px; height:44px; }
+  .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .photographers-page-feed .photographer-feed-card__author { padding:0 2px 7px; }
+  .photographers-page-feed .photographer-feed-card__actions { flex-wrap:wrap; gap:8px; }}
+
+
+/* Photo-only discovery feed and dedicated publication detail view. */
+.photographers-page-toolbar--minimal { position:relative; justify-content:flex-end; width:100%; }
+.photographers-edit-icon { margin-left:auto; }
+.photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.photographers-page-feed .photographer-feed-photo { display:block; width:100%; min-width:0; padding:0; overflow:hidden; border:0; border-radius:0; background:#eee; cursor:pointer; }
+.photographers-page-feed .photographer-feed-photo img { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; transition:transform .25s ease; }
+.photographers-page-feed .photographer-feed-photo:hover img { transform:scale(1.035); }
+.photographers-page-feed .photographers-feed-empty { grid-column:1/-1; }
+.photographers-photo-view { padding:12px 0 50px; }
+.photographers-photo-view__back { margin:0 0 18px; padding:9px 0; border:0; background:transparent; color:var(--green); font:600 13px var(--sans); cursor:pointer; }
+.photographers-photo-view__layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr); gap:26px; align-items:start; }
+.photographers-photo-view__visual { overflow:hidden; border-radius:16px; background:#111; }
+.photographers-photo-view__visual img { display:block; width:100%; max-height:78vh; object-fit:contain; }
+.photographers-photo-view__side { display:grid; gap:14px; align-content:start; }
+.photographers-photo-view__side h1 { margin:0; font:500 clamp(25px,3vw,36px)/1.15 var(--serif); }
+.photographers-photo-view__side > p { margin:0; color:var(--muted); font-size:13px; line-height:1.7; white-space:pre-wrap; }
+.photographers-photo-view__author { color:var(--green); font-weight:650; text-decoration:none; }
+.photographers-photo-view__meta { font-size:11px!important; }
+.photographers-photo-view__actions { display:flex; flex-wrap:wrap; gap:9px; }
+.photographers-photo-card { padding:16px; border:1px solid var(--line); border-radius:14px; }
+.photographers-similar { margin-top:38px; }
+.photographers-similar h2 { font:500 25px var(--serif); }
+.photographers-similar__grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.photographers-similar__item {
+  display:grid;
+  place-items:center;
+  width:100%;
+  aspect-ratio:1;
+  padding:0;
+  overflow:hidden;
+  border:0;
+  border-radius:10px;
+  background:#111;
+  cursor:pointer;
+}
+.photographers-similar__item img {
+  display:block;
+  width:100%;
+  height:100%;
+  aspect-ratio:1;
+  object-fit:contain;
+  background:#111;
+}
+@media(max-width:760px) {
+ .photographers-page-feed .photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; }
+ .photographers-photo-view__layout { grid-template-columns:1fr; gap:16px; }
+ .photographers-photo-view__visual img { max-height:62vh; }
+ .photographers-similar__grid { grid-template-columns:repeat(3,minmax(0,1fr)); }}
+
+
+/* Exact photo detail hierarchy: author, image with adjacent comments, like below, related photos last. */
+.photographers-photo-view__author { margin:0 0 16px; }
+.photographers-photo-view__author h2 { margin:0; font:600 21px/1.25 var(--sans); color:var(--ink); }
+.photographers-photo-view__layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.42fr); gap:22px; align-items:start; }
+.photographers-photo-view__main { min-width:0; }
+.photographers-photo-view__visual { display:grid; gap:12px; overflow:visible; border-radius:0; background:transparent; }
+.photographers-photo-view__visual img { display:block; width:100%; max-height:78vh; border-radius:14px; object-fit:contain; background:#111; }
+.photographers-photo-view__title { margin:0; font:500 23px var(--serif); }
+.photographers-photo-view__description { margin:0; color:var(--muted); font-size:13px; line-height:1.65; white-space:pre-wrap; }
+.photographers-photo-view__meta { margin:0; color:var(--muted); font-size:11px; }
+.photographers-photo-view__actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.photographers-photo-view__side { min-width:0; }
+.photographers-photo-view__comments { padding:18px; border:1px solid var(--line); border-radius:14px; background:var(--surface,#fff); }
+.photographers-photo-view__comments h3 { margin:0 0 14px; font:500 21px var(--serif); }
+.photographers-photo-view__comments .photographer-comments { margin-top:12px; }
+.photographers-photo-view__comments .photographer-comment-form { display:flex; gap:8px; flex-wrap:wrap; }
+.photographers-photo-view__comments .photographer-comment-form input { flex:1 1 150px; min-width:0; }
+@media(max-width:760px) {
+ .photographers-photo-view__layout { grid-template-columns:1fr; gap:16px; }
+ .photographers-photo-view__visual img { max-height:62vh; }}
+
+/* Photographer discovery feed: never crop or stretch source photos, regardless of orientation. */
+.photographers-page-feed .photographers-home-feed {
+  align-items: start;
+  grid-auto-rows: auto;
+}
+.photographers-page-feed .photographer-feed-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: visible;
+  background: transparent;
+}
+.photographers-page-feed .photographer-feed-photo img {
+  display: block;
+  width: 100%;
+  height: auto !important;
+  max-height: none;
+  aspect-ratio: auto !important;
+  object-fit: contain !important;
+  object-position: center;
+  background: var(--surface-soft, #f1efe9);
+}
+
+/* Homepage photographer feed: show each complete photo without stretching or cropping. */
+#photographers-home-feed > .photographer-feed-card {
+  display:block;
+  width:100%;
+  min-width:0;
+  aspect-ratio:4 / 3;
+  height:auto;
+  padding:0;
+  overflow:hidden;
+  border:0;
+  border-radius:12px;
+  background:#171815;
+  cursor:pointer;
+  line-height:normal;
+}
+#photographers-home-feed > .photographer-feed-card > img {
+  display:block;
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:100%;
+  aspect-ratio:auto;
+  object-fit:contain !important;
+  object-position:center;
+  background:#171815;
+}
+#photographers-home-feed > .photographer-feed-card:hover > img {
+  transform:none;
+}
+
+
+
+/* Dedicated photographer publishing page */
+.photographers-create-page {
+  padding-top: clamp(24px, 4vw, 48px);
+  padding-bottom: clamp(48px, 7vw, 88px);
+}
+.photographers-create-back {
+  display: inline-flex;
+  margin-bottom: 22px;
+}
+.photographers-create-page .photographers-workspace {
+  margin-top: 24px;
+}
+.photographer-photo-card__actions .button{font-size:12px}
+
+/* Action clusters and toolbars use consistent breathing room without changing icon-only controls. */
+:where(
+  .hero__buttons,
+  .header-actions,
+  .section-heading__actions,
+  .dialog-actions,
+  .editor-actions,
+  .library-book__actions,
+  .reader-completion-actions,
+  .reader-navigation,
+  .game-detail__actions,
+  .game-detail__header-actions,
+  .game-room-card__actions,
+  .game-card__actions,
+  .game-page__actions,
+  .game-dice__controls,
+  .game-combat__actions,
+  .game-combat__hp-controls,
+  .game-dice__advanced-controls,
+  .critical-dnd__actions,
+  .chess-home__action,
+  .chess-home__nav,
+  .chess-side-actions,
+  .global-search-filters,
+  .global-search-filter-list,
+  .photographers-photo-view__actions,
+  .photographer-person__actions,
+  .photographer-photo-card__actions,
+  .photographer-feed-card__actions,
+  .admin-heading-actions,
+  .admin-quick-nav,
+  .admin-report-actions,
+  .admin-report-filters,
+  .settings-shortcuts,
+  [class*="__actions"],
+  [class*="-actions"],
+  [class*="__toolbar"],
+  [class$="-toolbar"]
+) {
+  gap: var(--ui-space-2);
+}
+
+/* Give form controls room to breathe; retain each page's existing layout and visual theme. */
+:where(
+  .settings-form,
+  .dialog-form,
+  .games-form,
+  .game-room-create__footer,
+  .game-hero-card__form,
+  .game-hero-card__hp-form,
+  .game-room-create__field,
+  .photographers-profile-form,
+  .photographers-form-grid,
+  .global-search-form,
+  .book-review-form,
+  .photographer-comment-form,
+  .newsletter-form,
+  .report-dialog form,
+  .admin-search
+) {
+  row-gap: var(--ui-space-3);
+  column-gap: var(--ui-space-2);
+}
+
+/* Avoid controls visually touching neighboring text, borders or one another. */
+:where(
+  .settings-card,
+  .settings-page__heading,
+  .settings-grid,
+  .settings-card--account,
+  .account-settings__forms,
+  .catalog-toolbar,
+  .community-toolbar,
+  .game-detail-panel,
+  .games-panel,
+  .game-lobby__panel,
+  .game-room__panel,
+  .game-room__settings,
+  .critical-dnd__panel,
+  .admin-panel-section,
+  .photographers-card,
+  .photographers-photo-view__side
+) {
+  min-width: 0;
+}
+:where(
+  .settings-form input,
+  .settings-form select,
+  .settings-form textarea,
+  .dialog-form input,
+  .dialog-form select,
+  .dialog-form textarea,
+  .games-form input,
+  .games-form select,
+  .games-form textarea,
+  .global-search-form input,
+  .global-search-form select,
+  .global-search-form textarea,
+  .book-review-form input,
+  .book-review-form textarea,
+  .photographer-comment-form input,
+  .report-dialog input,
+  .report-dialog select,
+  .report-dialog textarea
+) {
+  min-height: 42px;
+}
+
+/* Keep wrapped action rows evenly spaced on narrow screens too. */
+@media (max-width: 760px) {
+  :where(
+    .hero__buttons,
+    .dialog-actions,
+    .editor-actions,
+    .game-detail__actions,
+    .game-page__actions,
+    .critical-dnd__actions,
+    .photographers-photo-view__actions,
+    .admin-heading-actions,
+    .admin-report-actions,
+    [class*="__actions"],
+    [class*="-actions"]
+  ) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    column-gap: 10px;
+  }}
+
+
+/* Homepage community strip mirrors the full-frame photographers feed: natural image ratio, no crop. */
+#photographers-home-feed {
+  align-items:start;
+  grid-auto-rows:auto;
+}
+#photographers-home-feed > .photographer-feed-card {
+  display:block;
+  width:100%;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  aspect-ratio:auto;
+  padding:0;
+  overflow:visible;
+  border:0;
+  border-radius:12px;
+  background:transparent;
+  line-height:0;
+}
+#photographers-home-feed > .photographer-feed-card > img {
+  display:block;
+  width:100%;
+  height:auto !important;
+  min-height:0;
+  max-height:none;
+  aspect-ratio:auto !important;
+  object-fit:contain !important;
+  object-position:center;
+  border-radius:12px;
+  background:var(--surface-soft,#f1f0eb);
+}
+#photographers-home-feed > .photographer-feed-card:hover > img {
+  transform:none;
+}
+@media(max-width:560px) {
+  #photographers-home-feed { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }}
+
+
+/* Photographer photo detail uses the same native dialog shell and backdrop as the book reader. */
+/* A closed native dialog must not remain rendered. The base rule below
+   sets display:block for the open viewer and therefore overrides the UA
+   dialog:not([open]) default unless we explicitly restore display:none. */
+.photographers-photo-dialog:not([open]) {
+  display:none !important;
+}
+.photographers-photo-dialog {
+  position:fixed;
+  inset:50% auto auto 50%;
+  display:block;
+  width:min(1080px,calc(100vw - 48px));
+  max-width:1080px;
+  max-height:min(92dvh,1000px);
+  margin:0;
+  padding:30px clamp(22px,4vw,46px) 28px;
+  overflow:auto;
+  border:1px solid color-mix(in srgb,var(--line) 78%,transparent);
+  border-radius:24px;
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:0 34px 110px rgba(12,18,13,.28);
+  transform:translate(-50%,-50%);
+  scrollbar-gutter:stable;
+}
+.photographers-photo-dialog[open] { animation:reader-room-enter .24s cubic-bezier(.2,.8,.2,1) both; }
+.photographers-photo-dialog::backdrop { background:rgba(15,21,16,.66); backdrop-filter:blur(8px); }
+.photographers-photo-dialog .photographers-photo-view__back {
+  position:sticky; top:-30px; z-index:5; margin:0 0 18px -4px; padding:9px 12px;
+  border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--green);
+}
+.photographers-photo-dialog .photographers-photo-view__author h2 { color:var(--ink); }
+.photographers-photo-dialog .photographers-photo-view__side > p { color:var(--muted); }
+.photographers-photo-dialog .photographers-photo-view__visual {
+  justify-items:center;
+  background:transparent;
+}
+.photographers-photo-dialog .photographers-photo-view__media-content {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  width:fit-content;
+  max-width:100%;
+  justify-self:center;
+}
+.photographers-photo-dialog .photographers-photo-view__media-content > img {
+  width:auto;
+  max-width:100%;
+}
+.photographers-photo-dialog .photographers-photo-view__media-content .photographers-photo-view__details {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+}
+/* Keep the image at its real aspect ratio: scale it only when it exceeds
+   the available width or height, rather than stretching a full-width box. */
+.photographers-photo-dialog .photographers-photo-view__visual img {
+  display:block;
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:64vh;
+  justify-self:center;
+  object-fit:contain;
+  background:transparent;
+}
+.photographers-photo-dialog .photographers-photo-card { background:var(--surface); }
+@media(max-width:600px) {
+  .photographers-photo-dialog {
+    inset:auto 0 0; width:100%; max-width:none; max-height:94dvh;
+    padding:22px 18px max(14px,env(safe-area-inset-bottom));
+    border-radius:22px 22px 0 0; transform:none;
+  }
+  .photographers-photo-dialog[open] { animation:reader-sheet-enter .24s cubic-bezier(.2,.8,.2,1) both; }
+  .photographers-photo-dialog .photographers-photo-view__back { top:-22px; }
+  .photographers-photo-dialog .photographers-photo-view__visual img { max-height:48dvh; max-width:100%; }}
+
+
+/* Refined title, description and tags in the photographer photo dialog. */
+.photographers-photo-dialog .photographers-photo-view__details {
+  display:grid;
+  gap:10px;
+  margin-top:15px;
+  padding:17px 19px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+}
+.photographers-photo-dialog .photographers-photo-view__title {
+  margin:0;
+  color:var(--ink);
+  font:500 clamp(23px,2.6vw,31px)/1.15 var(--serif);
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+.photographers-photo-dialog .photographers-photo-view__description {
+  margin:0;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+  overflow-wrap:anywhere;
+}
+.photographers-photo-dialog .photographers-photo-view__meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:7px;
+  margin-top:3px;
+}
+.photographers-photo-dialog .photographers-photo-view__category,
+.photographers-photo-dialog .photographers-photo-view__tag {
+  display:inline-flex;
+  align-items:center;
+  min-height:27px;
+  padding:4px 10px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--paper);
+  color:var(--muted);
+  font-size:11px;
+  font-weight:600;
+  line-height:1.25;
+}
+.photographers-photo-dialog .photographers-photo-view__category {
+  border-color:color-mix(in srgb,var(--green) 28%,var(--line));
+  background:color-mix(in srgb,var(--green) 9%,var(--surface));
+  color:var(--green);
+}
+.photographers-photo-dialog { overscroll-behavior:contain; }
+
+.photographer-photo-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
