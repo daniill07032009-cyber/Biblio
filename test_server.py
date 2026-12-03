@@ -1885,7 +1885,7 @@ class BiblioServerTests(unittest.TestCase):
                 "reason": "spam",
                 "details": "Проверка очереди модерации.",
             })
-            self.assertEqual(status, 201)
+            self.assertEqual(status, 201, report)
 
             self.request("POST", "/api/logout", {})
             status, login = self.request("POST", "/api/login", {
