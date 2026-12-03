@@ -1823,9 +1823,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "comments":db.photographer_comments.count_documents({"user_id":uid}),"photo_likes_given":db.photographer_likes.count_documents({"user_id":uid}),"photos":len(photos),
              "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
              "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
-             "dnd_sessions":dnd_sessions,"dnd_level":max([int(x.get("level",1)) for x in db.game_characters.find({"user_id":uid},{"level":1})] or [1]),
+             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":max([int(x.get("level",1)) for x in db.game_characters.find({"user_id":uid},{"level":1})] or [1]),
              "active_days":db.user_activity_days.count_documents({"user_id":uid}),"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
-             "chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
+             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
             metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
             newly=[]
             for item in ACHIEVEMENT_CATALOG:
@@ -3306,8 +3306,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "following":db.execute("SELECT COUNT(*) n FROM follows WHERE follower_id=?",(uid,)).fetchone()["n"],"followers":db.execute("SELECT COUNT(*) n FROM follows WHERE followed_id=?",(uid,)).fetchone()["n"],
              "dnd_sessions":db.execute("SELECT COUNT(*) n FROM game_sessions WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_characters":db.execute("SELECT COUNT(*) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_level":db.execute("SELECT COALESCE(MAX(level),1) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],
              "active_days":db.execute("SELECT COUNT(*) n FROM user_activity_days WHERE user_id=?",(uid,)).fetchone()["n"],"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
-             "chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
-            metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)
+             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
             newly=[]
             for item in ACHIEVEMENT_CATALOG:
              if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
