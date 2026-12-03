@@ -1879,6 +1879,13 @@ class BiblioServerTests(unittest.TestCase):
             status, _ = self.request("GET", "/api/admin/me")
             self.assertEqual(status, 403)
 
+            self.request("POST", "/api/logout", {})
+            status, owner_login = self.request("POST", "/api/login", {
+                "email": "owner@example.com",
+                "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200, owner_login)
+
             status, report = self.request("POST", "/api/reports", {
                 "target_type": "user",
                 "target_id": reporter["id"],
