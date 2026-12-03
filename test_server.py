@@ -1924,12 +1924,25 @@ class BiblioServerTests(unittest.TestCase):
             status, protected = self.request("DELETE", f"/api/admin/users/{owner['id']}", {})
             self.assertEqual(status, 403)
 
+    def test_achievements_catalog_and_account_progress(self):
+        self.register()
+        status, result = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["summary"]["total"], 150)
+        self.assertEqual(len(result["achievements"]), 150)
+        self.assertTrue(next(item for item in result["achievements"] if item["id"] == 1)["unlocked"])
+        self.assertEqual(result["summary"]["unlocked"], 1)
+        status, refreshed = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        self.assertEqual(refreshed["summary"]["unlocked"], 1)
+        self.assertEqual(refreshed["summary"]["points"], result["summary"]["points"])
+
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("Biblio", response.read().decode("utf-8"))
-        for path in ("/catalog", "/authors", "/photographers", "/club", "/games", "/games/dnd", "/games/dnd/play", "/games/chess", "/games/chess/play", "/library", "/settings", "/community", "/users/123"):
+        for path in ("/catalog", "/authors", "/photographers", "/club", "/games", "/games/dnd", "/games/dnd/play", "/games/chess", "/games/chess/play", "/library", "/settings", "/community", "/achievements", "/users/123"):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 page = response.read().decode("utf-8")
