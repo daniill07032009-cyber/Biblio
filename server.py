@@ -1753,7 +1753,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/"):
             self.handle_api("GET", path)
         else:
-            self.serve_static(path)
+            self.serve_static(self.path)
 
     def do_POST(self):
         self.handle_api("POST", urlsplit(self.path).path)
@@ -5058,7 +5058,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
         db.execute("UPDATE books SET page_count = ? WHERE id = ?", (pages, book_id))
 
     def serve_static(self, request_path):
-        path = unquote(request_path)
+        parsed_request = urlsplit(request_path)
+        path = unquote(parsed_request.path)
         if path in ("", "/"):
             path = "/index.html"
         if path.rstrip("/") == "/games/bunker-online/play":
@@ -5101,7 +5102,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         }.get(candidate.suffix, "application/octet-stream")
         body = candidate.read_bytes()
         body, compressed = self.encode_response_body(body)
-        request_query = urlsplit(request_path).query
+        request_query = parsed_request.query
         is_versioned_asset = candidate.suffix in {".css", ".js", ".svg"} and bool(
             re.search(r"(?:^|&)v=[A-Za-z0-9._-]+(?:&|$)", request_query)
         )
