@@ -5100,6 +5100,10 @@ function loadPageSpecificAssets(page) {
     document.head.append(theme);
   }
   if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
+    const chessStyles = document.createElement("link");
+    chessStyles.rel = "stylesheet";
+    chessStyles.href = "/chess-theme.css?v=1";
+    document.head.append(chessStyles);
     const chess = document.createElement("script");
     chess.src = "/chess.js?v=12";
     chess.async = true;
