@@ -1123,6 +1123,42 @@ class BiblioServerTests(unittest.TestCase):
             self.assertLessEqual(thumbnail.height, 640)
             self.assertLess(thumbnail.width * thumbnail.height, 1600 * 1200)
 
+    def test_photographer_feed_cursor_pagination_is_stable(self):
+        self.register("photo-pagination@example.com")
+        source = Image.new("RGB", (32, 24), (46, 92, 130))
+        encoded = io.BytesIO()
+        source.save(encoded, format="JPEG")
+        image_data = "data:image/jpeg;base64," + base64.b64encode(encoded.getvalue()).decode("ascii")
+        for title in ("Кадр один", "Кадр два", "Кадр три"):
+            status, result = self.request("POST", "/api/photographers/photos", {
+                "image_data": image_data,
+                "title": title,
+                "category": "Пейзаж",
+            })
+            self.assertEqual(status, 201, result)
+
+        status, first = self.request("GET", "/api/photographers/feed?limit=2")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(first["photos"]), 2)
+        self.assertEqual(first["total"], 3)
+        self.assertTrue(first["has_more"])
+        self.assertTrue(first["next_cursor"])
+
+        status, second = self.request(
+            "GET", "/api/photographers/feed?limit=2&cursor=" + first["next_cursor"]
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(second["photos"]), 1)
+        self.assertFalse(second["has_more"])
+        self.assertIsNone(second["next_cursor"])
+        first_ids = {photo["id"] for photo in first["photos"]}
+        second_ids = {photo["id"] for photo in second["photos"]}
+        self.assertFalse(first_ids & second_ids)
+        self.assertEqual(len(first_ids | second_ids), 3)
+
+        status, invalid = self.request("GET", "/api/photographers/feed?cursor=not-a-valid-cursor")
+        self.assertEqual(status, 400)
+
     def test_photographer_portfolio_upload_feed_likes_comments_and_albums(self):
         photographer = self.register("photographer@example.com")
         status, result = self.request("PATCH", "/api/photographers/profile", {
