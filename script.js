@@ -1351,7 +1351,7 @@ function renderPublishedAuthors(authorRows = null) {
     if (author.avatar_url) {
       const image = document.createElement("img");
       image.alt = "";
-      image.loading = "lazy";
+      image.loading = "lazy"; image.decoding = "async";
       image.addEventListener("error", () => {
         avatar.replaceChildren();
         avatar.textContent = fallback;
@@ -1617,7 +1617,7 @@ function updateAccountUI() {
       const image = document.createElement("img");
       image.alt = "Аватар профиля";
       image.decoding = "async";
-      image.loading = "lazy";
+      image.loading = "lazy"; image.decoding = "async";
       image.addEventListener(
         "error",
         () => {
@@ -3239,7 +3239,7 @@ async function renderCommunityPeople(search = "") {
       if (person.avatar_url) {
         const image = document.createElement("img");
         image.alt = "";
-        image.loading = "lazy";
+        image.loading = "lazy"; image.decoding = "async";
         image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
         avatar.append(image);
         image.src = person.avatar_url;
@@ -3303,7 +3303,7 @@ async function renderCommunityFeed() {
       if (item.user.avatar_url) {
         const image = document.createElement("img");
         image.alt = "";
-        image.loading = "lazy";
+        image.loading = "lazy"; image.decoding = "async";
         image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
         avatar.append(image);
         image.src = item.user.avatar_url;
@@ -3365,7 +3365,7 @@ async function renderCommunityNotifications() {
       if (item.actor.avatar_url) {
         const image = document.createElement("img");
         image.alt = "";
-        image.loading = "lazy";
+        image.loading = "lazy"; image.decoding = "async";
         image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
         avatar.append(image);
         image.src = item.actor.avatar_url;
@@ -3517,7 +3517,7 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
     const thumbImage = document.createElement("img");
     thumbImage.src = photo.thumbnail_url || photo.image_url || "";
     thumbImage.alt = "";
-    thumbImage.loading = "lazy";
+    thumbImage.loading = "lazy"; thumbImage.decoding = "async";
     thumb.append(thumbImage);
     thumb.addEventListener("click", () => { index = photoIndex; render(); });
     strip.append(thumb);
@@ -5227,7 +5227,7 @@ function renderAdminSearch(results) {
       avatarLink.setAttribute("aria-label","Открыть профиль "+(item.title||"пользователя"));
       const avatar=createElement("span","admin-user-avatar");
       const fallback=(item.title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
-      if(item.avatar_url){const image=document.createElement("img");image.src=item.avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      if(item.avatar_url){const image=document.createElement("img");image.src=item.avatar_url;image.alt="";image.loading="lazy"; image.decoding = "async";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
       avatarLink.append(avatar);info.prepend(avatarLink);
     }
     info.append(createElement("strong","",item.title||"Без названия"));
@@ -5270,7 +5270,7 @@ function renderAdminReports() {
       profileLink.setAttribute("aria-label","Открыть профиль пользователя "+(report.target_title||report.target_id));
       const avatar=createElement("span","admin-user-avatar");
       const fallback=(report.target_title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
-      if(report.target_avatar_url){const image=document.createElement("img");image.src=report.target_avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      if(report.target_avatar_url){const image=document.createElement("img");image.src=report.target_avatar_url;image.alt="";image.loading="lazy"; image.decoding = "async";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
       profileLink.append(avatar,createElement("span","","Открыть профиль"));
       details.append(profileLink);
     }
@@ -5323,7 +5323,7 @@ function renderAdminTopUsers(users, metric) {
     const avatar=createElement("span","admin-user-avatar");
     const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
     if(person.avatar_url){
-      const image=document.createElement("img");image.src=person.avatar_url;image.alt="";image.loading="lazy";
+      const image=document.createElement("img");image.src=person.avatar_url;image.alt="";image.loading="lazy"; image.decoding = "async";
       image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);
     }else avatar.textContent=fallback;
     const identity=createElement("span","admin-top-identity");
@@ -5417,7 +5417,7 @@ function reportUserAvatar(person){
   const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
   if(person.avatar_url){
     const image=document.createElement("img");
-    image.src=person.avatar_url;image.alt="";image.loading="lazy";
+    image.src=person.avatar_url;image.alt="";image.loading="lazy"; image.decoding = "async";
     image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});
     avatar.append(image);
   }else avatar.textContent=fallback;
