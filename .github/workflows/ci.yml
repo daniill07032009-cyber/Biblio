@@ -38,6 +38,7 @@ jobs:
         run: |
           node --check script.js
           node --check admin.js
+          node --check search.js
           node --check chess.js
           node --check games/bunker-online.js
 
