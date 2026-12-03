@@ -44,3 +44,8 @@ jobs:
 
       - name: Build Docker image
         run: docker build --tag biblio:ci .
+
+      - name: Verify page-specific assets in Docker image
+        run: >-
+          docker run --rm --entrypoint python biblio:ci -c
+          "from pathlib import Path; files=['admin.js','search.js','photographers-theme.css','chess-theme.css']; missing=[name for name in files if not (Path('/app')/name).is_file()]; assert not missing, f'Missing page assets in image: {missing}'"
