@@ -562,7 +562,7 @@
   },
   {
     "id": 52,
-    "title": "Без поражений",
+    "title": "Три победы",
     "description": "Выиграть 3 шахматные партии",
     "tier": 2,
     "points": 10,
@@ -612,7 +612,7 @@
     "points": 10,
     "metric": "active_streak",
     "target": 7,
-    "enabled": false,
+    "enabled": true,
     "category": "Активность"
   },
   {
@@ -942,7 +942,7 @@
     "points": 25,
     "metric": "active_streak",
     "target": 14,
-    "enabled": false,
+    "enabled": true,
     "category": "Активность"
   },
   {
@@ -1261,7 +1261,7 @@
     "points": 50,
     "metric": "active_streak",
     "target": 30,
-    "enabled": false,
+    "enabled": true,
     "category": "Активность"
   },
   {
@@ -1591,7 +1591,7 @@
     "points": 100,
     "metric": "active_streak",
     "target": 100,
-    "enabled": false,
+    "enabled": true,
     "category": "Активность"
   },
   {
@@ -1630,12 +1630,12 @@
   {
     "id": 149,
     "title": "История Biblio",
-    "description": "Быть зарегистрированным год и иметь 100 активных дней",
+    "description": "Быть зарегистрированным не менее года и иметь 100 активных дней",
     "tier": 5,
     "points": 100,
-    "metric": "account_age_days",
-    "target": 365,
-    "enabled": false,
+    "metric": "account_age_active_days",
+    "target": 100,
+    "enabled": true,
     "category": "Активность"
   },
   {
