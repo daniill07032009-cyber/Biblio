@@ -1,3 +1,4 @@
+import datetime
 import http.cookiejar
 import json
 import sqlite3
@@ -1932,17 +1933,38 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 403)
 
     def test_achievements_catalog_and_account_progress(self):
-        self.register()
+        user = self.register()
         status, result = self.request("GET", "/api/achievements")
         self.assertEqual(status, 200)
         self.assertEqual(result["summary"]["total"], 150)
         self.assertEqual(len(result["achievements"]), 150)
+        self.assertEqual(
+            {tier: sum(1 for item in result["achievements"] if item["tier"] == tier) for tier in range(1, 6)},
+            {1: 30, 2: 30, 3: 30, 4: 30, 5: 30},
+        )
+        self.assertEqual(sum(item["points"] for item in result["achievements"]), 5700)
         self.assertTrue(next(item for item in result["achievements"] if item["id"] == 1)["unlocked"])
         self.assertEqual(result["summary"]["unlocked"], 1)
+
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        with server.connect_db() as db:
+            for offset in range(1, 7):
+                day = (today - datetime.timedelta(days=offset)).isoformat()
+                db.execute(
+                    "INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)",
+                    (user["id"], day),
+                )
+        status, streak_result = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        week_streak = next(item for item in streak_result["achievements"] if item["id"] == 56)
+        self.assertTrue(week_streak["enabled"])
+        self.assertTrue(week_streak["unlocked"])
+        self.assertEqual(week_streak["current"], 7)
+
         status, refreshed = self.request("GET", "/api/achievements")
         self.assertEqual(status, 200)
-        self.assertEqual(refreshed["summary"]["unlocked"], 1)
-        self.assertEqual(refreshed["summary"]["points"], result["summary"]["points"])
+        self.assertEqual(refreshed["summary"]["unlocked"], streak_result["summary"]["unlocked"])
+        self.assertEqual(refreshed["summary"]["points"], streak_result["summary"]["points"])
 
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")

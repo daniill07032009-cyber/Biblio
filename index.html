@@ -18,8 +18,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=40" />
-    <script src="/script.js?v=44" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=41" />
+    <script src="/script.js?v=45" defer></script>
   </head>
   <body>
     <header class="site-header" id="top">
@@ -913,6 +913,19 @@
           <button class="button button--primary" type="submit">Сохранить главу</button>
         </div>
       </form>
+    </dialog>
+    <dialog class="achievement-unlock-dialog" id="achievement-unlock-dialog" aria-labelledby="achievement-unlock-title" aria-describedby="achievement-unlock-description">
+      <div class="achievement-unlock-dialog__content">
+        <div class="achievement-unlock-dialog__spark" aria-hidden="true">✦</div>
+        <span class="eyebrow">НОВОЕ ДОСТИЖЕНИЕ</span>
+        <h2 id="achievement-unlock-title">Награда получена!</h2>
+        <p id="achievement-unlock-description"></p>
+        <div class="achievement-unlock-dialog__meta">
+          <span id="achievement-unlock-tier"></span>
+          <strong id="achievement-unlock-points"></strong>
+        </div>
+        <button class="button button--primary" id="achievement-unlock-dismiss" type="button">Отлично!</button>
+      </div>
     </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
