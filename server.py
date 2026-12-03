@@ -1366,7 +1366,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             metric = "followers"
         if mongo:
             people = list(db.users.find(
-                {}, {"_id": 0, "id": 1, "display_name": 1, "avatar_url": 1, "created_at": 1}
+                {}, {"_id": 0, "id": 1, "display_name": 1, "email": 1, "avatar_url": 1, "created_at": 1}
             ))
             def grouped_counts(collection, field, extra=None):
                 pipeline = []
@@ -1382,7 +1382,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             photos = grouped_counts(db.photographer_photos, "user_id", {"status": "published"})
         else:
             people = [dict(person) for person in db.execute(
-                "SELECT id,display_name,avatar_url,created_at FROM users"
+                "SELECT id,display_name,email,avatar_url,created_at FROM users"
             ).fetchall()]
             followers = {row["id"]: row["count"] for row in db.execute(
                 "SELECT followed_id AS id,COUNT(*) AS count FROM follows GROUP BY followed_id"
@@ -1406,6 +1406,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             ranked.append({
                 "id": user_id,
                 "display_name": person.get("display_name", ""),
+                "email": person.get("email", ""),
                 "avatar_url": person.get("avatar_url", ""),
                 "created_at": person.get("created_at", ""),
                 "followers_count": person_followers,

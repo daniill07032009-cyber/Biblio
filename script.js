@@ -5280,7 +5280,7 @@ function renderAdminTopUsers(users, metric) {
       image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);
     }else avatar.textContent=fallback;
     const identity=createElement("span","admin-top-identity");
-    identity.append(createElement("strong","",person.display_name||("Аккаунт #"+person.id)),createElement("small","","Аккаунт #"+person.id));
+    identity.append(createElement("strong","",person.display_name||("Аккаунт #"+person.id)),createElement("small","admin-top-email",person.email||"Почта не указана"),createElement("small","","Аккаунт #"+person.id));
     profile.append(avatar,identity);
     const metrics=createElement("div","admin-top-metrics");
     [["Подписчики",person.followers_count],["Книги",person.books_count],["Фото",person.photos_count],["Подписки",person.following_count]].forEach(([label,value])=>{
