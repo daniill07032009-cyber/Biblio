@@ -4989,7 +4989,24 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
   authorHost.append(author);
   const mediaContent=photographerNode("div","photographers-photo-view__media-content");
-  const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
+  const image=document.createElement("img");
+  image.src=photo.image_url;
+  image.alt=photo.title||"Фотография";
+  image.loading="eager";
+  image.decoding="async";
+  image.fetchPriority="high";
+  image.classList.add("is-loading");
+  image.addEventListener("load",()=>image.classList.remove("is-loading"),{once:true});
+  let thumbnailFallbackUsed=false;
+  image.addEventListener("error",()=>{
+    if(!thumbnailFallbackUsed&&photo.thumbnail_url){
+      thumbnailFallbackUsed=true;
+      image.src=photo.thumbnail_url;
+    }else{
+      image.classList.remove("is-loading");
+      image.classList.add("is-unavailable");
+    }
+  });
   mediaContent.append(image);
   const details=photographerNode("div","photographers-photo-view__details");
   if(photo.title)details.append(photographerNode("h1","photographers-photo-view__title",photo.title));
