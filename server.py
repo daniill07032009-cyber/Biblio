@@ -3,9 +3,7 @@
 
 import base64
 import datetime
-import gzip
 import hashlib
-import io
 import hmac
 import json
 import os
@@ -17,7 +15,6 @@ import time
 import urllib.request
 import urllib.error
 from contextlib import contextmanager
-from functools import lru_cache
 from http.cookies import CookieError
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -27,20 +24,14 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from PIL import Image, ImageOps
-
-from bunker_cards import BUNKER_CARD_POOLS, BUNKER_CARD_COUNTS, EXPECTED_CARD_COUNTS, bunker_random_age
+from photographers_api import dispatch_photographers_api
 from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
 from chess_online_api import dispatch_chess_api
-from photographers_api import dispatch_photographers_api
-from bunker_online_api import (
-    BUNKER_DIFFICULTIES, BUNKER_EVENTS, BUNKER_PRESENCE_WRITE_INTERVAL_SECONDS,
-    BUNKER_SCENARIOS, bunker_make_cards, bunker_presence_refresh_due,
-    bunker_public_room, dispatch_bunker_api,
-)
+from bunker_online_api import dispatch_bunker_api
 
 
 ROOT = Path(__file__).resolve().parent
+ACHIEVEMENT_CATALOG = json.loads((ROOT / "achievements.json").read_text(encoding="utf-8"))
 DATABASE_PATH = Path(os.environ.get("BIBLIO_DB_PATH", ROOT / "data" / "biblio.sqlite3"))
 MONGODB_URI = os.environ.get("MONGODB_URI", "")
 MONGODB_DATABASE = os.environ.get("MONGODB_DATABASE", "biblio")
@@ -103,34 +94,6 @@ _MONGO_CLIENTS = {}
 _MONGO_CLIENTS_LOCK = threading.Lock()
 
 
-@lru_cache(maxsize=32)
-def _cached_photographer_thumbnail(photo_id, image_data):
-    """Build a compact JPEG preview once per photo per worker process."""
-    if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
-        raise ValueError("Invalid photographer image data")
-    _, encoded = image_data.split(",", 1)
-    raw = base64.b64decode(encoded, validate=True)
-    with Image.open(io.BytesIO(raw)) as source:
-        if source.width * source.height > 40_000_000:
-            raise ValueError("Photographer image dimensions are too large")
-        image = ImageOps.exif_transpose(source)
-        image.thumbnail((640, 640), Image.Resampling.LANCZOS)
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-        output = io.BytesIO()
-        image.save(output, format="JPEG", quality=80, optimize=True, progressive=True)
-        return output.getvalue()
-
-@lru_cache(maxsize=64)
-def _cached_static_body(path, modified_ns):
-    return Path(path).read_bytes()
-
-
-@lru_cache(maxsize=64)
-def _cached_gzip_static_body(path, modified_ns):
-    return gzip.compress(_cached_static_body(path, modified_ns), compresslevel=6, mtime=0)
-
-
 @contextmanager
 def connect_db():
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -173,18 +136,54 @@ def utc_timestamp():
         .replace("+00:00", "Z")
     )
 
+def calculate_account_age_days(created_at, today=None):
+    if not created_at:
+        return 0
+    try:
+        created = datetime.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=datetime.timezone.utc)
+        current_day = today or datetime.datetime.now(datetime.timezone.utc).date()
+        return max(0, (current_day - created.astimezone(datetime.timezone.utc).date()).days)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def calculate_active_day_streak(activity_dates, today=None):
+    dates = {str(value)[:10] for value in activity_dates if value}
+    current_day = today or datetime.datetime.now(datetime.timezone.utc).date()
+    if current_day.isoformat() not in dates:
+        current_day -= datetime.timedelta(days=1)
+    streak = 0
+    while current_day.isoformat() in dates:
+        streak += 1
+        current_day -= datetime.timedelta(days=1)
+    return streak
+
 
 def initialize_db():
     if MONGODB_URI:
         db = get_mongo_database()
         db.users.create_index([("id", ASCENDING)], unique=True)
         db.users.create_index([("email", ASCENDING)], unique=True)
+        db.follows.create_index([("follower_id", ASCENDING), ("followed_id", ASCENDING)], unique=True)
+        db.follows.create_index([("followed_id", ASCENDING), ("created_at", DESCENDING)])
+        db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
+        db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
+        db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.user_achievements.create_index([("user_id", ASCENDING), ("achievement_id", ASCENDING)], unique=True)
+        db.user_activity_days.create_index([("user_id", ASCENDING), ("activity_date", ASCENDING)], unique=True)
+        db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
+        db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
+        db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
+        db.bookmarks.create_index([("book_id", ASCENDING), ("chapter", ASCENDING)])
+        db.book_reviews.create_index([("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+        db.book_reviews.create_index([("book_id", ASCENDING), ("created_at", DESCENDING)])
         db.books.create_index([("id", ASCENDING)], unique=True)
         db.books.create_index([("status", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.books.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.sessions.create_index([("token_hash", ASCENDING)], unique=True)
         db.sessions.create_index([("expires_at", ASCENDING)])
-        db.reader_library_state.create_index([("user_id", ASCENDING)], unique=True)
         db.pending_email_verifications.create_index([("email", ASCENDING)], unique=True)
         db.pending_email_verifications.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
         db.newsletter_subscribers.create_index([("email", ASCENDING)], unique=True)
@@ -193,13 +192,13 @@ def initialize_db():
         db.games.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.chess_rooms.create_index([("code", ASCENDING)], unique=True)
         db.chess_rooms.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
+        db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
+        db.bunker_rooms.create_index([("updated_at", DESCENDING)])
         db.game_participants.create_index([("game_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
         db.book_ratings.create_index(
             [("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True
         )
         db.game_catalog.create_index([("slug", ASCENDING)], unique=True)
-        db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
-        db.bunker_rooms.create_index([("updated_at", DESCENDING)])
         db.game_catalog_ratings.create_index(
             [("game_slug", ASCENDING), ("user_id", ASCENDING)], unique=True
         )
@@ -210,8 +209,10 @@ def initialize_db():
         db.photographer_profiles.create_index([("user_id", ASCENDING)], unique=True)
         db.photographer_photos.create_index([("id", ASCENDING)], unique=True)
         db.photographer_photos.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_photos.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
         db.photographer_albums.create_index([("id", ASCENDING)], unique=True)
         db.photographer_follows.create_index([("user_id", ASCENDING), ("target_user_id", ASCENDING)], unique=True)
+        db.photographer_follows.create_index([("target_user_id", ASCENDING), ("created_at", DESCENDING)])
         db.photographer_likes.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
         db.photographer_favorites.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
         db.photographer_comments.create_index([("photo_id", ASCENDING), ("created_at", ASCENDING)])
@@ -248,6 +249,28 @@ def initialize_db():
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE TABLE IF NOT EXISTS follows (
+                follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (follower_id, followed_id),
+                CHECK (follower_id <> followed_id)
+            );
+            CREATE INDEX IF NOT EXISTS follows_followed_idx ON follows(followed_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS follows_follower_idx ON follows(follower_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type TEXT NOT NULL,
+                target_id INTEGER,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                read_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
+            CREATE TABLE IF NOT EXISTS user_achievements (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, achievement_id INTEGER NOT NULL, unlocked_at TEXT NOT NULL, PRIMARY KEY (user_id, achievement_id));
+            CREATE TABLE IF NOT EXISTS user_activity_days (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, activity_date TEXT NOT NULL, PRIMARY KEY (user_id, activity_date));
             CREATE TABLE IF NOT EXISTS pending_email_verifications (
                 email TEXT PRIMARY KEY COLLATE NOCASE,
                 display_name TEXT NOT NULL,
@@ -263,13 +286,6 @@ def initialize_db():
                 expires_at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions(expires_at);
-            CREATE TABLE IF NOT EXISTS reader_library_state (
-                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                favorites_json TEXT NOT NULL DEFAULT '[]',
-                favorites_updated_at TEXT NOT NULL DEFAULT '',
-                reading_json TEXT NOT NULL DEFAULT '{}',
-                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-            );
             CREATE TABLE IF NOT EXISTS books (
                 id INTEGER PRIMARY KEY,
                 owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -295,11 +311,44 @@ def initialize_db():
                 content TEXT NOT NULL DEFAULT '',
                 UNIQUE(book_id, position)
             );
+            CREATE TABLE IF NOT EXISTS moderation_reports (
+                id INTEGER PRIMARY KEY,
+                reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                target_type TEXT NOT NULL CHECK (target_type IN ('book','photo','user','site')),
+                target_id INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                details TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','reviewed','dismissed')),
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS moderation_reports_status_idx ON moderation_reports(status, created_at DESC);
             CREATE TABLE IF NOT EXISTS newsletter_subscribers (
                 id INTEGER PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE TABLE IF NOT EXISTS user_book_library (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('reading', 'completed', 'none')),
+                chapter INTEGER NOT NULL DEFAULT 0 CHECK (chapter >= 0),
+                is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (user_id, book_id)
+            );
+            CREATE INDEX IF NOT EXISTS user_book_library_updated_idx
+                ON user_book_library(user_id, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                chapter INTEGER NOT NULL CHECK (chapter >= 0),
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY (user_id, book_id, chapter)
+            );
+            CREATE INDEX IF NOT EXISTS bookmarks_book_chapter_idx ON bookmarks(book_id, chapter);
             CREATE TABLE IF NOT EXISTS book_ratings (
                 id INTEGER PRIMARY KEY,
                 book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -308,6 +357,16 @@ def initialize_db():
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                 UNIQUE(book_id, user_id)
             );
+            CREATE TABLE IF NOT EXISTS book_reviews (
+                id INTEGER PRIMARY KEY,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL CHECK (length(content) BETWEEN 5 AND 1500),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                UNIQUE(book_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS book_reviews_book_created_idx ON book_reviews(book_id, created_at DESC);
             CREATE TABLE IF NOT EXISTS games (
                 id INTEGER PRIMARY KEY,
                 owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -445,35 +504,60 @@ def initialize_db():
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS photographer_photos (
-                id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                album_id INTEGER, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-                category TEXT NOT NULL DEFAULT 'Другое', tags_json TEXT NOT NULL DEFAULT '[]',
-                image_data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'published',
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                album_id INTEGER,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'Другое',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                image_data TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'published',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS photographer_photos_user_created_idx
+                ON photographer_photos(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS photographer_photos_feed_idx
+                ON photographer_photos(status, created_at DESC);
             CREATE TABLE IF NOT EXISTS photographer_albums (
-                id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS photographer_follows (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL, PRIMARY KEY(user_id,target_user_id)
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, target_user_id),
+                CHECK(user_id <> target_user_id)
             );
+            CREATE INDEX IF NOT EXISTS photographer_follows_target_idx
+                ON photographer_follows(target_user_id, created_at DESC);
             CREATE TABLE IF NOT EXISTS photographer_likes (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL, PRIMARY KEY(user_id,photo_id)
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, photo_id)
             );
             CREATE TABLE IF NOT EXISTS photographer_favorites (
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL, PRIMARY KEY(user_id,photo_id)
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, photo_id)
             );
             CREATE TABLE IF NOT EXISTS photographer_comments (
-                id INTEGER PRIMARY KEY, photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at TEXT NOT NULL
+                id INTEGER PRIMARY KEY,
+                photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS photographer_comments_photo_idx
+                ON photographer_comments(photo_id, created_at);
             """
         )
         db.executemany(
@@ -485,13 +569,6 @@ def initialize_db():
             """,
             GAME_CATALOG_SEED,
         )
-        chess_columns = {row["name"] for row in db.execute("PRAGMA table_info(chess_rooms)")}
-        for name, declaration in (
-            ("time_control", "TEXT NOT NULL DEFAULT '10+0'"),
-            ("clock_json", "TEXT NOT NULL DEFAULT '{}'"),
-        ):
-            if name not in chess_columns:
-                db.execute(f"ALTER TABLE chess_rooms ADD COLUMN {name} {declaration}")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
         for name in ("bio", "avatar_url"):
             if name not in columns:
@@ -505,6 +582,13 @@ def initialize_db():
             if name not in columns:
                 db.execute(f"ALTER TABLE books ADD COLUMN {name} {declaration}")
         game_columns = {row["name"] for row in db.execute("PRAGMA table_info(games)")}
+        for name, declaration in (
+            ("game_mode", "TEXT NOT NULL DEFAULT 'gm'"),
+            ("scenario_id", "TEXT NOT NULL DEFAULT 'ashfall'"),
+            ("story_state", "TEXT NOT NULL DEFAULT '{}'"),
+        ):
+            if name not in game_columns:
+                db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
         if "catalog_game_slug" not in game_columns:
             db.execute("ALTER TABLE games ADD COLUMN catalog_game_slug TEXT REFERENCES game_catalog(slug)")
         character_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_characters)")}
@@ -522,16 +606,32 @@ def initialize_db():
         for name in ("spell_slots_max", "spell_slots"):
             if name not in character_columns:
                 db.execute(f"ALTER TABLE game_characters ADD COLUMN {name} TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0,0,0]'")
+        report_schema = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='moderation_reports'").fetchone()
+        if report_schema and "'site'" not in (report_schema["sql"] or ""):
+            db.execute("ALTER TABLE moderation_reports RENAME TO moderation_reports_legacy")
+            db.execute("""
+                CREATE TABLE moderation_reports (
+                    id INTEGER PRIMARY KEY,
+                    reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    target_type TEXT NOT NULL,
+                    target_id INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    details TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','reviewed','dismissed')),
+                    created_at TEXT NOT NULL,
+                    reviewed_at TEXT
+                )
+            """)
+            db.execute("""
+                INSERT INTO moderation_reports(id,reporter_id,target_type,target_id,reason,details,status,created_at,reviewed_at)
+                SELECT id,reporter_id,target_type,target_id,reason,details,status,created_at,reviewed_at
+                FROM moderation_reports_legacy
+            """)
+            db.execute("DROP TABLE moderation_reports_legacy")
+            db.execute("CREATE INDEX IF NOT EXISTS moderation_reports_status_idx ON moderation_reports(status, created_at DESC)")
         game_columns = {row["name"] for row in db.execute("PRAGMA table_info(games)").fetchall()}
         if "combat_state" not in game_columns:
             db.execute("ALTER TABLE games ADD COLUMN combat_state TEXT NOT NULL DEFAULT '{}'")
-        for name, declaration in (
-            ("game_mode", "TEXT NOT NULL DEFAULT 'gm'"),
-            ("scenario_id", "TEXT NOT NULL DEFAULT 'ashfall'"),
-            ("story_state", "TEXT NOT NULL DEFAULT '{}'"),
-        ):
-            if name not in game_columns:
-                db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
         db.execute(
             "UPDATE games SET catalog_game_slug = 'dnd' WHERE catalog_game_slug IS NULL"
         )
@@ -656,51 +756,6 @@ def public_user(row):
     }
 
 
-def normalize_reader_library_state(data):
-    if not isinstance(data, dict):
-        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные данные читательской библиотеки.")
-    favorites = data.get("favorites", [])
-    reading_state = data.get("reading_state", {})
-    if not isinstance(favorites, list) or len(favorites) > 1000:
-        raise APIError(HTTPStatus.BAD_REQUEST, "Слишком много книг в избранном.")
-    normalized_favorites = []
-    for value in favorites:
-        book_id = str(value)
-        if not re.fullmatch(r"[1-9]\d{0,17}", book_id):
-            raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный идентификатор книги.")
-        if book_id not in normalized_favorites:
-            normalized_favorites.append(book_id)
-    if not isinstance(reading_state, dict) or len(reading_state) > 1000:
-        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный список прогресса чтения.")
-    normalized_reading = {}
-    for raw_id, entry in reading_state.items():
-        book_id = str(raw_id)
-        if not re.fullmatch(r"[1-9]\d{0,17}", book_id) or not isinstance(entry, dict):
-            raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная запись прогресса чтения.")
-        chapter = entry.get("chapter", 0)
-        status = entry.get("status")
-        updated_at = entry.get("updatedAt", "")
-        if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter <= 100000:
-            raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный номер главы.")
-        if not isinstance(status, str) or status not in {"reading", "completed"}:
-            raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный статус чтения.")
-        if not isinstance(updated_at, str) or len(updated_at) > 40:
-            raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная дата прогресса чтения.")
-        normalized_reading[book_id] = {
-            "chapter": chapter,
-            "status": status,
-            "updatedAt": updated_at,
-        }
-    favorites_updated_at = data.get("favorites_updated_at", "")
-    if not isinstance(favorites_updated_at, str) or len(favorites_updated_at) > 40:
-        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная дата изменения избранного.")
-    return {
-        "favorites": normalized_favorites,
-        "favorites_updated_at": favorites_updated_at,
-        "reading_state": normalized_reading,
-    }
-
-
 def normalize_game_access(value):
     access = str(value or "public").strip().lower()
     if access in {"public", "open"}:
@@ -721,8 +776,6 @@ def calculate_character_level(xp):
     return max(1, 1 + (xp_total // 100))
 
 
-DND_CHARACTER_RACES = ["Человек","Эльф","Высший эльф","Лесной эльф","Дроу","Полуэльф","Дварф","Холмовой дварф","Горный дварф","Дуэргар","Халфлинг","Легконогий халфлинг","Коренастый халфлинг","Гном","Лесной гном","Скальный гном","Глубинный гном","Полуорк","Орк","Тифлинг","Аасимар","Драконорождённый","Гитъянки","Гитцерай","Табакси","Кенку","Ааракокра","Генази воздуха","Генази воды","Генази земли","Генази огня","Голиаф","Фирболг","Сатир","Кентавр","Минотавр","Леонин","Тритон","Локсодон","Ведалкен","Симик-гибрид","Калаштар","Перевёртыш","Шифтер","Варфорджед","Черепаха-тортл","Грунг","Харенгон","Аулин","Фея","Плазмоид","Автогном","Возрождённый","Дампир","Хексблад","Астральный эльф","Арлинг","Хобгоблин","Багбир","Кобольд","Гоблин","Юань-ти","Ящеролюд","Тэнгу","Огненный генази","Морской эльф","Эладрин","Морской полуэльф","Крылатый тифлинг","Сумеречный эльф"]
-
 CHARACTER_STAT_RANGES = {
     "strength": (1, 30, 10),
     "dexterity": (1, 30, 10),
@@ -735,6 +788,7 @@ CHARACTER_STAT_RANGES = {
     "armor_class": (0, 99, 10),
 }
 
+DND_CHARACTER_RACES = ["Человек","Эльф","Высший эльф","Лесной эльф","Дроу","Полуэльф","Дварф","Холмовой дварф","Горный дварф","Дуэргар","Халфлинг","Легконогий халфлинг","Коренастый халфлинг","Гном","Лесной гном","Скальный гном","Глубинный гном","Полуорк","Орк","Тифлинг","Аасимар","Драконорождённый","Гитъянки","Гитцерай","Табакси","Кенку","Ааракокра","Генази воздуха","Генази воды","Генази земли","Генази огня","Голиаф","Фирболг","Сатир","Кентавр","Минотавр","Леонин","Тритон","Локсодон","Ведалкен","Симик-гибрид","Калаштар","Перевёртыш","Шифтер","Варфорджед","Черепаха-тортл","Грунг","Харенгон","Аулин","Фея","Плазмоид","Автогном","Возрождённый","Дампир","Хексблад","Астральный эльф","Арлинг","Хобгоблин","Багбир","Кобольд","Гоблин","Юань-ти","Ящеролюд","Тэнгу","Огненный генази","Морской эльф","Эладрин","Морской полуэльф","Крылатый тифлинг","Сумеречный эльф"]
 
 def generate_random_character_stats():
     """Generate six D&D-style ability scores (4d6, drop the lowest) once per hero."""
@@ -771,7 +825,6 @@ def game_character_stats(payload, existing=None):
     if stats["hp"] > stats["max_hp"]:
         raise APIError(HTTPStatus.BAD_REQUEST, "Текущее здоровье не может быть выше максимального.")
     return stats
-
 
 
 def normalize_dnd_game_setup(data, catalog_game_slug):
@@ -826,10 +879,19 @@ def dispatch_dnd_solo_story(handler, db, method, path, api_error, mongodb_enable
         raise api_error(HTTPStatus.BAD_REQUEST, str(error) or "Не удалось продолжить приключение.")
     now = utc_timestamp()
     if mongodb_enabled:
-        db.games.update_one({"id": game_id, "owner_id": user["id"]}, {"$set": {"story_state": updated, "updated_at": now}})
+        result = db.games.update_one(
+            {"id": game_id, "owner_id": user["id"], "story_state": raw_state},
+            {"$set": {"story_state": updated, "updated_at": now}},
+        )
+        if result.matched_count == 0:
+            raise api_error(HTTPStatus.CONFLICT, "Сцена уже изменилась. Обнови приключение и выбери действие ещё раз.")
     else:
-        db.execute("UPDATE games SET story_state = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
-                   (json.dumps(updated, ensure_ascii=False), now, game_id, user["id"]))
+        cursor = db.execute(
+            "UPDATE games SET story_state = ?, updated_at = ? WHERE id = ? AND owner_id = ? AND story_state = ?",
+            (json.dumps(updated, ensure_ascii=False), now, game_id, user["id"], raw_state),
+        )
+        if cursor.rowcount == 0:
+            raise api_error(HTTPStatus.CONFLICT, "Сцена уже изменилась. Обнови приключение и выбери действие ещё раз.")
     return {"story_state": updated}, HTTPStatus.OK, []
 
 
@@ -837,6 +899,18 @@ def game_record_row(game, user_id=None):
     name = (game.get("name") or game.get("title") or game.get("room_name") or "Новая комната").strip() or "Новая комната"
     title = (game.get("title") or game.get("name") or game.get("room_name") or name).strip() or name
     room_name = (game.get("room_name") or game.get("name") or game.get("title") or name).strip() or name
+    raw_story_state = game.get("story_state") or {}
+    if isinstance(raw_story_state, str):
+        try:
+            raw_story_state = json.loads(raw_story_state)
+        except (TypeError, ValueError):
+            raw_story_state = {}
+    raw_combat = game.get("combat") or game.get("combat_state") or None
+    if isinstance(raw_combat, str):
+        try:
+            raw_combat = json.loads(raw_combat)
+        except (TypeError, ValueError):
+            raw_combat = None
     result = {
         "id": game["id"],
         "owner_id": game.get("owner_id"),
@@ -846,7 +920,8 @@ def game_record_row(game, user_id=None):
         "catalog_game_slug": game.get("catalog_game_slug", ""),
         "game_mode": game.get("game_mode", "gm") or "gm",
         "scenario_id": game.get("scenario_id", "ashfall") or "ashfall",
-        "story_state": game.get("story_state") or {},
+        "story_state": raw_story_state,
+        "combat": raw_combat,
         "description": game.get("description", ""),
         "access": normalize_game_access(game.get("access", "public")),
         "join_code": game.get("join_code", "") or "",
@@ -861,7 +936,6 @@ def game_record_row(game, user_id=None):
     result["participants"] = game.get("participants", []) or []
     result["heroes"] = game.get("heroes", []) or []
     result["sessions"] = game.get("sessions", []) or []
-    result["combat"] = game.get("combat") or game.get("combat_state") or None
     return result
 
 
@@ -1220,6 +1294,273 @@ class APIError(Exception):
         self.message = message
 
 
+
+def dispatch_moderation_api(h, db, method, path, query, error, mongo):
+    """Owner-only moderation endpoints. Authorization is enforced server-side."""
+    admin_email = os.environ.get("BIBLIO_ADMIN_EMAIL", "").strip().lower()
+    if path == "/api/reports" and method == "POST":
+        user = h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
+        data = h.read_json()
+        target_type = str(data.get("target_type", "")).strip().lower()
+        if target_type not in {"book", "photo", "user", "site"}:
+            raise error(HTTPStatus.BAD_REQUEST, "Некорректный тип жалобы.")
+        try:
+            target_id = int(data.get("target_id") or 0)
+        except (TypeError, ValueError):
+            target_id = 0
+        if target_type == "user":
+            if target_id <= 0:
+                raise error(HTTPStatus.BAD_REQUEST, "Выбери пользователя, на которого подаётся жалоба.")
+            target_user = db.users.find_one({"id": target_id}, {"id": 1}) if mongo else db.execute("SELECT id FROM users WHERE id=?", (target_id,)).fetchone()
+            if target_user is None:
+                raise error(HTTPStatus.NOT_FOUND, "Выбранный пользователь не найден.")
+            if int(user["id"]) == target_id:
+                raise error(HTTPStatus.BAD_REQUEST, "Нельзя пожаловаться на собственный аккаунт.")
+        reasons = {"spam", "abuse", "copyright", "inappropriate", "fraud", "other"}
+        reason = str(data.get("reason", "")).strip().lower()
+        details = str(data.get("details", "")).strip()[:1200]
+        if reason not in reasons:
+            raise error(HTTPStatus.BAD_REQUEST, "Выбери причину жалобы.")
+        created_at = utc_timestamp()
+        item = {"reporter_id": user["id"], "target_type": target_type, "target_id": target_id,
+                "reason": reason, "details": details, "status": "new", "created_at": created_at}
+        if mongo:
+            item["id"] = next_mongo_id(db, "moderation_reports")
+            db.moderation_reports.insert_one(item)
+        else:
+            cur = db.execute(
+                "INSERT INTO moderation_reports(reporter_id,target_type,target_id,reason,details,status,created_at) VALUES(?,?,?,?,?,'new',?)",
+                (user["id"], target_type, target_id, reason, details, created_at))
+            item["id"] = cur.lastrowid
+        return {"ok": True, "report_id": item["id"]}, HTTPStatus.CREATED, []
+
+    if not path.startswith("/api/admin/"):
+        return None
+    user = h.current_user_mongo(db, required=True) if mongo else h.current_user(db, required=True)
+    if not admin_email or str(user["email"]).strip().lower() != admin_email:
+        raise error(HTTPStatus.FORBIDDEN, "Доступ к панели администратора запрещён.")
+    if method == "GET" and path == "/api/admin/me":
+        if mongo:
+            counts = {
+                "users": db.users.count_documents({}),
+                "books": db.books.count_documents({}),
+                "photos": db.photographer_photos.count_documents({}),
+                "reports": db.moderation_reports.count_documents({"status": "new"}),
+                "reviewed": db.moderation_reports.count_documents({"status": "reviewed"}),
+                "dismissed": db.moderation_reports.count_documents({"status": "dismissed"}),
+            }
+        else:
+            counts = {
+                "users": db.execute("SELECT COUNT(*) n FROM users").fetchone()["n"],
+                "books": db.execute("SELECT COUNT(*) n FROM books").fetchone()["n"],
+                "photos": db.execute("SELECT COUNT(*) n FROM photographer_photos").fetchone()["n"],
+                "reports": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='new'").fetchone()["n"],
+                "reviewed": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='reviewed'").fetchone()["n"],
+                "dismissed": db.execute("SELECT COUNT(*) n FROM moderation_reports WHERE status='dismissed'").fetchone()["n"],
+            }
+        return {"admin": True, "counts": counts}, HTTPStatus.OK, []
+
+    if method == "GET" and path == "/api/admin/top-users":
+        metric = (query.get("sort") or ["followers"])[0].strip().lower()
+        if metric not in {"followers", "following", "books", "photos", "newest", "popularity"}:
+            metric = "followers"
+        if mongo:
+            people = list(db.users.find(
+                {}, {"_id": 0, "id": 1, "display_name": 1, "avatar_url": 1, "created_at": 1}
+            ))
+            def grouped_counts(collection, field, extra=None):
+                pipeline = []
+                if extra:
+                    pipeline.append({"$match": extra})
+                pipeline.extend([
+                    {"$group": {"_id": "$" + field, "count": {"$sum": 1}}},
+                ])
+                return {item["_id"]: item["count"] for item in collection.aggregate(pipeline) if item.get("_id") is not None}
+            followers = grouped_counts(db.follows, "followed_id")
+            following = grouped_counts(db.follows, "follower_id")
+            books = grouped_counts(db.books, "owner_id", {"status": "published"})
+            photos = grouped_counts(db.photographer_photos, "user_id", {"status": "published"})
+        else:
+            people = [dict(person) for person in db.execute(
+                "SELECT id,display_name,avatar_url,created_at FROM users"
+            ).fetchall()]
+            followers = {row["id"]: row["count"] for row in db.execute(
+                "SELECT followed_id AS id,COUNT(*) AS count FROM follows GROUP BY followed_id"
+            ).fetchall()}
+            following = {row["id"]: row["count"] for row in db.execute(
+                "SELECT follower_id AS id,COUNT(*) AS count FROM follows GROUP BY follower_id"
+            ).fetchall()}
+            books = {row["id"]: row["count"] for row in db.execute(
+                "SELECT owner_id AS id,COUNT(*) AS count FROM books WHERE status='published' GROUP BY owner_id"
+            ).fetchall()}
+            photos = {row["id"]: row["count"] for row in db.execute(
+                "SELECT user_id AS id,COUNT(*) AS count FROM photographer_photos WHERE status='published' GROUP BY user_id"
+            ).fetchall()}
+        ranked = []
+        for person in people:
+            user_id = person["id"]
+            person_followers = int(followers.get(user_id, 0))
+            person_following = int(following.get(user_id, 0))
+            person_books = int(books.get(user_id, 0))
+            person_photos = int(photos.get(user_id, 0))
+            ranked.append({
+                "id": user_id,
+                "display_name": person.get("display_name", ""),
+                "avatar_url": person.get("avatar_url", ""),
+                "created_at": person.get("created_at", ""),
+                "followers_count": person_followers,
+                "following_count": person_following,
+                "books_count": person_books,
+                "photos_count": person_photos,
+                "popularity_score": person_followers * 3 + person_books * 2 + person_photos,
+            })
+        sort_fields = {
+            "followers": ("followers_count", "popularity_score"),
+            "following": ("following_count", "followers_count"),
+            "books": ("books_count", "followers_count"),
+            "photos": ("photos_count", "followers_count"),
+            "popularity": ("popularity_score", "followers_count"),
+        }
+        if metric == "newest":
+            ranked.sort(key=lambda person: (person.get("created_at", ""), person["id"]), reverse=True)
+        else:
+            primary, secondary = sort_fields[metric]
+            ranked.sort(key=lambda person: (person[primary], person[secondary], person["id"]), reverse=True)
+        return {"users": ranked[:100], "total": len(ranked), "sort": metric}, HTTPStatus.OK, []
+
+    if method == "GET" and path == "/api/admin/search":
+        term = (query.get("q") or [""])[0].strip()[:100]
+        if len(term) < 2:
+            return {"results": []}, HTTPStatus.OK, []
+        if mongo:
+            pattern = re.escape(term)
+            users = list(db.users.find({"$or": [
+                {"display_name": {"$regex": pattern, "$options": "i"}},
+                {"email": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"password_hash": 0}).limit(15))
+            books = list(db.books.find({"$or": [
+                {"title": {"$regex": pattern, "$options": "i"}},
+                {"author": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"chapters": 0}).limit(15))
+            photos = list(db.photographer_photos.find({"$or": [
+                {"title": {"$regex": pattern, "$options": "i"}},
+                {"description": {"$regex": pattern, "$options": "i"}},
+                {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
+            ]}, {"image_data": 0}).limit(15))
+            results = []
+            for x in users:
+                results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"avatar_url":x.get("avatar_url",""),"created_at":x.get("created_at","")})
+            for x in books:
+                results.append({"type":"book","id":x["id"],"title":x.get("title",""),"subtitle":x.get("author",""),"owner_id":x.get("owner_id"),"status":x.get("status","")})
+            for x in photos:
+                results.append({"type":"photo","id":x["id"],"title":x.get("title","Фотография"),"subtitle":"Фотограф · аккаунт #"+str(x.get("user_id","")),"owner_id":x.get("user_id"),"status":x.get("status","")})
+        else:
+            like = "%"+term.replace("%","\\%").replace("_","\\_")+"%"
+            users = db.execute("SELECT id,display_name,email,avatar_url,created_at FROM users WHERE display_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR email LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            books = db.execute("SELECT id,title,author,owner_id,status FROM books WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR author LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            photos = db.execute("SELECT id,title,user_id,status FROM photographer_photos WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR description LIKE ? ESCAPE '\\' COLLATE NOCASE OR CAST(id AS TEXT)=? LIMIT 15",(like,like,term)).fetchall()
+            results = []
+            for x in users: results.append({"type":"user","id":x["id"],"title":x["display_name"],"subtitle":x["email"],"avatar_url":x["avatar_url"],"created_at":x["created_at"]})
+            for x in books: results.append({"type":"book","id":x["id"],"title":x["title"],"subtitle":x["author"],"owner_id":x["owner_id"],"status":x["status"]})
+            for x in photos: results.append({"type":"photo","id":x["id"],"title":x["title"],"subtitle":"Фотограф · аккаунт #"+str(x["user_id"]),"owner_id":x["user_id"],"status":x["status"]})
+        return {"results": results[:40]}, HTTPStatus.OK, []
+
+    if method == "GET" and path == "/api/admin/reports":
+        if mongo:
+            reports = list(db.moderation_reports.find({}).sort("created_at", -1).limit(100))
+            for r in reports:
+                r.pop("_id", None)
+                reporter = db.users.find_one({"id": r.get("reporter_id")}, {"display_name":1,"email":1})
+                r["reporter"] = (reporter or {}).get("display_name", "Удалённый пользователь")
+        else:
+            reports = [dict(r) for r in db.execute(
+                "SELECT r.*,u.display_name AS reporter FROM moderation_reports r LEFT JOIN users u ON u.id=r.reporter_id ORDER BY r.created_at DESC LIMIT 100"
+            ).fetchall()]
+        for report in reports:
+            target_type = report.get("target_type")
+            target_id = report.get("target_id")
+            if not target_id or target_type not in {"user", "book", "photo"}:
+                continue
+            if mongo:
+                collection = {"user": db.users, "book": db.books, "photo": db.photographer_photos}[target_type]
+                target = collection.find_one({"id": target_id}, {"display_name": 1, "title": 1, "avatar_url": 1})
+                report["target_title"] = (target or {}).get("display_name" if target_type == "user" else "title", "Объект удалён")
+                if target_type == "user":
+                    report["target_avatar_url"] = (target or {}).get("avatar_url", "")
+            else:
+                table, field = {"user": ("users", "display_name"), "book": ("books", "title"), "photo": ("photographer_photos", "title")}[target_type]
+                if target_type == "user":
+                    target = db.execute("SELECT display_name AS title, avatar_url FROM users WHERE id=?", (target_id,)).fetchone()
+                    report["target_avatar_url"] = target["avatar_url"] if target else ""
+                else:
+                    target = db.execute(f"SELECT {field} AS title FROM {table} WHERE id=?", (target_id,)).fetchone()
+                report["target_title"] = target["title"] if target else "Объект удалён"
+        return {"reports": reports}, HTTPStatus.OK, []
+
+    report_match = re.fullmatch(r"/api/admin/reports/(\d+)", path)
+    if report_match and method == "PATCH":
+        rid = int(report_match.group(1))
+        status = str(h.read_json().get("status", "")).strip().lower()
+        if status not in {"reviewed", "dismissed", "new"}:
+            raise error(HTTPStatus.BAD_REQUEST, "Некорректный статус жалобы.")
+        if mongo: db.moderation_reports.update_one({"id":rid},{"$set":{"status":status,"reviewed_at":utc_timestamp()}})
+        else: db.execute("UPDATE moderation_reports SET status=?, reviewed_at=? WHERE id=?",(status,utc_timestamp(),rid))
+        return {"ok":True}, HTTPStatus.OK, []
+
+    delete_match = re.fullmatch(r"/api/admin/(users|books|photos)/(\d+)", path)
+    if delete_match and method == "DELETE":
+        kind, raw_id = delete_match.groups()
+        item_id = int(raw_id)
+        if kind == "users":
+            target = db.users.find_one({"id":item_id}) if mongo else db.execute("SELECT id,email FROM users WHERE id=?",(item_id,)).fetchone()
+            if target is None: raise error(HTTPStatus.NOT_FOUND, "Аккаунт не найден.")
+            if str(target.get("email") if mongo else target["email"]).strip().lower() == admin_email:
+                raise error(HTTPStatus.FORBIDDEN, "Нельзя удалить аккаунт владельца сайта из панели.")
+            if mongo:
+                owned_book_ids = [x["id"] for x in db.books.find({"owner_id":item_id},{"id":1})]
+                owned_photo_ids = [x["id"] for x in db.photographer_photos.find({"user_id":item_id},{"id":1})]
+                db.sessions.delete_many({"user_id":item_id})
+                db.users.delete_one({"id":item_id})
+                for collection, field in [
+                    ("photographer_profiles","user_id"),("photographer_photos","user_id"),
+                    ("photographer_albums","user_id"),("photographer_follows","user_id"),("photographer_follows","target_user_id"),
+                    ("photographer_likes","user_id"),("photographer_favorites","user_id"),("photographer_comments","user_id"),
+                    ("follows","follower_id"),("follows","followed_id"),("notifications","recipient_id"),
+                    ("notifications","actor_id"),("user_book_library","user_id"),("bookmarks","user_id"),
+                    ("book_ratings","user_id"),("book_reviews","user_id"),("games","owner_id")
+                ]:
+                    try: db[collection].delete_many({field:item_id})
+                    except Exception: pass
+                if owned_book_ids:
+                    db.books.delete_many({"id":{"$in":owned_book_ids}})
+                    for collection in ("bookmarks","book_ratings","book_reviews","user_book_library"):
+                        db[collection].delete_many({"book_id":{"$in":owned_book_ids}})
+                if owned_photo_ids:
+                    for collection in ("photographer_likes","photographer_favorites","photographer_comments"):
+                        db[collection].delete_many({"photo_id":{"$in":owned_photo_ids}})
+                    db.photographer_photos.delete_many({"id":{"$in":owned_photo_ids}})
+            else:
+                db.execute("DELETE FROM users WHERE id=?",(item_id,))
+        elif kind == "books":
+            if mongo:
+                db.books.delete_one({"id":item_id})
+                for collection in ("bookmarks","book_ratings","book_reviews","user_book_library"):
+                    db[collection].delete_many({"book_id":item_id})
+            else:
+                db.execute("DELETE FROM books WHERE id=?",(item_id,))
+        else:
+            if mongo:
+                db.photographer_photos.delete_one({"id":item_id})
+                for collection in ("photographer_likes","photographer_favorites","photographer_comments"):
+                    db[collection].delete_many({"photo_id":item_id})
+            else:
+                db.execute("DELETE FROM photographer_photos WHERE id=?",(item_id,))
+        return {"ok":True,"deleted":{"type":kind[:-1],"id":item_id}}, HTTPStatus.OK, []
+    raise error(HTTPStatus.NOT_FOUND, "Административный маршрут не найден.")
+
+
 class BiblioHandler(BaseHTTPRequestHandler):
     server_version = "Biblio/1.0"
 
@@ -1241,8 +1582,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             for name, value in extra_headers:
                 self.send_header(name, value)
         self.end_headers()
-        if not getattr(self, "_head_request", False):
-            self.wfile.write(body)
+        self.wfile.write(body)
 
     def read_json(self):
         try:
@@ -1308,6 +1648,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        if urlsplit(self.path).path in ("/api/me", "/api/achievements"):
+            db.execute("INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)", (row["id"], datetime.datetime.now(datetime.timezone.utc).date().isoformat()))
         return row
 
     def current_user_mongo(self, db, required=False):
@@ -1330,16 +1672,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        if urlsplit(self.path).path in ("/api/me", "/api/achievements"):
+            activity_date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+            db.user_activity_days.update_one({"user_id": user["id"], "activity_date": activity_date}, {"$setOnInsert": {"user_id": user["id"], "activity_date": activity_date}}, upsert=True)
         return user
 
-    def do_HEAD(self):
-        self._head_request = True
-        try:
-            self.do_GET()
-        finally:
-            del self._head_request
-
-    def serve_photographer_image(self, photo_id, thumbnail=False):
+    def serve_photographer_image(self, photo_id):
         try:
             if MONGODB_URI:
                 db = get_mongo_database()
@@ -1356,13 +1694,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not image_data or not image_data.startswith("data:image/"):
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
                 return
-            if thumbnail:
-                body = _cached_photographer_thumbnail(photo_id, image_data)
-                content_type = "image/jpeg"
-            else:
-                header, encoded = image_data.split(",", 1)
-                content_type = header[5:].split(";", 1)[0]
-                body = base64.b64decode(encoded, validate=True)
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0]
+            body = base64.b64decode(encoded, validate=True)
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -1377,13 +1711,25 @@ class BiblioHandler(BaseHTTPRequestHandler):
             print(f"Photographer image error for {photo_id}: {exc}")
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
 
+    def do_HEAD(self):
+        path = urlsplit(self.path).path
+        if path == "/health":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
     def do_GET(self):
         path = urlsplit(self.path).path
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
-            image_query = parse_qs(urlsplit(self.path).query)
-            thumbnail = (image_query.get("size") or [""])[0] == "thumb"
-            self.serve_photographer_image(int(image_match.group(1)), thumbnail=thumbnail)
+            self.serve_photographer_image(int(image_match.group(1)))
         elif path == "/health":
             self.send_json(HTTPStatus.OK, {"status": "ok"})
         elif path.startswith("/api/"):
@@ -1417,12 +1763,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             else:
                 with connect_db() as db:
                     result, status, headers = self.dispatch_api(db, method, path, parsed_query)
-            if method == "GET" and path == "/api/stats":
-                cache_control = "public, max-age=60, stale-while-revalidate=300"
-            elif method == "GET" and path in ("/api/books", "/api/authors"):
-                cache_control = "public, max-age=20, stale-while-revalidate=60"
-            else:
-                cache_control = "no-store"
+            cache_control = (
+                "public, max-age=20, stale-while-revalidate=60"
+                if method == "GET" and path == "/api/books"
+                else "no-store"
+            )
             self.send_json(status, result, headers, cache_control=cache_control)
         except APIError as exc:
             self.send_json(exc.status, {"error": exc.message})
@@ -1493,46 +1838,411 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_mongo_api(self, db, method, path, query=None):
         query = query or {}
+        admin_result = dispatch_moderation_api(self, db, method, path, query, APIError, True)
+        if admin_result is not None: return admin_result
         if path.startswith("/api/bunker/"):
-            return dispatch_bunker_api(self, db, method, path, APIError, bool(MONGODB_URI))
+            return dispatch_bunker_api(self, db, method, path, APIError, True)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, True)
         if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, True)
         if path.startswith("/api/photographers"):
-            return dispatch_photographers_api(self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp)
+            return dispatch_photographers_api(
+                self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
+            )
+        if method == "GET" and path == "/api/achievements":
+            user=self.current_user_mongo(db,required=True); uid=user["id"]
+            library=list(db.user_book_library.find({"user_id":uid})); reading=[x for x in library if x.get("status") in ("reading","completed")]
+            ids=[int(x["book_id"]) for x in reading]; genres=set()
+            if ids: genres={x.get("genre") for x in db.books.find({"id":{"$in":ids}},{"genre":1}) if x.get("genre")}
+            reviews=list(db.book_reviews.find({"user_id":uid},{"content":1})); photos=list(db.photographer_photos.find({"user_id":uid,"status":"published"},{"id":1}))
+            activity_dates=[x.get("activity_date") for x in db.user_activity_days.find({"user_id":uid},{"activity_date":1})]
+            active_days=len(activity_dates); active_streak=calculate_active_day_streak(activity_dates)
+            account_days=calculate_account_age_days(user.get("created_at",""))
+            photo_ids=[x["id"] for x in photos]; chess_played=db.chess_rooms.count_documents({"status":{"$in":["active","finished"]},"$or":[{"white_id":uid},{"black_id":uid}]}); chess=list(db.chess_rooms.find({"status":"finished","$or":[{"white_id":uid},{"black_id":uid}]},{"white_id":1,"black_id":1,"result":1}))
+            chess_wins=sum(1 for x in chess if (("белые" in str(x.get("result","")).lower() and x.get("white_id")==uid) or ("чёрные" in str(x.get("result","")).lower() and x.get("black_id")==uid)))
+            bunker_games=db.bunker_rooms.count_documents({"members.user_id":uid}); bunker_finished=db.bunker_rooms.count_documents({"members.user_id":uid,"status":"finished"}); bunker_wins=db.bunker_rooms.count_documents({"survivors.user_id":uid,"status":"finished"})
+            dnd_sessions=db.game_sessions.count_documents({"user_id":uid}); dnd_characters=db.game_characters.count_documents({"user_id":uid}); unlocked_docs=list(db.user_achievements.find({"user_id":uid}))
+            metrics={"account":1,"avatar":int(bool(user.get("avatar_url"))),"bio":int(bool(str(user.get("bio","")).strip())),
+             "library_books":len(library),"reading_books":sum(x.get("status")=="reading" for x in library),"chapters_read":sum(max(0,int(x.get("chapter",0)))+1 for x in reading),
+             "bookmarks":db.bookmarks.count_documents({"user_id":uid}),"ratings":db.book_ratings.count_documents({"user_id":uid}),"reviews":len(reviews),"long_reviews":sum(len(str(x.get("content","")))>=500 for x in reviews),
+             "comments":db.photographer_comments.count_documents({"user_id":uid}),"photo_likes_given":db.photographer_likes.count_documents({"user_id":uid}),"photos":len(photos),
+             "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
+             "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
+             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":max([int(x.get("level",1)) for x in db.game_characters.find({"user_id":uid},{"level":1})] or [1]),
+             "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
+             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
+            metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
+            newly=[]
+            for item in ACHIEVEMENT_CATALOG:
+             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             result=db.user_achievements.update_one({"user_id":uid,"achievement_id":item["id"]},{"$setOnInsert":{"user_id":uid,"achievement_id":item["id"],"unlocked_at":utc_timestamp()}},upsert=True)
+             if result.upserted_id is not None: newly.append(item["id"]); metrics["unlocked_count"]+=1
+            docs=list(db.user_achievements.find({"user_id":uid})); unlocked={int(x["achievement_id"]):x.get("unlocked_at") for x in docs}; achievements=[]
+            for item in ACHIEVEMENT_CATALOG:
+             available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
+             achievements.append({**item,"enabled":available,"current":current,"progress":100 if done else (min(100,int(current*100/target)) if available and target else None),"unlocked":done,"unlocked_at":unlocked.get(item["id"])})
+            return {"achievements":achievements,"newly_unlocked":newly,"summary":{"unlocked":len(unlocked),"total":len(ACHIEVEMENT_CATALOG),"points":sum(int(x["points"]) for x in ACHIEVEMENT_CATALOG if x["id"] in unlocked)}},HTTPStatus.OK,[]
+
+        if method == "GET" and path == "/api/authors":
+            grouped = list(db.books.aggregate([
+                {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
+                {"$group": {
+                    "_id": "$owner_id",
+                    "book_count": {"$sum": 1},
+                    "author_names": {"$addToSet": "$author"},
+                }},
+                {"$sort": {"book_count": -1, "_id": 1}},
+                {"$limit": 100},
+            ]))
+            author_ids = [item["_id"] for item in grouped]
+            users = {
+                person["id"]: person
+                for person in db.users.find(
+                    {"id": {"$in": author_ids}},
+                    {"id": 1, "display_name": 1, "avatar_url": 1, "bio": 1},
+                )
+            } if author_ids else {}
+            authors = []
+            for item in grouped:
+                person = users.get(item["_id"])
+                if not person:
+                    continue
+                authors.append({
+                    "id": person["id"],
+                    "display_name": person.get("display_name", ""),
+                    "avatar_url": person.get("avatar_url", ""),
+                    "bio": person.get("bio", ""),
+                    "book_count": item["book_count"],
+                    "author_names": sorted({
+                        name.strip() for name in item.get("author_names", [])
+                        if isinstance(name, str) and name.strip()
+                    }),
+                })
+            if (query.get("daily") or ["0"])[0] == "1":
+                # Keep the same eight featured authors for every visitor during a UTC day.
+                # Randomize only within the most prolific 40 authors so the section stays relevant.
+                day_key = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+                candidates = authors[:40]
+                candidates.sort(key=lambda author: hashlib.sha256(
+                    f"{day_key}:{author['id']}".encode("utf-8")
+                ).hexdigest())
+                authors = [
+                    {**author, "daily_rank": rank}
+                    for rank, author in enumerate(candidates[:8])
+                ]
+            return {"authors": authors}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/me":
             user = self.current_user_mongo(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
-        if path == "/api/reader-library":
+        if method == "GET" and path == "/api/library":
             user = self.current_user_mongo(db, required=True)
-            if method == "GET":
-                stored = db.reader_library_state.find_one({"user_id": user["id"]}) or {}
-                return {
-                    "favorites": stored.get("favorites", []),
-                    "favorites_updated_at": stored.get("favorites_updated_at", ""),
-                    "reading_state": stored.get("reading_state", {}),
-                }, HTTPStatus.OK, []
-            if method == "PUT":
-                state = normalize_reader_library_state(self.read_json())
-                db.reader_library_state.update_one(
-                    {"user_id": user["id"]},
-                    {"$set": {**state, "updated_at": utc_timestamp()},
-                     "$setOnInsert": {"user_id": user["id"]}},
-                    upsert=True,
-                )
-                return {"ok": True}, HTTPStatus.OK, []
-            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            items = list(db.user_book_library.find({"user_id": user["id"]}).sort("updated_at", DESCENDING))
+            return {"items": [{
+                "book_id": item["book_id"],
+                "status": item.get("status", "none"),
+                "chapter": item.get("chapter", 0),
+                "is_favorite": bool(item.get("is_favorite", False)),
+                "updated_at": item.get("updated_at", ""),
+            } for item in items]}, HTTPStatus.OK, []
 
-        if method == "GET" and path == "/api/authors":
-            authors = list(db.books.aggregate([
-                {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
-                {"$group": {"_id": "$author", "book_count": {"$sum": 1}}},
-                {"$sort": {"book_count": -1, "_id": 1}},
-                {"$limit": 100},
-            ]))
-            return {"authors": [{"name": item["_id"], "book_count": item["book_count"]} for item in authors]}, HTTPStatus.OK, []
+        library_item_match = re.fullmatch(r"/api/library/(\d+)", path)
+        if library_item_match and method in ("PUT", "DELETE"):
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(library_item_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"id": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "DELETE":
+                db.user_book_library.delete_one(selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            data = self.read_json()
+            status = data.get("status", "none")
+            chapter = data.get("chapter", 0)
+            favorite = data.get("is_favorite", False)
+            if status not in ("reading", "completed", "none"):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный статус чтения.")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter <= 10000:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный номер главы.")
+            if not isinstance(favorite, bool):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Признак избранного должен быть логическим.")
+            if status == "none" and not favorite:
+                db.user_book_library.delete_one(selector)
+                return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            item = {
+                **selector,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": utc_timestamp(),
+            }
+            db.user_book_library.update_one(selector, {"$set": item}, upsert=True)
+            return {"item": {
+                "book_id": book_id,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": item["updated_at"],
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/users":
+            viewer = self.current_user_mongo(db)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["24"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            search = (query.get("q") or [""])[0].strip()[:80]
+            selector = {}
+            if search:
+                pattern = re.escape(search)
+                selector["$or"] = [
+                    {"display_name": {"$regex": pattern, "$options": "i"}},
+                    {"bio": {"$regex": pattern, "$options": "i"}},
+                ]
+            total = db.users.count_documents(selector)
+            people = list(db.users.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            people_ids = [person["id"] for person in people]
+            followed_ids = set()
+            if viewer and people_ids:
+                followed_ids = {
+                    edge["followed_id"] for edge in db.follows.find({
+                        "follower_id": viewer["id"], "followed_id": {"$in": people_ids}
+                    }, {"followed_id": 1})
+                }
+            users = []
+            for person in people:
+                user_id = person["id"]
+                users.append({
+                    "id": user_id,
+                    "display_name": person["display_name"],
+                    "bio": person.get("bio", ""),
+                    "avatar_url": person.get("avatar_url", ""),
+                    "followers_count": db.follows.count_documents({"followed_id": user_id}),
+                    "following_count": db.follows.count_documents({"follower_id": user_id}),
+                    "is_following": user_id in followed_ids,
+                    "is_self": bool(viewer and viewer["id"] == user_id),
+                })
+            return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
+        if social_match:
+            target_id = int(social_match.group(1))
+            action = social_match.group(2)
+            viewer = self.current_user_mongo(db, required=method in ("POST", "DELETE"))
+            target = db.users.find_one({"id": target_id})
+            if target is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if action == "follow" and method in ("POST", "DELETE"):
+                if viewer["id"] == target_id:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя подписаться на собственный профиль.")
+                selector = {"follower_id": viewer["id"], "followed_id": target_id}
+                if method == "POST":
+                    now = utc_timestamp()
+                    changed = db.follows.update_one(
+                        selector,
+                        {"$setOnInsert": {**selector, "created_at": now}},
+                        upsert=True,
+                    )
+                    if changed.upserted_id is not None:
+                        db.notifications.insert_one({
+                            "id": next_mongo_id(db, "notifications"),
+                            "recipient_id": target_id,
+                            "actor_id": viewer["id"],
+                            "type": "new_follower",
+                            "target_id": viewer["id"],
+                            "created_at": now,
+                            "read_at": None,
+                        })
+                else:
+                    db.follows.delete_one(selector)
+                followers_count = db.follows.count_documents({"followed_id": target_id})
+                return {"following": method == "POST", "followers_count": followers_count}, HTTPStatus.OK, []
+            if method != "GET":
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            if action in ("followers", "following"):
+                try:
+                    limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                    offset = max(0, int((query.get("offset") or ["0"])[0]))
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+                field = "followed_id" if action == "followers" else "follower_id"
+                other = "follower_id" if action == "followers" else "followed_id"
+                selector = {field: target_id}
+                total = db.follows.count_documents(selector)
+                edges = list(db.follows.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+                ids = [edge[other] for edge in edges]
+                people = list(db.users.find({"id": {"$in": ids}})) if ids else []
+                by_id = {person["id"]: person for person in people}
+                users = []
+                for edge in edges:
+                    person = by_id.get(edge[other])
+                    if person:
+                        users.append({
+                            "id": person["id"],
+                            "display_name": person["display_name"],
+                            "bio": person.get("bio", ""),
+                            "avatar_url": person.get("avatar_url", ""),
+                            "followed_at": edge.get("created_at", ""),
+                        })
+                return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            viewer_id = viewer["id"] if viewer else None
+            followers_count = db.follows.count_documents({"followed_id": target_id})
+            following_count = db.follows.count_documents({"follower_id": target_id})
+            published_books = list(db.books.find(
+                {"owner_id": target_id, "status": "published"},
+                {"_id": 0, "id": 1, "title": 1, "author": 1, "genre": 1,
+                 "description": 1, "age_rating": 1, "page_count": 1, "updated_at": 1},
+            ).sort("updated_at", DESCENDING).limit(24))
+            books_count = db.books.count_documents({"owner_id": target_id, "status": "published"})
+            is_following = bool(viewer_id and db.follows.find_one({"follower_id": viewer_id, "followed_id": target_id}))
+            return {"user": {
+                "id": target_id,
+                "display_name": target["display_name"],
+                "bio": target.get("bio", ""),
+                "avatar_url": target.get("avatar_url", ""),
+                "created_at": target.get("created_at", ""),
+                "followers_count": followers_count,
+                "following_count": following_count,
+                "books_count": books_count,
+                "books": published_books,
+                "is_following": is_following,
+                "is_self": viewer_id == target_id,
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/feed":
+            viewer = self.current_user_mongo(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
+            followed_ids = [
+                edge["followed_id"]
+                for edge in db.follows.find({"follower_id": viewer["id"]}, {"followed_id": 1})
+            ]
+            if not followed_ids:
+                return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
+            total = db.books.count_documents(selector)
+            books = list(db.books.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            authors = {
+                person["id"]: person
+                for person in db.users.find({"id": {"$in": followed_ids}})
+            }
+            items = []
+            for book in books:
+                author = authors.get(book["owner_id"])
+                if not author:
+                    continue
+                items.append({
+                    "type": "book_published",
+                    "created_at": book.get("created_at", ""),
+                    "book": {
+                        "id": book["id"],
+                        "title": book["title"],
+                        "author": book.get("author", author["display_name"]),
+                        "description": book.get("description", ""),
+                        "genre": book.get("genre", ""),
+                        "age_rating": book.get("age_rating", ""),
+                    },
+                    "user": {
+                        "id": author["id"],
+                        "display_name": author["display_name"],
+                        "avatar_url": author.get("avatar_url", ""),
+                    },
+                })
+            return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "POST" and path == "/api/notifications/read":
+            viewer = self.current_user_mongo(db, required=True)
+            now = utc_timestamp()
+            changed = db.notifications.update_many(
+                {"recipient_id": viewer["id"], "read_at": None},
+                {"$set": {"read_at": now}},
+            )
+            return {"ok": True, "marked_read": changed.modified_count}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/notifications":
+            viewer = self.current_user_mongo(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            selector = {"recipient_id": viewer["id"]}
+            total = db.notifications.count_documents(selector)
+            unread = db.notifications.count_documents({**selector, "read_at": None})
+            items = list(db.notifications.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            actor_ids = list({item["actor_id"] for item in items})
+            actors = {person["id"]: person for person in db.users.find({"id": {"$in": actor_ids}})} if actor_ids else {}
+            notifications = []
+            for item in items:
+                actor = actors.get(item["actor_id"])
+                if actor:
+                    notifications.append({
+                        "id": item["id"],
+                        "type": item["type"],
+                        "created_at": item["created_at"],
+                        "read_at": item.get("read_at"),
+                        "actor": {
+                            "id": actor["id"],
+                            "display_name": actor["display_name"],
+                            "avatar_url": actor.get("avatar_url", ""),
+                        },
+                    })
+            return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/stats":
+            user = self.current_user_mongo(db, required=True)
+            items = list(db.user_book_library.find({"user_id": user["id"]}))
+            return {
+                "books_in_library": len(items),
+                "completed_books": sum(1 for item in items if item.get("status") == "completed"),
+                "reading_books": sum(1 for item in items if item.get("status") == "reading"),
+                "favorite_books": sum(1 for item in items if item.get("is_favorite")),
+                "chapters_read": sum(max(0, int(item.get("chapter", 0))) + 1 for item in items if item.get("status") in ("reading", "completed")),
+            }, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/recommendations":
+            user = self.current_user_mongo(db, required=True)
+            library = list(db.user_book_library.find({"user_id": user["id"]}))
+            saved_ids = {int(item["book_id"]) for item in library}
+            genre_weights, tag_weights = {}, {}
+            for item in library:
+                if item.get("status") not in ("reading", "completed") and not item.get("is_favorite"):
+                    continue
+                book = db.books.find_one({"id": int(item["book_id"])}, {"genre": 1, "tags": 1})
+                if not book:
+                    continue
+                genre = book.get("genre", "")
+                if genre:
+                    genre_weights[genre] = genre_weights.get(genre, 0) + (2 if item.get("status") == "completed" else 1)
+                tags = book.get("tags", [])
+                for tag in tags if isinstance(tags, list) else []:
+                    tag_weights[tag] = tag_weights.get(tag, 0) + 1
+            candidates = list(db.books.find(
+                {"status": "published", "id": {"$nin": list(saved_ids)}},
+                {"id": 1, "title": 1, "author": 1, "genre": 1, "description": 1, "tags": 1, "rating": 1, "rating_count": 1, "page_count": 1},
+            ).limit(300))
+            ranked = []
+            for book in candidates:
+                score = genre_weights.get(book.get("genre", ""), 0) * 2
+                tags = book.get("tags", []) if isinstance(book.get("tags"), list) else []
+                score += sum(tag_weights.get(tag, 0) for tag in tags)
+                score += min(float(book.get("rating", 0) or 0), 5) * 0.15
+                ranked.append((score, book))
+            ranked.sort(key=lambda pair: (pair[0], pair[1].get("rating", 0), pair[1].get("rating_count", 0)), reverse=True)
+            return {"books": [{
+                "id": book["id"], "title": book.get("title", ""), "author": book.get("author", ""),
+                "genre": book.get("genre", ""), "description": book.get("description", ""),
+                "rating": round(float(book.get("rating", 0) or 0), 1),
+                "rating_count": int(book.get("rating_count", 0) or 0),
+                "page_count": int(book.get("page_count", 0) or 0),
+            } for score, book in ranked[:8] if score > 0]}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             return {"registered_accounts": db.users.count_documents({})}, HTTPStatus.OK, []
@@ -1574,27 +2284,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     [
                         {"$match": match},
                         {
-                            "$project": {
-                                "_id": 0,
-                                "id": 1,
-                                "owner_id": 1,
-                                "title": 1,
-                                "author": 1,
-                                "genre": 1,
-                                "age_rating": 1,
-                                "description": 1,
-                                "language": 1,
-                                "tags": 1,
-                                "page_count": 1,
-                                "status": 1,
-                                "created_at": 1,
-                                "updated_at": 1,
-                                "chapter_count": {
-                                    "$size": {"$ifNull": ["$chapters", []]}
-                                },
-                            }
-                        },
-                        {
                             "$lookup": {
                                 "from": "book_ratings",
                                 "localField": "id",
@@ -1611,16 +2300,41 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         {"$sort": dict(sort_spec)},
                         {"$skip": skip},
                         {"$limit": limit},
+                        {
+                            "$set": {
+                                "chapter_count": {"$size": {"$ifNull": ["$chapters", []]}},
+                            }
+                        },
                     ]
                 )
             )
-            rating_stats = {
-                book["id"]: {
-                    "rating": round(float(book.get("rating") or 0), 1),
-                    "rating_count": int(book.get("rating_count") or 0),
-                }
-                for book in books
+            genre_counts = {
+                item["_id"]: item["count"]
+                for item in db.books.aggregate([
+                    {"$match": {"status": "published"}},
+                    {"$group": {"_id": "$genre", "count": {"$sum": 1}}},
+                ])
+                if item.get("_id")
             }
+            rating_stats = {}
+            book_ids = [book["id"] for book in books]
+            if book_ids:
+                for item in db.book_ratings.aggregate(
+                    [
+                        {"$match": {"book_id": {"$in": book_ids}}},
+                        {
+                            "$group": {
+                                "_id": "$book_id",
+                                "rating": {"$avg": "$rating"},
+                                "rating_count": {"$sum": 1},
+                            }
+                        },
+                    ]
+                ):
+                    rating_stats[item["_id"]] = {
+                        "rating": round(item["rating"], 1),
+                        "rating_count": item["rating_count"],
+                    }
             return {
                 "books": [
                     mongo_book_record(
@@ -1632,6 +2346,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "limit": limit,
                 "total": total,
                 "pages": max(1, (total + limit - 1) // limit),
+                "genre_counts": genre_counts,
             }, HTTPStatus.OK, []
 
         book_match = re.fullmatch(r"/api/books/(\d+)", path)
@@ -1647,6 +2362,90 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     db, book, include_chapters=True, user_id=user["id"] if user else None
                 )
             }, HTTPStatus.OK, []
+
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
+        if bookmark_match:
+            user = self.current_user_mongo(db, required=True)
+            book_id = int(bookmark_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"chapters": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = {"user_id": user["id"], "book_id": book_id}
+            if method == "GET":
+                items = list(db.bookmarks.find(selector).sort("chapter", ASCENDING))
+                return {"bookmarks": [{
+                    "chapter": item["chapter"],
+                    "note": item.get("note", ""),
+                    "created_at": item.get("created_at", ""),
+                    "updated_at": item.get("updated_at", ""),
+                } for item in items]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            chapter = data.get("chapter")
+            chapter_count = len(book.get("chapters", []))
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            bookmark_selector = {**selector, "chapter": chapter}
+            if method == "DELETE":
+                db.bookmarks.delete_one(bookmark_selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            note = data.get("note", "")
+            if not isinstance(note, str) or len(note) > 300:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Заметка должна быть не длиннее 300 символов.")
+            now = utc_timestamp()
+            db.bookmarks.update_one(
+                bookmark_selector,
+                {"$set": {"note": note.strip(), "updated_at": now},
+                 "$setOnInsert": {**bookmark_selector, "created_at": now}},
+                upsert=True,
+            )
+            return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        if review_match:
+            book_id = int(review_match.group(1))
+            book = db.books.find_one({"id": book_id, "status": "published"}, {"owner_id": 1})
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            if method == "GET":
+                viewer = self.current_user_mongo(db)
+                reviews = list(db.book_reviews.find({"book_id": book_id}).sort("created_at", DESCENDING).limit(50))
+                users = {user["id"]: user for user in db.users.find(
+                    {"id": {"$in": [item["user_id"] for item in reviews]}},
+                    {"id": 1, "display_name": 1, "avatar_url": 1},
+                )}
+                serialized = [{
+                    "id": item.get("id", f"{book_id}:{item['user_id']}"), "content": item["content"],
+                    "created_at": item.get("created_at", ""), "updated_at": item.get("updated_at", ""),
+                    "author": {
+                        "id": item["user_id"],
+                        "display_name": users.get(item["user_id"], {}).get("display_name", "Читатель"),
+                        "avatar_url": users.get(item["user_id"], {}).get("avatar_url", ""),
+                    },
+                } for item in reviews]
+                mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
+                return {"reviews": serialized, "total": db.book_reviews.count_documents({"book_id": book_id}), "my_review": mine}, HTTPStatus.OK, []
+            if method == "POST":
+                user = self.current_user_mongo(db, required=True)
+                if book["owner_id"] == user["id"]:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Автор не может оставлять отзыв на собственную книгу.")
+                content = self.read_json().get("content")
+                if not isinstance(content, str) or not 5 <= len(content.strip()) <= 1500:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Отзыв должен содержать от 5 до 1500 символов.")
+                now = utc_timestamp()
+                db.book_reviews.update_one(
+                    {"book_id": book_id, "user_id": user["id"]},
+                    {"$set": {"content": content.strip(), "updated_at": now},
+                     "$setOnInsert": {"id": f"{book_id}:{user['id']}", "book_id": book_id, "user_id": user["id"], "created_at": now}},
+                    upsert=True,
+                )
+                return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
+            if method == "DELETE":
+                user = self.current_user_mongo(db, required=True)
+                result = db.book_reviews.delete_one({"book_id": book_id, "user_id": user["id"]})
+                return {"ok": True, "deleted": bool(result.deleted_count)}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
 
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
@@ -1811,6 +2610,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if method == "DELETE":
                 db.books.delete_one(selector)
                 db.book_ratings.delete_many({"book_id": book_id})
+                db.user_book_library.delete_many({"book_id": book_id})
+                db.bookmarks.delete_many({"book_id": book_id})
+                db.book_reviews.delete_many({"book_id": book_id})
                 return {"ok": True}, HTTPStatus.OK, []
             book = self.valid_book(self.read_json())
             document = self.mongo_book_document(user["id"], book)
@@ -1860,6 +2662,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.book_ratings.delete_many({"book_id": {"$in": owned_book_ids}})
             db.book_ratings.delete_many({"user_id": user["id"]})
             db.books.delete_many({"owner_id": user["id"]})
+            db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
+            db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
+            db.user_book_library.delete_many({"user_id": user["id"]})
+            db.bookmarks.delete_many({"user_id": user["id"]})
+            db.book_reviews.delete_many({"user_id": user["id"]})
             db.sessions.delete_many({"user_id": user["id"]})
             db.users.delete_one({"id": user["id"]})
             expired_cookie = self.cookie_headers("", 0)
@@ -2155,17 +2962,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
             members = list(db.game_participants.find({"game_id": game_id}).sort([("joined_at", DESCENDING), ("id", DESCENDING)]))
             characters = list(db.game_characters.find({"game_id": game_id}).sort([("level", DESCENDING), ("xp", DESCENDING), ("name", ASCENDING)]))
             sessions = list(db.game_sessions.find({"game_id": game_id}).sort([("created_at", DESCENDING), ("id", DESCENDING)]))
-            member_user_ids = list({int(member.get("user_id")) for member in members if member.get("user_id") is not None})
-            member_profiles = {
-                int(profile["id"]): {
-                    "display_name": profile.get("display_name") or "Участник Biblio",
-                    "avatar_url": profile.get("avatar_url") or "",
-                }
-                for profile in db.users.find(
-                    {"id": {"$in": member_user_ids}},
-                    {"id": 1, "display_name": 1, "avatar_url": 1},
-                )
-            }
             return {
                 "game": game_record_row({
                     "id": game["id"],
@@ -2177,10 +2973,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_mode": game.get("game_mode", "gm"),
                     "scenario_id": game.get("scenario_id", "ashfall"),
                     "story_state": game.get("story_state") or {},
+                    "combat": game.get("combat_state") or None,
                     "description": game.get("description", ""),
                     "access": game.get("access", "public"),
                     "join_code": game.get("join_code", ""),
-                    "combat_state": game.get("combat_state") or {},
                     "created_at": game.get("created_at", utc_timestamp()),
                     "updated_at": game.get("updated_at", utc_timestamp()),
                     "member_count": len(members),
@@ -2191,8 +2987,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "id": member.get("id"),
                         "game_id": member.get("game_id"),
                         "user_id": member.get("user_id"),
-                        "display_name": member_profiles.get(int(member.get("user_id") or 0), {}).get("display_name", "Участник Biblio"),
-                        "avatar_url": member_profiles.get(int(member.get("user_id") or 0), {}).get("avatar_url", ""),
                         "role": member.get("role", "player"),
                         "status": member.get("status", "active"),
                         "joined_at": member.get("joined_at"),
@@ -2212,8 +3006,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "id": member.get("id"),
                     "game_id": member.get("game_id"),
                     "user_id": member.get("user_id"),
-                    "display_name": member_profiles.get(int(member.get("user_id") or 0), {}).get("display_name", "Участник Biblio"),
-                    "avatar_url": member_profiles.get(int(member.get("user_id") or 0), {}).get("avatar_url", ""),
                     "role": member.get("role", "player"),
                     "status": member.get("status", "active"),
                     "joined_at": member.get("joined_at"),
@@ -2245,6 +3037,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_mode": game.get("game_mode", "gm"),
                     "scenario_id": game.get("scenario_id", "ashfall"),
                     "story_state": game.get("story_state") or {},
+                    "combat": game.get("combat_state") or None,
                     "description": game.get("description", ""),
                     "access": game.get("access", "public"),
                     "join_code": game.get("join_code", ""),
@@ -2419,8 +3212,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 refreshed = db.games.find_one({"id": game_id})
                 return {"game": game_record_row(refreshed, user_id=user["id"])}, HTTPStatus.OK, []
             if game_action_match.group(2) == "join":
-                if game["owner_id"] != user["id"] and not db.game_characters.find_one({"game_id": game_id, "user_id": user["id"]}):
-                    raise APIError(HTTPStatus.FORBIDDEN, "Сначала создай и сохрани персонажа, затем вступай в комнату.")
                 if db.game_participants.find_one({"game_id": game_id, "user_id": user["id"]}):
                     return {"ok": True, "joined": True}, HTTPStatus.OK, []
                 if game["access"] in {"private", "invite_only"}:
@@ -2449,7 +3240,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 return {"ok": True}, HTTPStatus.OK, []
             if game_action_match.group(2) in {"characters", "heroes"}:
                 if game["owner_id"] == user["id"] and game.get("game_mode", "gm") != "solo":
-                    raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в комнате с ведущим.")
+                    raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в своей комнате.")
+                participant = db.game_participants.find_one({"game_id": game_id, "user_id": user["id"]})
+                if participant is None:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Сначала вступи в комнату.")
                 payload = self.read_json()
                 name = self.valid_text(payload.get("name") or payload.get("hero_name"), "Имя героя", 1, 80)
                 race = validate_dnd_race(payload.get("race"))
@@ -2537,51 +3331,459 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        admin_result = dispatch_moderation_api(self, db, method, path, query, APIError, False)
+        if admin_result is not None: return admin_result
         if re.fullmatch(r"/api/games/\d+/story", path):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
-        if path.startswith("/api/photographers"):
-            return dispatch_photographers_api(self, db, method, path, query, APIError, False, lambda database, collection: None, utc_timestamp)
+        if method == "GET" and path == "/api/achievements":
+            user=self.current_user(db,required=True); uid=user["id"]; library=db.execute("SELECT book_id,status,chapter FROM user_book_library WHERE user_id=?",(uid,)).fetchall()
+            reading=[x for x in library if x["status"] in ("reading","completed")]; ids=[int(x["book_id"]) for x in reading]; genres=set()
+            if ids:
+             marks=",".join("?" for _ in ids); genres={x["genre"] for x in db.execute(f"SELECT DISTINCT genre FROM books WHERE id IN ({marks}) AND genre<>''",ids).fetchall()}
+            reviews=db.execute("SELECT content FROM book_reviews WHERE user_id=?",(uid,)).fetchall(); photos=db.execute("SELECT id FROM photographer_photos WHERE user_id=? AND status='published'",(uid,)).fetchall()
+            activity_dates=[x["activity_date"] for x in db.execute("SELECT activity_date FROM user_activity_days WHERE user_id=?",(uid,)).fetchall()]
+            active_days=len(activity_dates); active_streak=calculate_active_day_streak(activity_dates)
+            account_days=calculate_account_age_days(user["created_at"] if "created_at" in user.keys() else "")
+            pids=[int(x["id"]) for x in photos]; likes_received=0
+            if pids:
+             marks=",".join("?" for _ in pids); likes_received=db.execute(f"SELECT COUNT(*) n FROM photographer_likes WHERE photo_id IN ({marks})",pids).fetchone()["n"]
+            chess_played=db.execute("SELECT COUNT(*) n FROM chess_rooms WHERE status IN ('active','finished') AND (white_id=? OR black_id=?)",(uid,uid)).fetchone()["n"]; chess=db.execute("SELECT white_id,black_id,result FROM chess_rooms WHERE status='finished' AND (white_id=? OR black_id=?)",(uid,uid)).fetchall()
+            chess_wins=sum(1 for x in chess if (("белые" in str(x["result"]).lower() and x["white_id"]==uid) or ("чёрные" in str(x["result"]).lower() and x["black_id"]==uid)))
+            metrics={"account":1,"avatar":int(bool(user["avatar_url"] if "avatar_url" in user.keys() else "")),"bio":int(bool(str(user["bio"] if "bio" in user.keys() else "").strip())),
+             "library_books":len(library),"reading_books":sum(x["status"]=="reading" for x in library),"chapters_read":sum(max(0,int(x["chapter"]))+1 for x in reading),
+             "bookmarks":db.execute("SELECT COUNT(*) n FROM bookmarks WHERE user_id=?",(uid,)).fetchone()["n"],"ratings":db.execute("SELECT COUNT(*) n FROM book_ratings WHERE user_id=?",(uid,)).fetchone()["n"],
+             "reviews":len(reviews),"long_reviews":sum(len(x["content"])>=500 for x in reviews),"comments":db.execute("SELECT COUNT(*) n FROM photographer_comments WHERE user_id=?",(uid,)).fetchone()["n"],
+             "photo_likes_given":db.execute("SELECT COUNT(*) n FROM photographer_likes WHERE user_id=?",(uid,)).fetchone()["n"],"photos":len(photos),"photo_likes_received":likes_received,
+             "following":db.execute("SELECT COUNT(*) n FROM follows WHERE follower_id=?",(uid,)).fetchone()["n"],"followers":db.execute("SELECT COUNT(*) n FROM follows WHERE followed_id=?",(uid,)).fetchone()["n"],
+             "dnd_sessions":db.execute("SELECT COUNT(*) n FROM game_sessions WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_characters":db.execute("SELECT COUNT(*) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_level":db.execute("SELECT COALESCE(MAX(level),1) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],
+             "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
+             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
+            newly=[]
+            for item in ACHIEVEMENT_CATALOG:
+             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             cur=db.execute("INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,item["id"],utc_timestamp()))
+             if cur.rowcount: newly.append(item["id"]); metrics["unlocked_count"]+=1
+            rows=db.execute("SELECT achievement_id,unlocked_at FROM user_achievements WHERE user_id=?",(uid,)).fetchall(); unlocked={int(x["achievement_id"]):x["unlocked_at"] for x in rows}; achievements=[]
+            for item in ACHIEVEMENT_CATALOG:
+             available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
+             achievements.append({**item,"enabled":available,"current":current,"progress":100 if done else (min(100,int(current*100/target)) if available and target else None),"unlocked":done,"unlocked_at":unlocked.get(item["id"])})
+            return {"achievements":achievements,"newly_unlocked":newly,"summary":{"unlocked":len(unlocked),"total":len(ACHIEVEMENT_CATALOG),"points":sum(int(x["points"]) for x in ACHIEVEMENT_CATALOG if x["id"] in unlocked)}},HTTPStatus.OK,[]
 
+        if method == "GET" and path == "/api/authors":
+            rows = db.execute(
+                """
+                SELECT users.id, users.display_name, users.avatar_url, users.bio,
+                    COUNT(books.id) AS book_count,
+                    GROUP_CONCAT(DISTINCT TRIM(books.author)) AS author_names
+                FROM books
+                JOIN users ON users.id = books.owner_id
+                WHERE books.status = 'published' AND TRIM(books.author) <> ''
+                GROUP BY users.id
+                ORDER BY book_count DESC, users.display_name COLLATE NOCASE ASC
+                LIMIT 100
+                """
+            ).fetchall()
+            return {
+                "authors": [
+                    {
+                        **{key: row[key] for key in ("id", "display_name", "avatar_url", "bio", "book_count")},
+                        "author_names": sorted({
+                            name.strip() for name in (row["author_names"] or "").split(",")
+                            if name.strip()
+                        }),
+                    }
+                    for row in rows
+                ]
+            }, HTTPStatus.OK, []
+        if path.startswith("/api/photographers"):
+            return dispatch_photographers_api(
+                self, db, method, path, query, APIError, False,
+                lambda database, collection: None, utc_timestamp
+            )
         if method == "GET" and path == "/api/me":
             user = self.current_user(db)
             return {"user": public_user(user) if user else None}, HTTPStatus.OK, []
 
-        if path == "/api/reader-library":
+        if method == "GET" and path == "/api/library":
             user = self.current_user(db, required=True)
-            if method == "GET":
-                stored = db.execute(
-                    "SELECT favorites_json, favorites_updated_at, reading_json FROM reader_library_state WHERE user_id = ?",
-                    (user["id"],),
-                ).fetchone()
-                return {
-                    "favorites": json.loads(stored["favorites_json"]) if stored else [],
-                    "favorites_updated_at": stored["favorites_updated_at"] if stored else "",
-                    "reading_state": json.loads(stored["reading_json"]) if stored else {},
-                }, HTTPStatus.OK, []
-            if method == "PUT":
-                state = normalize_reader_library_state(self.read_json())
-                db.execute(
-                    """
-                    INSERT INTO reader_library_state (user_id, favorites_json, favorites_updated_at, reading_json, updated_at)
-                    VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-                    ON CONFLICT(user_id) DO UPDATE SET
-                        favorites_json = excluded.favorites_json,
-                        favorites_updated_at = excluded.favorites_updated_at,
-                        reading_json = excluded.reading_json,
-                        updated_at = excluded.updated_at
-                    """,
-                    (user["id"], json.dumps(state["favorites"]), state["favorites_updated_at"], json.dumps(state["reading_state"])),
-                )
-                return {"ok": True}, HTTPStatus.OK, []
-            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
-
-        if method == "GET" and path == "/api/authors":
-            authors = db.execute(
-                "SELECT author AS name, COUNT(*) AS book_count FROM books WHERE status='published' AND TRIM(author)<>'' GROUP BY author ORDER BY book_count DESC, author COLLATE NOCASE ASC LIMIT 100"
+            rows = db.execute(
+                """
+                SELECT book_id, status, chapter, is_favorite, updated_at
+                FROM user_book_library WHERE user_id = ? ORDER BY updated_at DESC
+                """,
+                (user["id"],),
             ).fetchall()
-            return {"authors": [dict(item) for item in authors]}, HTTPStatus.OK, []
+            return {"items": [{
+                "book_id": row["book_id"],
+                "status": row["status"],
+                "chapter": row["chapter"],
+                "is_favorite": bool(row["is_favorite"]),
+                "updated_at": row["updated_at"],
+            } for row in rows]}, HTTPStatus.OK, []
+
+        library_item_match = re.fullmatch(r"/api/library/(\d+)", path)
+        if library_item_match and method in ("PUT", "DELETE"):
+            user = self.current_user(db, required=True)
+            book_id = int(library_item_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "DELETE":
+                db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
+                return {"ok": True}, HTTPStatus.OK, []
+            data = self.read_json()
+            status = data.get("status", "none")
+            chapter = data.get("chapter", 0)
+            favorite = data.get("is_favorite", False)
+            if status not in ("reading", "completed", "none"):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный статус чтения.")
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter <= 10000:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный номер главы.")
+            if not isinstance(favorite, bool):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Признак избранного должен быть логическим.")
+            if status == "none" and not favorite:
+                db.execute("DELETE FROM user_book_library WHERE user_id = ? AND book_id = ?", selector)
+                return {"ok": True, "deleted": True}, HTTPStatus.OK, []
+            now = utc_timestamp()
+            db.execute(
+                """
+                INSERT INTO user_book_library (user_id, book_id, status, chapter, is_favorite, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, book_id) DO UPDATE SET
+                    status = excluded.status,
+                    chapter = excluded.chapter,
+                    is_favorite = excluded.is_favorite,
+                    updated_at = excluded.updated_at
+                """,
+                (*selector, status, chapter, int(favorite), now),
+            )
+            return {"item": {
+                "book_id": book_id,
+                "status": status,
+                "chapter": chapter,
+                "is_favorite": favorite,
+                "updated_at": now,
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/users":
+            viewer = self.current_user(db)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["24"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            search = (query.get("q") or [""])[0].strip()[:80]
+            # SQLite LIKE/NOCASE does not case-fold Cyrillic. Filter normalized
+            # names in Python so suggestions work regardless of letter case.
+            if search:
+                needle = search.casefold()
+                candidates = db.execute(
+                    "SELECT id, display_name, bio FROM users ORDER BY created_at DESC, id DESC"
+                ).fetchall()
+                matched_ids = [
+                    person["id"] for person in candidates
+                    if needle in str(person["display_name"] or "").casefold()
+                    or needle in str(person["bio"] or "").casefold()
+                    or (search.isdigit() and str(person["id"]) == search)
+                ]
+                total = len(matched_ids)
+                page_ids = matched_ids[offset:offset + limit]
+                if page_ids:
+                    placeholders = ",".join("?" for _ in page_ids)
+                    people = db.execute(
+                        f"""
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url,
+                            (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
+                            (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
+                            EXISTS(
+                                SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
+                            ) AS is_following
+                        FROM users WHERE users.id IN ({placeholders})
+                        ORDER BY users.created_at DESC, users.id DESC
+                        """,
+                        ((viewer["id"] if viewer else -1), *page_ids),
+                    ).fetchall()
+                else:
+                    people = []
+            else:
+                total = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
+                people = db.execute(
+                    """
+                    SELECT users.id, users.display_name, users.bio, users.avatar_url,
+                        (SELECT COUNT(*) FROM follows WHERE followed_id = users.id) AS followers_count,
+                        (SELECT COUNT(*) FROM follows WHERE follower_id = users.id) AS following_count,
+                        EXISTS(
+                            SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = users.id
+                        ) AS is_following
+                    FROM users
+                    ORDER BY users.created_at DESC, users.id DESC LIMIT ? OFFSET ?
+                    """,
+                    ((viewer["id"] if viewer else -1), limit, offset),
+                ).fetchall()
+            users = [{
+                "id": person["id"],
+                "display_name": person["display_name"],
+                "bio": person["bio"] if "bio" in person.keys() else "",
+                "avatar_url": person["avatar_url"] if "avatar_url" in person.keys() else "",
+                "followers_count": person["followers_count"],
+                "following_count": person["following_count"],
+                "is_following": bool(person["is_following"]),
+                "is_self": bool(viewer and viewer["id"] == person["id"]),
+            } for person in people]
+            return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        social_match = re.fullmatch(r"/api/users/(\d+)(?:/(followers|following|follow))?", path)
+        if social_match:
+            target_id = int(social_match.group(1))
+            action = social_match.group(2)
+            viewer = self.current_user(db, required=method in ("POST", "DELETE"))
+            target = db.execute("SELECT * FROM users WHERE id = ?", (target_id,)).fetchone()
+            if target is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if action == "follow" and method in ("POST", "DELETE"):
+                if viewer["id"] == target_id:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя подписаться на собственный профиль.")
+                selector = (viewer["id"], target_id)
+                if method == "POST":
+                    cursor = db.execute(
+                        "INSERT OR IGNORE INTO follows (follower_id, followed_id) VALUES (?, ?)",
+                        selector,
+                    )
+                    if cursor.rowcount:
+                        db.execute(
+                            "INSERT INTO notifications (recipient_id, actor_id, type, target_id) VALUES (?, ?, 'new_follower', ?)",
+                            (target_id, viewer["id"], viewer["id"]),
+                        )
+                else:
+                    db.execute("DELETE FROM follows WHERE follower_id = ? AND followed_id = ?", selector)
+                count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?", (target_id,)).fetchone()["total"]
+                return {"following": method == "POST", "followers_count": count}, HTTPStatus.OK, []
+            if method != "GET":
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            if action in ("followers", "following"):
+                try:
+                    limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                    offset = max(0, int((query.get("offset") or ["0"])[0]))
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+                if action == "followers":
+                    sql = """
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url, follows.created_at AS followed_at
+                        FROM follows JOIN users ON users.id = follows.follower_id
+                        WHERE follows.followed_id = ?
+                        ORDER BY follows.created_at DESC LIMIT ? OFFSET ?
+                    """
+                    count_sql = "SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?"
+                else:
+                    sql = """
+                        SELECT users.id, users.display_name, users.bio, users.avatar_url, follows.created_at AS followed_at
+                        FROM follows JOIN users ON users.id = follows.followed_id
+                        WHERE follows.follower_id = ?
+                        ORDER BY follows.created_at DESC LIMIT ? OFFSET ?
+                    """
+                    count_sql = "SELECT COUNT(*) AS total FROM follows WHERE follower_id = ?"
+                people = db.execute(sql, (target_id, limit, offset)).fetchall()
+                total = db.execute(count_sql, (target_id,)).fetchone()["total"]
+                return {"users": [dict(person) for person in people], "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+            viewer_id = viewer["id"] if viewer else None
+            followers_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE followed_id = ?", (target_id,)).fetchone()["total"]
+            following_count = db.execute("SELECT COUNT(*) AS total FROM follows WHERE follower_id = ?", (target_id,)).fetchone()["total"]
+            published_books = [
+                dict(book) for book in db.execute(
+                    """
+                    SELECT id, title, author, genre, description, age_rating, page_count, updated_at
+                    FROM books
+                    WHERE owner_id = ? AND status = 'published'
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT 24
+                    """,
+                    (target_id,),
+                ).fetchall()
+            ]
+            books_count = db.execute("SELECT COUNT(*) AS total FROM books WHERE owner_id = ? AND status = 'published'", (target_id,)).fetchone()["total"]
+            is_following = bool(viewer_id and db.execute(
+                "SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?", (viewer_id, target_id)
+            ).fetchone())
+            return {"user": {
+                "id": target_id,
+                "display_name": target["display_name"],
+                "bio": target["bio"] if "bio" in target.keys() else "",
+                "avatar_url": target["avatar_url"] if "avatar_url" in target.keys() else "",
+                "created_at": target["created_at"],
+                "followers_count": followers_count,
+                "following_count": following_count,
+                "books_count": books_count,
+                "books": published_books,
+                "is_following": is_following,
+                "is_self": viewer_id == target_id,
+            }}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/feed":
+            viewer = self.current_user(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
+            rows = db.execute(
+                """
+                SELECT books.id, books.title, books.author, books.description, books.genre,
+                    books.age_rating, books.created_at, users.id AS user_id,
+                    users.display_name, users.avatar_url
+                FROM follows
+                JOIN books ON books.owner_id = follows.followed_id
+                JOIN users ON users.id = follows.followed_id
+                WHERE follows.follower_id = ? AND books.status = 'published'
+                ORDER BY books.created_at DESC, books.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (viewer["id"], limit, offset),
+            ).fetchall()
+            total = db.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM follows JOIN books ON books.owner_id = follows.followed_id
+                WHERE follows.follower_id = ? AND books.status = 'published'
+                """,
+                (viewer["id"],),
+            ).fetchone()["total"]
+            items = [{
+                "type": "book_published",
+                "created_at": row["created_at"],
+                "book": {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "author": row["author"],
+                    "description": row["description"],
+                    "genre": row["genre"],
+                    "age_rating": row["age_rating"],
+                },
+                "user": {
+                    "id": row["user_id"],
+                    "display_name": row["display_name"],
+                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                },
+            } for row in rows]
+            return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "POST" and path == "/api/notifications/read":
+            viewer = self.current_user(db, required=True)
+            cursor = db.execute(
+                "UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL",
+                (utc_timestamp(), viewer["id"]),
+            )
+            return {"ok": True, "marked_read": cursor.rowcount}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/notifications":
+            viewer = self.current_user(db, required=True)
+            try:
+                limit = min(50, max(1, int((query.get("limit") or ["20"])[0])))
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка.")
+            rows = db.execute(
+                """
+                SELECT notifications.id, notifications.type, notifications.created_at,
+                    notifications.read_at, users.id AS actor_id, users.display_name, users.avatar_url
+                FROM notifications JOIN users ON users.id = notifications.actor_id
+                WHERE notifications.recipient_id = ?
+                ORDER BY notifications.created_at DESC LIMIT ? OFFSET ?
+                """,
+                (viewer["id"], limit, offset),
+            ).fetchall()
+            total = db.execute("SELECT COUNT(*) AS total FROM notifications WHERE recipient_id = ?", (viewer["id"],)).fetchone()["total"]
+            unread = db.execute("SELECT COUNT(*) AS total FROM notifications WHERE recipient_id = ? AND read_at IS NULL", (viewer["id"],)).fetchone()["total"]
+            notifications = [{
+                "id": row["id"],
+                "type": row["type"],
+                "created_at": row["created_at"],
+                "read_at": row["read_at"],
+                "actor": {
+                    "id": row["actor_id"],
+                    "display_name": row["display_name"],
+                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                },
+            } for row in rows]
+            return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/stats":
+            user = self.current_user(db, required=True)
+            row = db.execute(
+                """
+                SELECT COUNT(*) AS books_in_library,
+                       SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_books,
+                       SUM(CASE WHEN status = 'reading' THEN 1 ELSE 0 END) AS reading_books,
+                       SUM(CASE WHEN is_favorite = 1 THEN 1 ELSE 0 END) AS favorite_books,
+                       SUM(CASE WHEN status IN ('reading', 'completed') THEN chapter + 1 ELSE 0 END) AS chapters_read
+                FROM user_book_library WHERE user_id = ?
+                """,
+                (user["id"],),
+            ).fetchone()
+            return {key: int(row[key] or 0) for key in ("books_in_library", "completed_books", "reading_books", "favorite_books", "chapters_read")}, HTTPStatus.OK, []
+
+        if method == "GET" and path == "/api/reading/recommendations":
+            user = self.current_user(db, required=True)
+            library = db.execute(
+                "SELECT book_id, status, is_favorite FROM user_book_library WHERE user_id = ?",
+                (user["id"],),
+            ).fetchall()
+            saved_ids = {int(item["book_id"]) for item in library}
+            genre_weights, tag_weights = {}, {}
+            for item in library:
+                if item["status"] not in ("reading", "completed") and not item["is_favorite"]:
+                    continue
+                book = db.execute("SELECT genre, tags FROM books WHERE id = ?", (item["book_id"],)).fetchone()
+                if not book:
+                    continue
+                if book["genre"]:
+                    genre_weights[book["genre"]] = genre_weights.get(book["genre"], 0) + (2 if item["status"] == "completed" else 1)
+                try:
+                    tags = json.loads(book["tags"] or "[]")
+                except (TypeError, ValueError):
+                    tags = []
+                for tag in tags if isinstance(tags, list) else []:
+                    tag_weights[tag] = tag_weights.get(tag, 0) + 1
+            candidates = db.execute(
+                """
+                SELECT books.id, books.title, books.author, books.genre, books.description,
+                       books.tags, books.page_count,
+                       COALESCE(ratings.rating, 0) AS rating,
+                       COALESCE(ratings.rating_count, 0) AS rating_count
+                FROM books
+                LEFT JOIN (
+                    SELECT book_id, ROUND(AVG(rating), 1) AS rating, COUNT(*) AS rating_count
+                    FROM book_ratings GROUP BY book_id
+                ) AS ratings ON ratings.book_id = books.id
+                WHERE books.status = 'published'
+                ORDER BY rating DESC, rating_count DESC
+                LIMIT 300
+                """
+            ).fetchall()
+            ranked = []
+            for book in candidates:
+                if int(book["id"]) in saved_ids:
+                    continue
+                try:
+                    tags = json.loads(book["tags"] or "[]")
+                except (TypeError, ValueError):
+                    tags = []
+                score = genre_weights.get(book["genre"], 0) * 2
+                score += sum(tag_weights.get(tag, 0) for tag in tags if isinstance(tags, list))
+                score += min(float(book["rating"] or 0), 5) * 0.15
+                ranked.append((score, book))
+            ranked.sort(key=lambda pair: (pair[0], pair[1]["rating"] or 0, pair[1]["rating_count"] or 0), reverse=True)
+            return {"books": [{
+                "id": book["id"], "title": book["title"], "author": book["author"],
+                "genre": book["genre"], "description": book["description"],
+                "rating": round(float(book["rating"] or 0), 1),
+                "rating_count": int(book["rating_count"] or 0),
+                "page_count": int(book["page_count"] or 0),
+            } for score, book in ranked[:8] if score > 0]}, HTTPStatus.OK, []
 
         if method == "GET" and path == "/api/stats":
             count = db.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
@@ -2619,6 +3821,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             where_sql = " AND ".join(conditions)
             total = db.execute(f"SELECT COUNT(*) AS total FROM books WHERE {where_sql}", params).fetchone()["total"]
             offset = (page - 1) * limit
+            genre_rows = db.execute(
+                "SELECT genre, COUNT(*) AS count FROM books WHERE status = 'published' GROUP BY genre"
+            ).fetchall()
+            genre_counts = {row["genre"]: row["count"] for row in genre_rows if row["genre"]}
             rows = db.execute(
                 """
                 WITH rating_stats AS (
@@ -2650,6 +3856,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "limit": limit,
                 "total": total,
                 "pages": max(1, (total + limit - 1) // limit),
+                "genre_counts": genre_counts,
             }, HTTPStatus.OK, []
 
         book_match = re.fullmatch(r"/api/books/(\d+)", path)
@@ -2676,6 +3883,107 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 row = dict(row)
                 row["user_rating"] = own_rating["rating"] if own_rating else 0
             return {"book": book_record(db, row, include_chapters=True)}, HTTPStatus.OK, []
+
+        bookmark_match = re.fullmatch(r"/api/books/(\d+)/bookmarks", path)
+        if bookmark_match:
+            user = self.current_user(db, required=True)
+            book_id = int(bookmark_match.group(1))
+            book = db.execute(
+                "SELECT id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            selector = (user["id"], book_id)
+            if method == "GET":
+                rows = db.execute(
+                    """
+                    SELECT chapter, note, created_at, updated_at FROM bookmarks
+                    WHERE user_id = ? AND book_id = ? ORDER BY chapter ASC
+                    """,
+                    selector,
+                ).fetchall()
+                return {"bookmarks": [dict(row) for row in rows]}, HTTPStatus.OK, []
+            if method not in ("POST", "DELETE"):
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            data = self.read_json()
+            chapter = data.get("chapter")
+            chapter_count = db.execute("SELECT COUNT(*) AS total FROM chapters WHERE book_id = ?", (book_id,)).fetchone()["total"]
+            if isinstance(chapter, bool) or not isinstance(chapter, int) or not 0 <= chapter < chapter_count:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Выбрана некорректная глава.")
+            bookmark_selector = (*selector, chapter)
+            if method == "DELETE":
+                db.execute(
+                    "DELETE FROM bookmarks WHERE user_id = ? AND book_id = ? AND chapter = ?",
+                    bookmark_selector,
+                )
+                return {"ok": True}, HTTPStatus.OK, []
+            note = data.get("note", "")
+            if not isinstance(note, str) or len(note) > 300:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Заметка должна быть не длиннее 300 символов.")
+            now = utc_timestamp()
+            db.execute(
+                """
+                INSERT INTO bookmarks (user_id, book_id, chapter, note, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, book_id, chapter) DO UPDATE SET
+                    note = excluded.note, updated_at = excluded.updated_at
+                """,
+                (*bookmark_selector, note.strip(), now, now),
+            )
+            return {"bookmark": {"chapter": chapter, "note": note.strip(), "created_at": now, "updated_at": now}}, HTTPStatus.OK, []
+
+        review_match = re.fullmatch(r"/api/books/(\d+)/reviews", path)
+        if review_match:
+            book_id = int(review_match.group(1))
+            book = db.execute(
+                "SELECT owner_id FROM books WHERE id = ? AND status = 'published'", (book_id,)
+            ).fetchone()
+            if book is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Книга не найдена в каталоге.")
+            if method == "GET":
+                viewer = self.current_user(db)
+                rows = db.execute(
+                    """
+                    SELECT reviews.id, reviews.user_id, reviews.content, reviews.created_at, reviews.updated_at,
+                           users.display_name
+                    FROM book_reviews AS reviews
+                    JOIN users ON users.id = reviews.user_id
+                    WHERE reviews.book_id = ?
+                    ORDER BY reviews.created_at DESC, reviews.id DESC LIMIT 50
+                    """,
+                    (book_id,),
+                ).fetchall()
+                serialized = [{
+                    "id": row["id"], "content": row["content"],
+                    "created_at": row["created_at"], "updated_at": row["updated_at"],
+                    "author": {"id": row["user_id"], "display_name": row["display_name"], "avatar_url": ""},
+                } for row in rows]
+                mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
+                total = db.execute("SELECT COUNT(*) AS total FROM book_reviews WHERE book_id = ?", (book_id,)).fetchone()["total"]
+                return {"reviews": serialized, "total": total, "my_review": mine}, HTTPStatus.OK, []
+            if method == "POST":
+                user = self.current_user(db, required=True)
+                if book["owner_id"] == user["id"]:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Автор не может оставлять отзыв на собственную книгу.")
+                content = self.read_json().get("content")
+                if not isinstance(content, str) or not 5 <= len(content.strip()) <= 1500:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Отзыв должен содержать от 5 до 1500 символов.")
+                now = utc_timestamp()
+                db.execute(
+                    """
+                    INSERT INTO book_reviews (book_id, user_id, content, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(book_id, user_id) DO UPDATE SET
+                        content = excluded.content, updated_at = excluded.updated_at
+                    """,
+                    (book_id, user["id"], content.strip(), now, now),
+                )
+                return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
+            if method == "DELETE":
+                user = self.current_user(db, required=True)
+                cursor = db.execute("DELETE FROM book_reviews WHERE book_id = ? AND user_id = ?", (book_id, user["id"]))
+                return {"ok": True, "deleted": cursor.rowcount > 0}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
 
         rating_match = re.fullmatch(r"/api/books/(\d+)/rating", path)
         if method == "POST" and rating_match:
@@ -3218,9 +4526,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "title": game["title"] or game["name"],
                 "room_name": game["room_name"] or game["name"],
                 "catalog_game_slug": game["catalog_game_slug"],
-                "game_mode": game["game_mode"],
-                "scenario_id": game["scenario_id"],
-                "story_state": json.loads(game["story_state"] or "{}"),
+                "game_mode": game["game_mode"] or "gm",
+                "scenario_id": game["scenario_id"] or "ashfall",
+                "story_state": game["story_state"] or "{}",
+                "combat": game["combat_state"] or None,
                 "description": game["description"],
                 "access": game["access"],
                 "join_code": game["join_code"],
@@ -3286,7 +4595,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "catalog_game_slug": game["catalog_game_slug"],
                 "game_mode": game["game_mode"],
                 "scenario_id": game["scenario_id"],
-                "story_state": json.loads(game["story_state"] or "{}"),
+                "story_state": game["story_state"],
                 "description": game["description"],
                 "access": game["access"],
                 "join_code": game["join_code"],
@@ -3335,7 +4644,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "catalog_game_slug": game["catalog_game_slug"],
                 "game_mode": game["game_mode"],
                 "scenario_id": game["scenario_id"],
-                "story_state": json.loads(game["story_state"] or "{}"),
+                "story_state": game["story_state"],
                 "description": game["description"],
                 "access": game["access"],
                 "join_code": game["join_code"],
@@ -3450,11 +4759,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "is_owner": True,
                 }, user_id=user["id"])}, HTTPStatus.OK, []
             if action == "join":
-                if game["owner_id"] != user["id"] and db.execute(
-                    "SELECT 1 FROM game_characters WHERE game_id = ? AND user_id = ?",
-                    (game_id, user["id"]),
-                ).fetchone() is None:
-                    raise APIError(HTTPStatus.FORBIDDEN, "Сначала создай и сохрани персонажа, затем вступай в комнату.")
                 existing = db.execute(
                     "SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?",
                     (game_id, user["id"]),
@@ -3494,7 +4798,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 return {"ok": True}, HTTPStatus.OK, []
             if action in {"characters", "heroes"}:
                 if game["owner_id"] == user["id"] and game["game_mode"] != "solo":
-                    raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в комнате с ведущим.")
+                    raise APIError(HTTPStatus.FORBIDDEN, "Ведущий не создаёт персонажа в своей комнате.")
+                participant = db.execute(
+                    "SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?",
+                    (game_id, user["id"]),
+                ).fetchone()
+                if participant is None:
+                    raise APIError(HTTPStatus.FORBIDDEN, "Сначала вступи в комнату.")
                 payload = self.read_json()
                 name = self.valid_text(payload.get("name") or payload.get("hero_name"), "Имя героя", 1, 80)
                 race = validate_dnd_race(payload.get("race"))
@@ -3738,13 +5048,19 @@ class BiblioHandler(BaseHTTPRequestHandler):
             path.rstrip("/") in {
                 "/catalog",
                 "/authors",
-                "/photographers",
                 "/club",
                 "/games",
                 "/library",
                 "/settings",
+                "/community",
+                "/photographers",
+                "/photographers/create",
+                "/admin",
+                "/search",
+                "/achievements",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
+            or re.fullmatch(r"/users/\d+/?", path)
         ):
             candidate = ROOT / "index.html"
         if not candidate.is_relative_to(ROOT) or not candidate.is_file():
@@ -3762,45 +5078,20 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ".js": "text/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
         }.get(candidate.suffix, "application/octet-stream")
-        stat = candidate.stat()
-        cache_key = (str(candidate), stat.st_mtime_ns)
-        body = _cached_static_body(*cache_key)
+        body = candidate.read_bytes()
         request_query = urlsplit(request_path).query
         is_versioned_asset = candidate.suffix in {".css", ".js", ".svg"} and bool(
             re.search(r"(?:^|&)v=[A-Za-z0-9._-]+(?:&|$)", request_query)
         )
-        compressible = candidate.suffix in {".html", ".css", ".js", ".svg"}
-        content_encoding = ""
-        if compressible:
-            accepted = False
-            for item in self.headers.get("Accept-Encoding", "").lower().split(","):
-                parts = [part.strip() for part in item.split(";")]
-                if parts[0] == "gzip":
-                    quality = next((part[2:] for part in parts[1:] if part.startswith("q=")), "1")
-                    try:
-                        accepted = float(quality) > 0
-                    except ValueError:
-                        accepted = False
-                    break
-            if accepted and len(body) >= 1024:
-                body = _cached_gzip_static_body(*cache_key)
-                content_encoding = "gzip"
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
-        if compressible:
-            self.send_header("Vary", "Accept-Encoding")
-        if content_encoding:
-            self.send_header("Content-Encoding", content_encoding)
         self.send_header("Content-Length", str(len(body)))
         self.send_header(
             "Cache-Control",
             "public, max-age=31536000, immutable" if is_versioned_asset else "no-cache",
         )
         self.end_headers()
-        if not getattr(self, "_head_request", False):
-            self.wfile.write(body)
-
-
+        self.wfile.write(body)
 
 
 def main():

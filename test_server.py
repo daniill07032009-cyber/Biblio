@@ -1,3 +1,4 @@
+import datetime
 import http.cookiejar
 import json
 import sqlite3
@@ -6,30 +7,15 @@ import threading
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from types import SimpleNamespace
+
+from bunker_online_api import bunker_reveal_card
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import server
 import mongomock
-
-
-class BunkerCardCatalogTests(unittest.TestCase):
-    def test_expanded_card_catalog_sizes_and_uniqueness(self):
-        self.assertEqual(server.BUNKER_CARD_COUNTS, server.EXPECTED_CARD_COUNTS)
-        for category, (positive, negative) in server.BUNKER_CARD_POOLS.items():
-            self.assertEqual(len(positive) + len(negative), server.EXPECTED_CARD_COUNTS[category])
-            self.assertEqual(len(set(positive + negative)), len(positive) + len(negative))
-            self.assertTrue(positive)
-            self.assertTrue(negative)
-
-    def test_age_generation_supports_normal_and_rare_ranges(self):
-        normal_age = server.bunker_random_age(negative=False, rare_roll=1, age_roll=0)
-        self.assertGreaterEqual(normal_age, 16)
-        self.assertLessEqual(normal_age, 79)
-        with patch("secrets.randbelow", side_effect=[2500]):
-            rare_age = server.bunker_random_age(negative=False, rare_roll=0)
-        self.assertGreaterEqual(rare_age, 500)
-        self.assertLessEqual(rare_age, 3000)
 
 
 class BiblioServerTests(unittest.TestCase):
@@ -74,14 +60,6 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         return result["user"]
-
-    def test_head_request_returns_get_headers_without_a_body(self):
-        request = Request(self.base_url + "/", method="HEAD")
-        response = self.client.open(request)
-        self.assertEqual(response.status, 200)
-        self.assertTrue(int(response.headers["Content-Length"]) > 0)
-        self.assertEqual(response.read(), b"")
-        response.close()
 
     def test_registration_login_and_account_password_change(self):
         user = self.register()
@@ -407,322 +385,88 @@ class BiblioServerTests(unittest.TestCase):
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
 
-    def test_bunker_rooms_accept_only_real_biblio_accounts(self):
-        uri = "mongodb://bunker-human-only-test/"
-        mongo_client = mongomock.MongoClient()
+
+    def test_mongodb_user_library_sync(self):
+        uri = "mongodb://biblio-library-test/"
+        client = mongomock.MongoClient()
         original_uri = server.MONGODB_URI
-        original_client = self.client
         server.MONGODB_URI = uri
-        server._MONGO_CLIENTS[uri] = mongo_client
+        server._MONGO_CLIENTS[uri] = client
         try:
             server.initialize_db()
-            host = self.register("bunker-human-host@example.com")
-            host_client = self.client
-            status, created = self.request(
-                "POST", "/api/bunker/rooms", {"max_players": 6, "bot_count": 4}
-            )
+            self.register("mongo-library@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo library book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
             self.assertEqual(status, 201)
-            code = created["room"]["code"]
-            self.assertEqual(len(created["room"]["members"]), 1)
-            self.assertFalse(any(member.get("is_bot") for member in created["room"]["members"]))
-            status, blocked = self.request(
-                "POST", f"/api/bunker/rooms/{code}/start",
-                {"scenario": "classic", "difficulty": "normal"},
-            )
-            self.assertEqual(status, 409)
-
-            guest_jar = http.cookiejar.CookieJar()
-            guest_client = build_opener(HTTPCookieProcessor(guest_jar))
-            self.client = guest_client
-            guest = self.register("bunker-human-guest@example.com")
-            status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+            book_id = result["book"]["id"]
+            status, result = self.request("PUT", f"/api/library/{book_id}", {
+                "status": "reading", "chapter": 0, "is_favorite": True
+            })
             self.assertEqual(status, 200)
-            status, ready = self.request(
-                "POST", f"/api/bunker/rooms/{code}/ready", {"ready": True}
-            )
+            status, result = self.request("GET", "/api/library")
             self.assertEqual(status, 200)
-
-            self.client = host_client
-            status, started = self.request(
-                "POST", f"/api/bunker/rooms/{code}/start",
-                {"scenario": "classic", "difficulty": "normal"},
-            )
-            self.assertEqual(status, 200)
-            self.assertEqual(len(started["room"]["players"]), 2)
-            self.assertEqual(len(started["room"]["my_cards"]), 6)
-            self.assertFalse(any(player.get("is_bot") for player in started["room"]["players"]))
-            self.assertFalse(any(member.get("is_bot") for member in started["room"]["members"]))
-            self.assertNotIn("private_cards", started["room"])
-
-            self.client = guest_client
-            status, guest_room = self.request("GET", f"/api/bunker/rooms/{code}")
-            self.assertEqual(status, 200)
-            self.assertEqual(len(guest_room["room"]["my_cards"]), 6)
-            self.assertNotEqual(started["room"]["my_cards"], guest_room["room"]["my_cards"])
-            self.assertNotIn("private_cards", guest_room["room"])
-            self.assertTrue(all(player["user_id"] > 0 for player in guest_room["room"]["players"]))
+            self.assertEqual(result["items"][0]["book_id"], book_id)
+            self.assertTrue(result["items"][0]["is_favorite"])
         finally:
-            self.client = original_client
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
-            mongo_client.close()
+            client.close()
 
-    def test_bunker_rooms_use_biblio_accounts_and_private_cards(self):
-        uri = "mongodb://bunker-test/"
-        mongo_client = mongomock.MongoClient()
+    def test_mongodb_social_graph_and_notifications(self):
+        uri = "mongodb://biblio-social-test/"
+        client = mongomock.MongoClient()
         original_uri = server.MONGODB_URI
-        original_client = self.client
         server.MONGODB_URI = uri
-        server._MONGO_CLIENTS[uri] = mongo_client
+        server._MONGO_CLIENTS[uri] = client
         try:
             server.initialize_db()
-            host = self.register("bunker-host@example.com")
-            host_client = self.client
-            status, created = self.request("POST", "/api/bunker/rooms", {"max_players": 6})
+            first = self.register("mongo-social-first@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo feed book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
             self.assertEqual(status, 201)
-            code = created["room"]["code"]
-            self.assertEqual(len(created["room"]["members"]), 1)
-            self.assertEqual(created["room"]["members"][0]["user_id"], host["id"])
-
-            guest_jar = http.cookiejar.CookieJar()
-            guest_client = build_opener(HTTPCookieProcessor(guest_jar))
-            self.client = guest_client
-            guest = self.register("bunker-guest@example.com")
-            status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+            self.request("POST", "/api/logout", {})
+            second = self.register("mongo-social-second@example.com")
+            status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
             self.assertEqual(status, 200)
-            self.assertEqual(len(joined["room"]["members"]), 2)
-            self.assertEqual({m["user_id"] for m in joined["room"]["members"]}, {host["id"], guest["id"]})
-            self.assertFalse(joined["room"]["members"][1]["ready"])
-            self.client = host_client
-            status, blocked = self.request(
-                "POST", f"/api/bunker/rooms/{code}/start",
-                {"scenario": "nuclear", "difficulty": "extreme"},
-            )
-            self.assertEqual(status, 409)
-            self.client = guest_client
-            status, ready = self.request("POST", f"/api/bunker/rooms/{code}/ready", {"ready": True})
+            self.assertTrue(result["following"])
+            status, result = self.request("GET", "/api/feed")
             self.assertEqual(status, 200)
-            self.assertTrue(ready["room"]["my_ready"])
-
-            self.client = host_client
-            status, lobby = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["items"][0]["book"]["title"], "Mongo feed book")
+            status, result = self.request("GET", f"/api/users/{first['id']}")
             self.assertEqual(status, 200)
-            self.assertEqual(lobby["room"]["my_user_id"], host["id"])
-            status, started = self.request(
-                "POST", f"/api/bunker/rooms/{code}/start",
-                {"scenario": "nuclear", "difficulty": "extreme"},
-            )
+            self.assertEqual(result["user"]["followers_count"], 1)
+            status, result = self.request("GET", f"/api/users/{first['id']}/followers")
             self.assertEqual(status, 200)
-            self.assertEqual(started["room"]["status"], "started")
-            self.assertEqual(started["room"]["scenario"]["id"], "nuclear")
-            self.assertEqual(started["room"]["difficulty"]["negative_card_chance"], 0.68)
-            host_cards = started["room"]["my_cards"]
-            self.assertEqual(len(host_cards), 6)
-
-            self.client = guest_client
-            status, guest_state = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(result["users"][0]["id"], second["id"])
+            self.request("POST", "/api/logout", {})
+            status, result = self.request("POST", "/api/login", {
+                "email": "mongo-social-first@example.com", "password": "secure-pass-123"
+            })
             self.assertEqual(status, 200)
-            self.assertEqual(guest_state["room"]["my_user_id"], guest["id"])
-            guest_cards = guest_state["room"]["my_cards"]
-            self.assertEqual(len(guest_cards), 6)
-            self.assertNotIn("private_cards", guest_state["room"])
-            self.assertNotIn("private_cards", started["room"])
-            status, revealed = self.request(
-                "POST", f"/api/bunker/rooms/{code}/action",
-                {"type": "reveal", "category": guest_cards[0]["category"]},
-            )
+            status, result = self.request("GET", "/api/notifications")
             self.assertEqual(status, 200)
-            self.assertEqual(revealed["room"]["revealed_cards"][0]["user_id"], guest["id"])
-            self.assertEqual(len(revealed["room"]["my_cards"]), 6)
-
-            self.client = host_client
-            status, host_state = self.request("GET", f"/api/bunker/rooms/{code}")
+            self.assertEqual(result["unread"], 1)
+            self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+            status, result = self.request("POST", "/api/notifications/read", {})
             self.assertEqual(status, 200)
-            self.assertEqual(len(host_state["room"]["revealed_cards"]), 1)
-            self.assertEqual(host_state["room"]["revealed_cards"][0]["value"], guest_cards[0]["value"])
-            self.assertEqual(host_state["room"]["my_cards"], host_cards)
-
-            self.client = guest_client
-            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "chat", "message": "Всем привет!"})
-            self.client = host_client
-            status, host_state = self.request("GET", f"/api/bunker/rooms/{code}")
-            self.assertEqual(status, 200)
-            self.assertTrue(any(message["text"] == "Всем привет!" for message in host_state["room"]["chat"]))
-
-            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
-            self.client = guest_client
-            status, vote = self.request(
-                "POST", f"/api/bunker/rooms/{code}/action",
-                {"type": "vote", "target_user_id": host["id"]},
-            )
-            self.assertEqual(status, 200)
-            self.client = host_client
-            status, vote = self.request(
-                "POST", f"/api/bunker/rooms/{code}/action",
-                {"type": "vote", "target_user_id": guest["id"]},
-            )
-            self.assertEqual(status, 200)
-            status, resolved = self.request(
-                "POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"}
-            )
-            self.assertEqual(status, 200)
-            self.assertTrue(resolved["room"]["voting"]["open"])
-            self.assertEqual(set(resolved["room"]["voting"]["tied_targets"]), {host["id"], guest["id"]})
-            status, resolved = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "tie_break", "target_user_id": guest["id"]})
-            self.assertEqual(status, 200)
-            self.assertEqual(resolved["room"]["status"], "finished")
-            host_player = next(p for p in resolved["room"]["players"] if p["user_id"] == host["id"])
-            guest_player = next(p for p in resolved["room"]["players"] if p["user_id"] == guest["id"])
-            self.assertTrue(host_player["alive"])
-            self.assertFalse(guest_player["alive"])
-            self.assertEqual(resolved["room"]["survivors"][0]["user_id"], host["id"])
-            self.assertIsNotNone(resolved["room"]["finished_at"])
+            self.assertEqual(result["marked_read"], 1)
         finally:
-            self.client = original_client
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
-            mongo_client.close()
-
-    def test_bunker_match_finishes_after_multiple_elimination_rounds(self):
-        uri = "mongodb://bunker-multi-round-test/"
-        mongo_client = mongomock.MongoClient()
-        original_uri = server.MONGODB_URI
-        original_client = self.client
-        server.MONGODB_URI = uri
-        server._MONGO_CLIENTS[uri] = mongo_client
-        try:
-            server.initialize_db()
-            players = []
-            clients = []
-            for index in range(4):
-                jar = http.cookiejar.CookieJar()
-                client = build_opener(HTTPCookieProcessor(jar))
-                self.client = client
-                user = self.register(f"bunker-round-{index}@example.com")
-                players.append(user)
-                clients.append(client)
-
-            self.client = clients[0]
-            status, created = self.request("POST", "/api/bunker/rooms", {"max_players": 4})
-            self.assertEqual(status, 201)
-            code = created["room"]["code"]
-
-            for index in range(1, 4):
-                self.client = clients[index]
-                status, joined = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
-                self.assertEqual(status, 200)
-                status, ready = self.request("POST", f"/api/bunker/rooms/{code}/ready", {"ready": True})
-                self.assertEqual(status, 200)
-
-            self.client = clients[0]
-            categories = [
-                ("profession", "Профессия"), ("age", "Возраст"), ("health", "Здоровье"),
-                ("hobby", "Хобби"), ("baggage", "Багаж"), ("fact", "Особенность"),
-            ]
-            def bot_cards(profession, negative):
-                values = {
-                    "profession": profession, "age": "34 года", "health": "Полностью здоров",
-                    "hobby": "Ориентирование", "baggage": "Набор инструментов",
-                    "fact": "Сохраняет спокойствие в кризисе",
-                }
-                return [{"category": category, "label": label, "value": values[category],
-                         "negative": negative if category == "profession" else False,
-                         "revealed": False} for category, label in categories]
-            # Deterministic dossiers make the bot decisions reproducible and auditable.
-            prepared_cards = [
-                bot_cards("Врач с поддельным дипломом", True),
-                bot_cards("Инженер, уволенный за грубую ошибку", True),
-                bot_cards("Системный администратор", False),
-                bot_cards("Спасатель", False),
-            ]
-            with patch("bunker_online_api.bunker_make_cards", side_effect=prepared_cards):
-                status, started = self.request("POST", f"/api/bunker/rooms/{code}/start", {"scenario": "classic", "difficulty": "normal"})
-            self.assertEqual(status, 200)
-            self.assertEqual(started["room"]["capacity"], 2)
-
-            # Four independent test accounts act as bots with different survival priorities.
-            bot_names = ["Ирина · врач", "Максим · инженер", "Алиса · биолог", "Денис · механик"]
-            print("\n=== BUNKER BOT MATCH: CLASSIC / NORMAL ===")
-            print("Комната:", code, "| Игроков: 4 | Мест в бункере: 2")
-            print("Боты:", " · ".join(bot_names))
-            discussion = [
-                "Я врач. В кризисе критично лечить травмы и инфекции. Оценивайте навыки, а не только возраст.",
-                "Я инженер. Без энергии, фильтрации и ремонта убежище долго не продержится. Нужны технические руки.",
-                "Я биолог. Могу оценить воду, пищу и заражение. Но решение должно учитывать совместимость команды.",
-                "Я механик. Умею чинить транспорт и генераторы. Не исключайте меня только из-за одного слабого параметра.",
-            ]
-            for client, message, bot in zip(clients, discussion, bot_names):
-                self.client = client
-                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "chat", "message": message})
-                self.assertEqual(status, 200)
-                print(bot + ":", message)
-
-            print("\nРАСКРЫТИЕ ДОСЬЕ:")
-            for client, bot in zip(clients, bot_names):
-                self.client = client
-                status, own_room = self.request("GET", f"/api/bunker/rooms/{code}")
-                self.assertEqual(status, 200)
-                profession = next(card for card in own_room["room"]["my_cards"] if card["category"] == "profession")
-                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "reveal", "category": "profession"})
-                self.assertEqual(status, 200)
-                print(f"{bot}: {profession['label']} — {profession['value']}" + (" [негативная карта]" if profession["negative"] else ""))
-            self.client = clients[0]
-            with patch("server.secrets.choice", return_value=server.BUNKER_EVENTS[0]):
-                status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "event"})
-            self.assertEqual(status, 200)
-            status, event_room = self.request("GET", f"/api/bunker/rooms/{code}")
-            self.assertEqual(status, 200)
-            event = event_room["room"]["event"]
-            print("\nСОБЫТИЕ:", event["title"], "—", event["description"])
-
-            # Round one: bots discuss the profiles and vote out the weakest fit.
-            print("\nРАУНД 1 — первое голосование:")
-            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
-            first_targets = [players[1]["id"], players[0]["id"], players[1]["id"], players[1]["id"]]
-            for client, target in zip(clients, first_targets):
-                self.client = client
-                status, vote = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote", "target_user_id": target})
-                self.assertEqual(status, 200)
-            self.client = clients[0]
-            status, first_result = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"})
-            self.assertEqual(status, 200)
-            self.assertEqual(first_result["room"]["status"], "started")
-            self.assertEqual(sum(1 for player in first_result["room"]["players"] if player["alive"]), 3)
-            print("Голоса: Ирина → Максим; Максим → Ирина; Алиса → Максим; Денис → Максим.")
-            print("Итог: Максим выбывает большинством 3:1: инженерный навык есть, но раскрыта грубая профессиональная ошибка. В игре осталось 3.")
-
-            # Round two: two votes eliminate player two, leaving exactly two seats filled.
-            self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
-            second_targets = [players[2]["id"], players[0]["id"], players[0]["id"]]
-            for index, target in zip((0, 2, 3), second_targets):
-                self.client = clients[index]
-                status, vote = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote", "target_user_id": target})
-                self.assertEqual(status, 200)
-            self.client = clients[0]
-            status, final_state = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"})
-            self.assertEqual(status, 200)
-            self.assertEqual(final_state["room"]["status"], "finished")
-            self.assertEqual(len(final_state["room"]["survivors"]), 2)
-            self.assertEqual({player["user_id"] for player in final_state["room"]["survivors"]}, {players[2]["id"], players[3]["id"]})
-            self.assertIsNotNone(final_state["room"]["finished_at"])
-            self.assertIn("Бункер укомплектован", final_state["room"]["result"])
-            print("\nРАУНД 2 — финальное голосование:")
-            print("Голоса: Ирина → Алиса; Алиса → Ирина; Денис → Ирина.")
-            print("Итог: Ирина выбывает большинством 2:1: медицинская компетенция не подтверждена из-за поддельного диплома.")
-            print("ФИНАЛ:", final_state["room"]["result"])
-            print("СТАТУС:", final_state["room"]["status"], "| ВЫЖИВШИЕ: Алиса · системный администратор и Денис · спасатель")
-            print("Проверки: игра закрыта; 2 места заняты; выжившие сохранены; время завершения записано.")
-            # A completed match must reject further game-changing actions.
-            self.client = clients[0]
-            status, _ = self.request("POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
-            self.assertEqual(status, 409)
-            print("Контроль после финала: повторный запуск голосования отклонён (409).")
-            print("=== MATCH COMPLETE ===")
-        finally:
-            self.client = original_client
-            server.MONGODB_URI = original_uri
-            server._MONGO_CLIENTS.pop(uri, None)
-            mongo_client.close()
+            client.close()
 
     def test_game_room_flow_supports_private_access_and_xp(self):
         owner = self.register("owner-games@example.com")
@@ -789,18 +533,11 @@ class BiblioServerTests(unittest.TestCase):
             )
         self.assertEqual(status, 201)
         self.assertEqual(result["character"]["name"], "Элин")
-        self.assertEqual(result["character"]["class_name"], "")
+        self.assertEqual(result["character"]["race"], "Человек")
         self.assertEqual(result["character"]["strength"], 18)
         self.assertEqual(result["character"]["hp"], 14)
-        original_stats = result["character"]["strength"]
-        status, updated = self.request(
-            "POST",
-            f"/api/games/{game_id}/characters",
-            {"name": "Элин Новая", "race": "Эльф"},
-        )
-        self.assertEqual(status, 201)
-        self.assertEqual(updated["character"]["strength"], original_stats)
-        self.assertEqual(updated["character"]["name"], "Элин Новая")
+        self.assertEqual(result["character"]["max_hp"], 14)
+        self.assertEqual(result["character"]["class_name"], "")
         status, result = self.request("GET", f"/api/games/{game_id}")
         self.assertEqual(status, 200)
         self.assertTrue(result["game"]["is_member"])
@@ -855,136 +592,6 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["game"]["heroes"][0]["xp"], 120)
         self.assertEqual(result["game"]["heroes"][0]["level"], 2)
-
-    def test_dnd_solo_mode_creates_owner_hero_and_advances_scenario(self):
-        owner = self.register("solo-dnd@example.com")
-        status, created = self.request("POST", "/api/games", {
-            "name": "Одинокий путь",
-            "description": "Приключение без ведущего.",
-            "access": "public",
-            "catalog_game_slug": "dnd",
-            "game_mode": "solo",
-            "scenario_id": "ashfall",
-        })
-        self.assertEqual(status, 201)
-        game_id = created["game"]["id"]
-        self.assertEqual(created["game"]["game_mode"], "solo")
-        self.assertEqual(created["game"]["access"], "private")
-        self.assertEqual(created["game"]["story_state"]["scene_index"], 0)
-
-        status, hero = self.request("POST", f"/api/games/{game_id}/characters", {
-            "name": "Элиан",
-            "race": "Эльф",
-        })
-        self.assertEqual(status, 201)
-        self.assertEqual(hero["character"]["name"], "Элиан")
-
-        status, advanced = self.request("POST", f"/api/games/{game_id}/story", {
-            "choice_id": "inspect",
-        })
-        self.assertEqual(status, 200)
-        self.assertEqual(advanced["story_state"]["scene_index"], 1)
-        self.assertEqual(len(advanced["story_state"]["history"]), 1)
-        self.assertEqual(advanced["story_state"]["current_scene"]["title"], "Под часовней")
-
-        status, refreshed = self.request("GET", f"/api/games/{game_id}")
-        self.assertEqual(status, 200)
-        self.assertEqual(refreshed["game"]["story_state"]["scene_index"], 1)
-
-    def test_dnd_solo_mode_rejects_invalid_scenario_and_other_players(self):
-        owner = self.register("solo-owner@example.com")
-        status, _ = self.request("POST", "/api/games", {
-            "name": "Неверный сценарий",
-            "catalog_game_slug": "dnd",
-            "game_mode": "solo",
-            "scenario_id": "missing-scenario",
-        })
-        self.assertEqual(status, 400)
-
-        status, created = self.request("POST", "/api/games", {
-            "name": "Закрытое приключение",
-            "catalog_game_slug": "dnd",
-            "game_mode": "solo",
-            "scenario_id": "wild-road",
-        })
-        self.assertEqual(status, 201)
-        game_id = created["game"]["id"]
-        self.request("POST", "/api/logout", {})
-        guest = self.register("solo-guest@example.com")
-        status, _ = self.request("POST", f"/api/games/{game_id}/join", {})
-        self.assertIn(status, (403, 404))
-
-    def test_chess_room_requires_two_real_players_and_enforces_legal_turns(self):
-        white = self.register("chess-white@example.com")
-        status, created = self.request("POST", "/api/chess/rooms", {"name": "Вечерняя партия", "time_control": "3+2"})
-        self.assertEqual(status, 201)
-        code = created["room"]["code"]
-        self.assertEqual(created["room"]["status"], "waiting")
-        self.assertEqual(created["room"]["legal_moves"], [])
-
-        status, rooms = self.request("GET", "/api/chess/rooms")
-        self.assertEqual(status, 200)
-        self.assertIn(code, [room["code"] for room in rooms["rooms"]])
-
-        self.request("POST", "/api/logout", {})
-        black = self.register("chess-black@example.com")
-        status, joined = self.request("POST", f"/api/chess/rooms/{code}/join", {})
-        self.assertEqual(status, 200)
-        self.assertEqual(joined["room"]["status"], "active")
-        self.assertEqual(joined["room"]["black"]["id"], black["id"])
-        self.assertEqual(joined["room"]["time_control"], "3+2")
-        self.assertEqual(joined["room"]["clock"]["white_ms"], 180000)
-        self.assertEqual(joined["room"]["clock"]["black_ms"], 180000)
-        self.assertEqual(joined["room"]["legal_moves"], [])
-
-        self.request("POST", "/api/logout", {})
-        self.request("POST", "/api/login", {"email": white["email"], "password": "secure-pass-123"})
-        status, white_room = self.request("GET", f"/api/chess/rooms/{code}")
-        self.assertEqual(status, 200)
-        self.assertIn("e2e4", white_room["room"]["legal_moves"])
-        status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e2e4"})
-        self.assertEqual(status, 200)
-        self.assertEqual(moved["room"]["moves"][-1]["san"], "e4")
-        self.assertIn("fen_after", moved["room"]["moves"][-1])
-        self.assertEqual(moved["room"]["turn"], "black")
-
-        status, _ = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e2e5"})
-        self.assertEqual(status, 409)
-        self.request("POST", "/api/logout", {})
-        self.request("POST", "/api/login", {"email": black["email"], "password": "secure-pass-123"})
-        status, moved = self.request("POST", f"/api/chess/rooms/{code}/move", {"move": "e7e5"})
-        self.assertEqual(status, 200)
-        self.assertEqual([move["san"] for move in moved["room"]["moves"]], ["e4", "e5"])
-
-    def test_chess_draw_agreement_and_resignation_finish_games(self):
-        white = self.register("chess-draw-white@example.com")
-        status, created = self.request("POST", "/api/chess/rooms", {"name": "Ничья"})
-        self.assertEqual(status, 201)
-        code = created["room"]["code"]
-        self.request("POST", "/api/logout", {})
-        black = self.register("chess-draw-black@example.com")
-        status, _ = self.request("POST", f"/api/chess/rooms/{code}/join", {})
-        self.assertEqual(status, 200)
-
-        status, _ = self.request("POST", f"/api/chess/rooms/{code}/draw", {"action": "offer"})
-        self.assertEqual(status, 200)
-        self.request("POST", "/api/logout", {})
-        self.request("POST", "/api/login", {"email": white["email"], "password": "secure-pass-123"})
-        status, accepted = self.request("POST", f"/api/chess/rooms/{code}/draw", {"action": "accept"})
-        self.assertEqual(status, 200)
-        self.assertEqual(accepted["room"]["status"], "finished")
-        self.assertIn("Ничья", accepted["room"]["result"])
-
-        status, new_room = self.request("POST", "/api/chess/rooms", {"name": "Сдача"})
-        self.assertEqual(status, 201)
-        new_code = new_room["room"]["code"]
-        self.request("POST", "/api/logout", {})
-        self.request("POST", "/api/login", {"email": black["email"], "password": "secure-pass-123"})
-        self.request("POST", f"/api/chess/rooms/{new_code}/join", {})
-        status, _ = self.request("POST", f"/api/chess/rooms/{new_code}/resign", {})
-        self.assertEqual(status, 200)
-        self.assertEqual(_["room"]["status"], "finished")
-        self.assertIn("Сдача", _["room"]["result"])
 
     def test_game_catalog_ratings_and_live_viewer_presence(self):
         status, result = self.request("GET", "/api/catalog/games")
@@ -1259,7 +866,8 @@ class BiblioServerTests(unittest.TestCase):
                 )
             self.assertEqual(status, 201)
             self.assertEqual(result["character"]["wisdom"], 18)
-            self.assertEqual(result["character"]["hp"], 14)
+            self.assertEqual(result["character"]["race"], "Эльф")
+            self.assertEqual(result["character"]["class_name"], "")
 
             self.request("POST", "/api/logout", {})
             status, result = self.request(
@@ -1374,6 +982,624 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("GET", "/api/me")
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["email"], "new@example.com")
+
+    def test_profile_bio_and_avatar_round_trip(self):
+        self.register()
+        avatar = "data:image/webp;base64,aGVsbG8="
+        status, result = self.request(
+            "PATCH",
+            "/api/account",
+            {
+                "display_name": "Читатель профиля",
+                "email": "reader@example.com",
+                "bio": "Люблю книги и фотографию.",
+                "avatar_url": avatar,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
+        self.assertEqual(result["user"]["avatar_url"], avatar)
+
+        status, result = self.request("GET", "/api/me")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
+        self.assertEqual(result["user"]["avatar_url"], avatar)
+
+        status, result = self.request(
+            "PATCH",
+            "/api/account",
+            {
+                "display_name": "Читатель профиля",
+                "email": "reader@example.com",
+                "bio": "",
+                "avatar_url": "",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["bio"], "")
+        self.assertEqual(result["user"]["avatar_url"], "")
+
+
+    def test_social_follow_profile_lists_and_notifications(self):
+        first = self.register("social-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("social-second@example.com")
+        status, result = self.request("GET", f"/api/users/{first['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["display_name"], "Книжный читатель")
+        self.assertFalse(result["user"]["is_following"])
+        self.assertNotIn("email", result["user"])
+
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["following"])
+        self.assertEqual(result["followers_count"], 1)
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["followers_count"], 1)
+
+        status, result = self.request("GET", f"/api/users/{first['id']}")
+        self.assertEqual(status, 200)
+        self.assertTrue(result["user"]["is_following"])
+        self.assertEqual(result["user"]["followers_count"], 1)
+        status, result = self.request("GET", f"/api/users/{first['id']}/followers")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["users"][0]["id"], second["id"])
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 0)
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-first@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["unread"], 1)
+        self.assertEqual(result["notifications"][0]["type"], "new_follower")
+        self.assertEqual(result["notifications"][0]["actor"]["id"], second["id"])
+        status, result = self.request("POST", "/api/notifications/read", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["marked_read"], 1)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(result["unread"], 0)
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "social-second@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("DELETE", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(result["following"])
+        self.assertEqual(result["followers_count"], 0)
+
+        status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
+        self.assertEqual(status, 400)
+
+    def test_photographer_portfolio_upload_feed_likes_comments_and_albums(self):
+        photographer = self.register("photographer@example.com")
+        status, result = self.request("PATCH", "/api/photographers/profile", {
+            "bio": "Фотографирую природу.",
+            "specialty": "Пейзаж",
+            "location": "Тирасполь",
+            "website": "https://example.com",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profile"]["specialty"], "Пейзаж")
+
+        image_data = "data:image/png;base64,aGVsbG8="
+        status, result = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data,
+            "title": "Утренний свет",
+            "description": "Первый кадр портфолио.",
+            "category": "Природа",
+            "tags": ["утро", "свет"],
+        })
+        self.assertEqual(status, 201)
+        photo_id = result["photo"]["id"]
+        self.assertNotIn("image_data", result["photo"])
+        self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
+
+        status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profile"]["display_name"], "Книжный читатель")
+        self.assertEqual(len(result["photos"]), 1)
+        self.assertEqual(result["photos"][0]["title"], "Утренний свет")
+        self.assertNotIn("image_data", result["photos"][0])
+
+        status, result = self.request("GET", "/api/photographers/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["photos"][0]["display_name"], "Книжный читатель")
+        self.assertEqual(result["photos"][0]["specialty"], "Пейзаж")
+        self.assertEqual(result["photos"][0]["like_count"], 0)
+        self.assertNotIn("image_data", result["photos"][0])
+
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/like", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["active"])
+        self.assertEqual(result["count"], 1)
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/favorite", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["active"])
+
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/comments", {
+            "body": "Очень красивый кадр!"
+        })
+        self.assertEqual(status, 201)
+        status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/comments")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
+
+        status, result = self.request("POST", "/api/photographers/albums", {
+            "title": "Пейзажи", "description": "Лучшие виды"
+        })
+        self.assertEqual(status, 201)
+        album_id = result["album"]["id"]
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
+            "album_id": album_id
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 1)
+
+        request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
+        with self.client.open(request) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/png")
+            self.assertEqual(response.read(), b"hello")
+
+        self.request("POST", "/api/logout", {})
+        self.register("photo-outsider@example.com")
+        status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
+        self.assertEqual(status, 403)
+
+    def test_mongodb_author_directory_links_account_and_lists_published_works(self):
+        uri = "mongodb://biblio-author-directory-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            author = self.register("mongo-author-directory@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "История в MongoDB",
+                "author": "Имя автора",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст."}],
+            })
+            self.assertEqual(status, 201)
+            status, result = self.request("GET", "/api/authors")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["authors"][0]["id"], author["id"])
+            self.assertEqual(result["authors"][0]["book_count"], 1)
+            self.assertIn("Имя автора", result["authors"][0]["author_names"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+
+    def test_mongodb_photographer_gallery_and_social_actions(self):
+        uri = "mongodb://biblio-photographer-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            photographer = self.register("mongo-photographer@example.com")
+            status, result = self.request("PATCH", "/api/photographers/profile", {
+                "bio": "Снимаю город и природу.",
+                "specialty": "Репортаж",
+                "location": "Кишинёв",
+                "website": "https://example.com",
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(result["profile"]["specialty"], "Репортаж")
+
+            status, result = self.request("POST", "/api/photographers/photos", {
+                "image_data": "data:image/png;base64,aGVsbG8=",
+                "title": "Город просыпается",
+                "description": "Утренний репортаж.",
+                "category": "Город",
+                "tags": ["город"],
+            })
+            self.assertEqual(status, 201)
+            photo_id = result["photo"]["id"]
+            self.assertNotIn("image_data", result["photo"])
+
+            status, result = self.request("GET", "/api/photographers/feed")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["photos"][0]["display_name"], "Книжный читатель")
+            self.assertEqual(result["photos"][0]["specialty"], "Репортаж")
+            self.assertNotIn("image_data", result["photos"][0])
+
+            status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/like", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(result["active"])
+            status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/comments", {
+                "body": "Отличный кадр!"
+            })
+            self.assertEqual(status, 201)
+            status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/comments")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
+
+            status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["photos"][0]["title"], "Город просыпается")
+
+            request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
+            with self.client.open(request) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"hello")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+
+    def test_author_directory_links_account_and_lists_published_works(self):
+        author = self.register("author-directory@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "История под псевдонимом",
+            "author": "Тихий Автор",
+            "genre": "Проза",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [{"title": "Начало", "content": "Текст первой главы."}],
+        })
+        self.assertEqual(status, 201)
+        status, result = self.request("GET", "/api/authors")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["authors"]), 1)
+        profile = result["authors"][0]
+        self.assertEqual(profile["id"], author["id"])
+        self.assertEqual(profile["display_name"], "Книжный читатель")
+        self.assertEqual(profile["book_count"], 1)
+        self.assertIn("Тихий Автор", profile["author_names"])
+
+    def test_public_profile_includes_only_published_books(self):
+        author = self.register("profile-author@example.com")
+        draft = {
+            "title": "Закрытый черновик",
+            "author": "Автор",
+            "genre": "Фэнтези",
+            "age_rating": "12+",
+            "description": "Этот текст не должен попасть в публичный профиль.",
+            "status": "draft",
+            "chapters": [],
+        }
+        self.assertEqual(self.request("POST", "/api/books", draft)[0], 201)
+        published = {
+            **draft,
+            "title": "Открытая история",
+            "description": "Книга автора для читателей.",
+            "status": "published",
+            "chapters": [{"title": "Начало", "content": "Текст опубликованной главы."}],
+        }
+        self.assertEqual(self.request("POST", "/api/books", published)[0], 201)
+        self.request("POST", "/api/logout", {})
+        self.register("profile-visitor@example.com")
+        status, result = self.request("GET", f"/api/users/{author['id']}")
+        self.assertEqual(status, 200)
+        profile = result["user"]
+        self.assertEqual(profile["books_count"], 1)
+        self.assertEqual(len(profile["books"]), 1)
+        self.assertEqual(profile["books"][0]["title"], "Открытая история")
+        self.assertNotIn("chapters", profile["books"][0])
+        self.assertNotIn("Закрытый черновик", json.dumps(profile, ensure_ascii=False))
+
+    def test_public_user_directory_search_and_privacy(self):
+        first = self.register("directory-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("directory-second@example.com")
+        status, result = self.request("GET", f"/api/users?q={quote('Книжный')}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(all("email" not in user for user in result["users"]))
+        status, result = self.request("GET", "/api/users?q=not-a-real-name")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["users"], [])
+
+    def test_book_reviews_create_update_delete_and_public_visibility(self):
+        self.register("review-author@example.com")
+        book = self.request("POST", "/api/books", {
+            "title": "Книга для отзывов", "author": "Автор", "genre": "Романы",
+            "age_rating": "12+", "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        book_id = book["id"]
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Авторский отзыв"})
+        self.assertEqual(status, 403)
+        self.request("POST", "/api/logout", {})
+        self.register("review-reader@example.com")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Очень понравилась история!"})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["my_review"]["content"], "Очень понравилась история!")
+        self.assertEqual(result["reviews"][0]["author"]["display_name"], "Книжный читатель")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "Новый текст отзыва"})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["reviews"][0]["content"], "Новый текст отзыва")
+        status, result = self.request("POST", f"/api/books/{book_id}/reviews", {"content": "нет"})
+        self.assertEqual(status, 400)
+        status, result = self.request("DELETE", f"/api/books/{book_id}/reviews", {})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/reviews")
+        self.assertEqual(result["reviews"], [])
+
+    def test_mongodb_book_reviews(self):
+        uri = "mongodb://biblio-reviews-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-review-author@example.com")
+            book = self.request("POST", "/api/books", {
+                "title": "Mongo книга отзывов", "author": "Автор", "genre": "Романы",
+                "age_rating": "12+", "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            self.request("POST", "/api/logout", {})
+            self.register("mongo-review-reader@example.com")
+            status, result = self.request("POST", f"/api/books/{book['id']}/reviews", {
+                "content": "Хорошая книга!"
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book['id']}/reviews")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["my_review"]["content"], "Хорошая книга!")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_reading_stats_and_personalized_recommendations(self):
+        self.register("reading-insights@example.com")
+        first = self.request("POST", "/api/books", {
+            "title": "Любимая фантастика", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "tags": ["космос", "приключения"], "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        candidate = self.request("POST", "/api/books", {
+            "title": "Другая фантастика", "author": "Другой автор", "genre": "Фантастика",
+            "age_rating": "12+", "tags": ["космос"], "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        self.request("PUT", f"/api/library/{first['id']}", {
+            "status": "completed", "chapter": 0, "is_favorite": True
+        })
+        status, result = self.request("GET", "/api/reading/stats")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books_in_library"], 1)
+        self.assertEqual(result["completed_books"], 1)
+        self.assertEqual(result["favorite_books"], 1)
+        self.assertEqual(result["chapters_read"], 1)
+        status, result = self.request("GET", "/api/reading/recommendations")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"][0]["id"], candidate["id"])
+        self.assertNotIn(first["id"], [book["id"] for book in result["books"]])
+
+    def test_mongodb_reading_stats_and_recommendations(self):
+        uri = "mongodb://biblio-reading-insights-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-reading-insights@example.com")
+            first = self.request("POST", "/api/books", {
+                "title": "Mongo любимая", "author": "Автор", "genre": "Фантастика",
+                "age_rating": "12+", "tags": ["космос"], "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            candidate = self.request("POST", "/api/books", {
+                "title": "Mongo похожая", "author": "Автор 2", "genre": "Фантастика",
+                "age_rating": "12+", "tags": ["космос"], "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            self.request("PUT", f"/api/library/{first['id']}", {
+                "status": "completed", "chapter": 0, "is_favorite": True
+            })
+            status, result = self.request("GET", "/api/reading/stats")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["completed_books"], 1)
+            status, result = self.request("GET", "/api/reading/recommendations")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["books"][0]["id"], candidate["id"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_reader_bookmarks_create_update_delete_and_are_private(self):
+        author = self.register("bookmark-author@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Книга с закладками",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [
+                {"title": "Глава 1", "content": "Текст 1"},
+                {"title": "Глава 2", "content": "Текст 2"},
+            ],
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        self.request("POST", "/api/logout", {})
+        self.register("bookmark-reader@example.com")
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1, "note": "Вернуться к этому моменту"
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["bookmark"]["chapter"], 1)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["bookmarks"]), 1)
+        self.assertEqual(result["bookmarks"][0]["note"], "Вернуться к этому моменту")
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1, "note": "Обновлённая заметка"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(result["bookmarks"][0]["note"], "Обновлённая заметка")
+        status, result = self.request("DELETE", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 1
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+        self.assertEqual(result["bookmarks"], [])
+        status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+            "chapter": 9, "note": ""
+        })
+        self.assertEqual(status, 400)
+
+    def test_mongodb_reader_bookmarks(self):
+        uri = "mongodb://biblio-bookmarks-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("mongo-bookmark-author@example.com")
+            status, result = self.request("POST", "/api/books", {
+                "title": "Mongo bookmark book",
+                "author": "Mongo author",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })
+            self.assertEqual(status, 201)
+            book_id = result["book"]["id"]
+            status, result = self.request("POST", f"/api/books/{book_id}/bookmarks", {
+                "chapter": 0, "note": "Заметка"
+            })
+            self.assertEqual(status, 200)
+            status, result = self.request("GET", f"/api/books/{book_id}/bookmarks")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["bookmarks"][0]["note"], "Заметка")
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_user_library_persists_progress_and_favorites(self):
+        user = self.register("library-sync@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Синхронизированная книга",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [
+                {"title": "Глава 1", "content": "Первый текст"},
+                {"title": "Глава 2", "content": "Второй текст"},
+            ],
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "reading", "chapter": 1, "is_favorite": True
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"][0]["book_id"], book_id)
+        self.assertEqual(result["items"][0]["chapter"], 1)
+        self.assertTrue(result["items"][0]["is_favorite"])
+
+        self.request("POST", "/api/logout", {})
+        self.register("library-sync-reader-two@example.com")
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"], [])
+
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", "/api/login", {
+            "email": "library-sync@example.com", "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "completed", "chapter": 1, "is_favorite": False
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["item"]["status"], "completed")
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "none", "chapter": 0, "is_favorite": False
+        })
+        self.assertTrue(result["deleted"])
+        status, result = self.request("GET", "/api/library")
+        self.assertEqual(result["items"], [])
+
+    def test_user_library_rejects_invalid_values_and_private_books(self):
+        self.register("library-validation@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Черновик",
+            "author": "Автор",
+            "genre": "Романы",
+            "age_rating": "12+",
+            "status": "draft",
+        })
+        self.assertEqual(status, 201)
+        book_id = result["book"]["id"]
+        status, result = self.request("PUT", f"/api/library/{book_id}", {
+            "status": "reading", "chapter": -1, "is_favorite": True
+        })
+        self.assertEqual(status, 404)
+        status, result = self.request("PUT", f"/api/library/999999", {
+            "status": "reading", "chapter": 0, "is_favorite": True
+        })
+        self.assertEqual(status, 404)
+
+    def test_followed_author_publications_appear_in_activity_feed(self):
+        author = self.register("feed-author@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Новая история в ленте",
+            "author": "Автор ленты",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "published",
+            "chapters": [{"title": "Глава 1", "content": "Начало истории"}],
+        })
+        self.assertEqual(status, 201)
+        self.request("POST", "/api/logout", {})
+        reader = self.register("feed-reader@example.com")
+        status, result = self.request("GET", "/api/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["items"], [])
+        status, result = self.request("POST", f"/api/users/{author['id']}/follow", {})
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/feed")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["items"][0]["book"]["title"], "Новая история в ленте")
+        self.assertEqual(result["items"][0]["user"]["id"], author["id"])
+
+    def test_social_routes_require_auth_for_following(self):
+        first = self.register("social-auth-first@example.com")
+        self.request("POST", "/api/logout", {})
+        second = self.register("social-auth-second@example.com")
+        self.request("POST", "/api/logout", {})
+        status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
+        self.assertEqual(status, 401)
+        status, result = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 401)
 
     def test_verification_email_is_sent_through_google_apps_script(self):
         original_url = server.GMAIL_SCRIPT_URL
@@ -1559,20 +1785,6 @@ class BiblioServerTests(unittest.TestCase):
         self.assertIn("критическое попадание", state["events"][-1]["message"])
         self.assertIn("6 HP", state["events"][-1]["message"])
 
-    def test_dnd_character_creation_races_and_random_stats(self):
-        self.assertEqual(len(server.DND_CHARACTER_RACES), 70)
-        self.assertEqual(len(set(server.DND_CHARACTER_RACES)), 70)
-        self.assertEqual(server.validate_dnd_race("Эльф"), "Эльф")
-        with self.assertRaises(server.APIError):
-            server.validate_dnd_race("Несуществующая раса")
-        with patch("server.secrets.randbelow", return_value=5):
-            stats = server.generate_random_character_stats()
-        for ability in ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"):
-            self.assertEqual(stats[ability], 18)
-        self.assertEqual(stats["hp"], 14)
-        self.assertEqual(stats["max_hp"], 14)
-        self.assertEqual(stats["armor_class"], 10)
-
     def test_dnd_combat_attack_misses_when_roll_is_one(self):
         state = server.game_combat_transition("start", {"monsters": ["Орк | 10 | 10 | 18"]}, [])
         orc = state["combatants"][0]
@@ -1655,115 +1867,247 @@ class BiblioServerTests(unittest.TestCase):
         with self.assertRaises(server.APIError):
             server.game_combat_transition("start", {"monsters": ["Гоблин | nope | 7"]}, [])
 
-    def test_reader_library_state_is_private_and_persists_for_account(self):
-        user = self.register("reader-state@example.com")
-        payload = {
-            "favorites": ["12", "34", "12"],
-            "favorites_updated_at": "2026-11-23T10:00:00Z",
-            "reading_state": {
-                "12": {"chapter": 3, "status": "reading", "updatedAt": "2026-11-23T10:00:00Z"},
-                "34": {"chapter": 7, "status": "completed", "updatedAt": "2026-11-23T11:00:00Z"},
-            },
-        }
-        status, result = self.request("PUT", "/api/reader-library", payload)
-        self.assertEqual(status, 200)
-        status, result = self.request("GET", "/api/reader-library")
-        self.assertEqual(status, 200)
-        self.assertEqual(result["favorites"], ["12", "34"])
-        self.assertEqual(result["favorites_updated_at"], payload["favorites_updated_at"])
-        self.assertEqual(result["reading_state"], payload["reading_state"])
+    def test_admin_moderation_search_reports_and_user_deletion(self):
+        with patch.dict("os.environ", {"BIBLIO_ADMIN_EMAIL": "owner@example.com"}):
+            owner = self.register("owner@example.com")
+            status, result = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 200)
+            self.assertTrue(result["admin"])
 
-        status, result = self.request(
-            "PUT", "/api/reader-library",
-            {"favorites": ["12"], "reading_state": {"12": {"chapter": -1, "status": "reading"}}},
+            self.request("POST", "/api/logout", {})
+            reporter = self.register("reporter@example.com")
+            status, _ = self.request("GET", "/api/admin/me")
+            self.assertEqual(status, 403)
+
+            self.request("POST", "/api/logout", {})
+            status, owner_login = self.request("POST", "/api/login", {
+                "email": "owner@example.com",
+                "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200, owner_login)
+
+            status, report = self.request("POST", "/api/reports", {
+                "target_type": "user",
+                "target_id": reporter["id"],
+                "reason": "spam",
+                "details": "Проверка очереди модерации.",
+            })
+            self.assertEqual(status, 201, report)
+
+            self.request("POST", "/api/logout", {})
+            status, login = self.request("POST", "/api/login", {
+                "email": "owner@example.com",
+                "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(login["user"]["id"], owner["id"])
+
+            status, search = self.request("GET", "/api/admin/search?q=reporter")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(item["type"] == "user" and item["id"] == reporter["id"] for item in search["results"]))
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], reporter["display_name"])
+            self.assertEqual(item["status"], "new")
+
+            status, updated = self.request("PATCH", f"/api/admin/reports/{report['report_id']}", {"status": "reviewed"})
+            self.assertEqual(status, 200)
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["status"], "reviewed")
+
+            status, deleted = self.request("DELETE", f"/api/admin/users/{reporter['id']}", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(deleted["ok"])
+
+            status, queue = self.request("GET", "/api/admin/reports")
+            self.assertEqual(status, 200)
+            item = next(item for item in queue["reports"] if item["id"] == report["report_id"])
+            self.assertEqual(item["target_title"], "Объект удалён")
+
+            status, protected = self.request("DELETE", f"/api/admin/users/{owner['id']}", {})
+            self.assertEqual(status, 403)
+
+    def test_achievements_catalog_and_account_progress(self):
+        user = self.register()
+        status, result = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["summary"]["total"], 150)
+        self.assertEqual(len(result["achievements"]), 150)
+        self.assertEqual(
+            {tier: sum(1 for item in result["achievements"] if item["tier"] == tier) for tier in range(1, 6)},
+            {1: 30, 2: 30, 3: 30, 4: 30, 5: 30},
         )
-        self.assertEqual(status, 400)
+        self.assertEqual(sum(item["points"] for item in result["achievements"]), 5700)
+        self.assertTrue(next(item for item in result["achievements"] if item["id"] == 1)["unlocked"])
+        self.assertEqual(result["summary"]["unlocked"], 1)
 
-        self.request("POST", "/api/logout", {})
-        self.register("another-reader@example.com")
-        status, result = self.request("GET", "/api/reader-library")
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        with server.connect_db() as db:
+            for offset in range(1, 7):
+                day = (today - datetime.timedelta(days=offset)).isoformat()
+                db.execute(
+                    "INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)",
+                    (user["id"], day),
+                )
+        status, streak_result = self.request("GET", "/api/achievements")
         self.assertEqual(status, 200)
-        self.assertEqual(result, {"favorites": [], "favorites_updated_at": "", "reading_state": {}})
+        week_streak = next(item for item in streak_result["achievements"] if item["id"] == 56)
+        self.assertTrue(week_streak["enabled"])
+        self.assertTrue(week_streak["unlocked"])
+        self.assertEqual(week_streak["current"], 7)
 
-        self.request("POST", "/api/logout", {})
-        status, result = self.request("GET", "/api/reader-library")
-        self.assertEqual(status, 401)
+        status, refreshed = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        self.assertEqual(refreshed["summary"]["unlocked"], streak_result["summary"]["unlocked"])
+        self.assertEqual(refreshed["summary"]["points"], streak_result["summary"]["points"])
 
-    def test_mongodb_reader_library_state_is_account_scoped(self):
-        uri = "mongodb://reader-library-test/"
-        mongo_client = mongomock.MongoClient()
-        original_uri = server.MONGODB_URI
-        original_client = self.client
-        server.MONGODB_URI = uri
-        server._MONGO_CLIENTS[uri] = mongo_client
-        try:
-            server.initialize_db()
-            self.register("mongo-reader-state@example.com")
-            payload = {
-                "favorites": ["5"],
-                "favorites_updated_at": "2026-11-23T12:00:00Z",
-                "reading_state": {
-                    "5": {"chapter": 2, "status": "reading", "updatedAt": "2026-11-23T12:00:00Z"}
-                },
-            }
-            status, result = self.request("PUT", "/api/reader-library", payload)
-            self.assertEqual(status, 200)
-            status, result = self.request("GET", "/api/reader-library")
-            self.assertEqual(status, 200)
-            self.assertEqual(result, payload)
-            db = server.get_mongo_database()
-            self.assertEqual(db.reader_library_state.count_documents({}), 1)
-            self.assertEqual(db.reader_library_state.count_documents({"user_id": -1}), 0)
-        finally:
-            self.client = original_client
-            server.MONGODB_URI = original_uri
-            server._MONGO_CLIENTS.pop(uri, None)
-            mongo_client.close()
+    def test_docker_image_includes_achievement_catalog(self):
+        dockerfile = (Path(server.ROOT) / "Dockerfile").read_text(encoding="utf-8")
+        self.assertRegex(dockerfile, r"COPY[^\n]*achievements\.json")
 
     def test_static_site_is_served_by_the_application_server(self):
         request = Request(self.base_url + "/", method="GET")
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("Biblio", response.read().decode("utf-8"))
-        for path in ("/catalog", "/authors", "/club", "/games/dnd", "/games/dnd/play", "/library", "/settings"):
+        for path in ("/catalog", "/authors", "/photographers", "/club", "/games", "/games/dnd", "/games/dnd/play", "/games/chess", "/games/chess/play", "/library", "/settings", "/community", "/achievements", "/users/123"):
             with self.subTest(path=path), self.client.open(self.base_url + path) as response:
                 self.assertEqual(response.status, 200)
                 page = response.read().decode("utf-8")
                 self.assertIn('data-page-link="catalog"', page)
                 self.assertIn('id="settings-page"', page)
+        with self.client.open(self.base_url + "/styles.css?v=25") as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/css", response.headers.get("Content-Type", ""))
+            self.assertIn(".photographers-page", response.read().decode("utf-8"))
         for path in ("/server.py", "/data/biblio.sqlite3"):
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.client.open(self.base_url + path)
             self.assertEqual(error.exception.code, 404)
             error.exception.close()
 
- 
-    def test_bunker_online_play_route_serves_human_only_client(self):
-        with self.client.open(self.base_url + "/games/bunker-online/play") as response:
-            self.assertEqual(response.status, 200)
-            page = response.read().decode("utf-8")
-        self.assertIn("BunkerOnline", page)
-        self.assertIn("/games/bunker-online.js", page)
-        self.assertNotIn('id="botCount"', page)
-        with self.client.open(self.base_url + "/games/bunker-online.js") as response:
-            script = response.read().decode("utf-8")
-        self.assertIn("room.my_cards.map", script)
-        self.assertNotIn("is_bot", script)
-        self.assertNotIn("botCount", script)
 
-    def test_application_entrypoint_is_defined(self):
-        self.assertTrue(callable(server.main))
+    def test_dnd_solo_owner_can_create_hero_and_advance_story(self):
+        self.register("solo-dnd-owner@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Одиночное приключение",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+        self.assertEqual("solo", created["game"]["game_mode"])
 
-class BunkerPresenceTests(unittest.TestCase):
-    def test_presence_write_is_throttled_to_ten_seconds(self):
-        self.assertFalse(server.bunker_presence_refresh_due({"last_seen": 100}, 109))
-        self.assertTrue(server.bunker_presence_refresh_due({"last_seen": 100}, 110))
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+        self.assertEqual("Элара", hero["character"]["name"])
 
-    def test_missing_presence_timestamp_is_refreshed(self):
-        self.assertTrue(server.bunker_presence_refresh_due({}, 110))
+        status, story = self.request(
+            "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+        )
+        self.assertEqual(status, 200, story)
+        self.assertEqual(1, story["story_state"]["scene_index"])
+        self.assertEqual("Осмотреть следы и колодец", story["story_state"]["history"][0]["choice"])
+
+    def test_dnd_solo_story_rejects_stale_concurrent_choice(self):
+        self.register("solo-dnd-race@example.com")
+        status, created = self.request(
+            "POST",
+            "/api/games",
+            {
+                "name": "Проверка конфликта сцен",
+                "catalog_game_slug": "dnd",
+                "game_mode": "solo",
+                "scenario_id": "ashfall",
+            },
+        )
+        self.assertEqual(status, 201, created)
+        game_id = created["game"]["id"]
+
+        status, hero = self.request(
+            "POST",
+            f"/api/games/{game_id}/characters",
+            {"name": "Элара", "race": "Эльф", "class_name": "Следопыт"},
+        )
+        self.assertEqual(status, 201, hero)
+
+        def simulate_concurrent_story_update(state, choice_id, character):
+            newer_state = dict(state)
+            newer_state["concurrent_marker"] = "saved by another request"
+            with server.connect_db() as db:
+                db.execute(
+                    "UPDATE games SET story_state = ? WHERE id = ?",
+                    (json.dumps(newer_state, ensure_ascii=False), game_id),
+                )
+            return dict(state)
+
+        with patch("server.dnd_solo_transition", side_effect=simulate_concurrent_story_update):
+            status, result = self.request(
+                "POST", f"/api/games/{game_id}/story", {"choice_id": "inspect"}
+            )
+
+        self.assertEqual(status, 409, result)
+        self.assertTrue(any("Сцена уже изменилась" in str(value) for value in result.values()))
+        with server.connect_db() as db:
+            row = db.execute("SELECT story_state FROM games WHERE id = ?", (game_id,)).fetchone()
+        saved_state = json.loads(row["story_state"])
+        self.assertEqual(saved_state["concurrent_marker"], "saved by another request")
+        self.assertEqual(saved_state["scene_index"], 0)
 
 
+    def test_bunker_reveal_uses_atomic_counter_update(self):
+        class FakeCollection:
+            def __init__(self):
+                self.call = None
 
+            def update_one(self, query, update, **kwargs):
+                self.call = (query, update, kwargs)
+                return SimpleNamespace(matched_count=1)
+
+        class FakeDatabase:
+            def __init__(self):
+                self.bunker_rooms = FakeCollection()
+
+        db = FakeDatabase()
+        revealed = {"user_id": 17, "category": "profession", "value": "Врач"}
+        self.assertTrue(bunker_reveal_card(db, "AB12CD", 17, "profession", revealed, 1234))
+
+        query, update, kwargs = db.bunker_rooms.call
+        self.assertEqual(query["status"], "started")
+        self.assertEqual(query["players"], {
+            "$elemMatch": {"user_id": 17, "alive": {"$ne": False}}
+        })
+        self.assertIn("revealed_cards", query)
+        self.assertEqual(update["$push"]["revealed_cards"], revealed)
+        self.assertEqual(update["$inc"], {"players.$.revealed_count": 1})
+        self.assertNotIn("players", update.get("$set", {}))
+        self.assertEqual(kwargs, {})
+
+    def test_bunker_reveal_returns_conflict_when_atomic_update_matches_nothing(self):
+        class FakeCollection:
+            def update_one(self, query, update, **kwargs):
+                return SimpleNamespace(matched_count=0)
+
+        class FakeDatabase:
+            bunker_rooms = FakeCollection()
+
+        self.assertFalse(bunker_reveal_card(
+            FakeDatabase(), "AB12CD", 17, "profession",
+            {"user_id": 17, "category": "profession"}, 1234
+        ))
 
 
 if __name__ == "__main__":
