@@ -2023,10 +2023,16 @@ class BiblioServerTests(unittest.TestCase):
                 page = response.read().decode("utf-8")
                 self.assertIn('data-page-link="catalog"', page)
                 self.assertIn('id="settings-page"', page)
-        with self.client.open(self.base_url + "/styles.css?v=25") as response:
+        with self.client.open(self.base_url + "/styles.css?v=43") as response:
             self.assertEqual(response.status, 200)
             self.assertIn("text/css", response.headers.get("Content-Type", ""))
-            self.assertIn(".photographers-page", response.read().decode("utf-8"))
+            self.assertNotIn(".photographers-page", response.read().decode("utf-8"))
+        with self.client.open(self.base_url + "/photographers-theme.css?v=1") as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/css", response.headers.get("Content-Type", ""))
+            photographer_styles = response.read().decode("utf-8")
+            self.assertIn(".photographers-page", photographer_styles)
+            self.assertIn(".photographers-photo-dialog", photographer_styles)
         for path in ("/server.py", "/data/biblio.sqlite3"):
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.client.open(self.base_url + path)
