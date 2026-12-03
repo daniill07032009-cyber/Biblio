@@ -1605,7 +1605,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
-        db.execute("INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)", (row["id"], datetime.datetime.now(datetime.timezone.utc).date().isoformat()))
+        if urlsplit(self.path).path in ("/api/me", "/api/achievements"):
+            db.execute("INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)", (row["id"], datetime.datetime.now(datetime.timezone.utc).date().isoformat()))
         return row
 
     def current_user_mongo(self, db, required=False):
@@ -1628,8 +1629,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
-        activity_date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-        db.user_activity_days.update_one({"user_id": user["id"], "activity_date": activity_date}, {"$setOnInsert": {"user_id": user["id"], "activity_date": activity_date}}, upsert=True)
+        if urlsplit(self.path).path in ("/api/me", "/api/achievements"):
+            activity_date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+            db.user_activity_days.update_one({"user_id": user["id"], "activity_date": activity_date}, {"$setOnInsert": {"user_id": user["id"], "activity_date": activity_date}}, upsert=True)
         return user
 
     def serve_photographer_image(self, photo_id):
