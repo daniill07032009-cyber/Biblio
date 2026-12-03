@@ -3571,6 +3571,8 @@ async function renderPublicProfile() {
     if (person.avatar_url) {
       const image = document.createElement("img");
       image.alt = `Аватар: ${person.display_name}`;
+      image.loading = "lazy";
+      image.decoding = "async";
       image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
       avatar.append(image);
       image.src = person.avatar_url;
@@ -3715,6 +3717,8 @@ async function loadPublicProfileConnections(userId, kind) {
       if (person.avatar_url) {
         const image = document.createElement("img");
         image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
         image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
         avatar.append(image);
         image.src = person.avatar_url;
@@ -4809,7 +4813,7 @@ async function refreshPhotographers() {
       const card = photographerNode("article", "photographer-person");
       const avatar = photographerNode("div", "photographer-person__avatar");
       if (person.avatar_url) {
-        const img = document.createElement("img"); img.src = person.avatar_url; img.alt = ""; avatar.append(img);
+        const img = document.createElement("img"); img.src = person.avatar_url; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; avatar.append(img);
       } else avatar.textContent = (person.display_name || "Ф").slice(0,1).toUpperCase();
       const info = photographerNode("div", "photographer-person__info");
       info.append(photographerNode("h3", "", person.display_name || "Фотограф"));
@@ -5032,7 +5036,7 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
   side.append(commentsCard);
   const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
-  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.thumbnail_url||p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.thumbnail_url||p.image_url;im.alt=p.title||"Похожая фотография";im.loading="lazy";im.decoding="async";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
   if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
   view.scrollTop=0;
 }
