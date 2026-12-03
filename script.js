@@ -5091,6 +5091,12 @@ async function refreshPhotographerFeed() {
 
 
 function loadPageSpecificAssets(page) {
+  if (page === "home" || page === "photographers" || page === "photographers-create") {
+    const photographerStyles = document.createElement("link");
+    photographerStyles.rel = "stylesheet";
+    photographerStyles.href = "/photographers-theme.css?v=1";
+    document.head.append(photographerStyles);
+  }
   if (page !== "games") return;
   const path = location.pathname;
   if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
