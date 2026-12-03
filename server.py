@@ -2083,6 +2083,24 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "follower_id": viewer["id"], "followed_id": {"$in": people_ids}
                     }, {"followed_id": 1})
                 }
+            followers_counts = {}
+            following_counts = {}
+            if people_ids:
+                count_result = list(db.follows.aggregate([
+                    {"$facet": {
+                        "followers": [
+                            {"$match": {"followed_id": {"$in": people_ids}}},
+                            {"$group": {"_id": "$followed_id", "total": {"$sum": 1}}},
+                        ],
+                        "following": [
+                            {"$match": {"follower_id": {"$in": people_ids}}},
+                            {"$group": {"_id": "$follower_id", "total": {"$sum": 1}}},
+                        ],
+                    }},
+                ]))
+                if count_result:
+                    followers_counts = {row["_id"]: row["total"] for row in count_result[0]["followers"]}
+                    following_counts = {row["_id"]: row["total"] for row in count_result[0]["following"]}
             users = []
             for person in people:
                 user_id = person["id"]
@@ -2091,8 +2109,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "display_name": person["display_name"],
                     "bio": person.get("bio", ""),
                     "avatar_url": person.get("avatar_url", ""),
-                    "followers_count": db.follows.count_documents({"followed_id": user_id}),
-                    "following_count": db.follows.count_documents({"follower_id": user_id}),
+                    "followers_count": followers_counts.get(user_id, 0),
+                    "following_count": following_counts.get(user_id, 0),
                     "is_following": user_id in followed_ids,
                     "is_self": bool(viewer and viewer["id"] == user_id),
                 })
