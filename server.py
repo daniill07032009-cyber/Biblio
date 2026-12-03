@@ -28,6 +28,7 @@ from photographers_api import dispatch_photographers_api
 
 
 ROOT = Path(__file__).resolve().parent
+ACHIEVEMENT_CATALOG = json.loads((ROOT / "achievements.json").read_text(encoding="utf-8"))
 DATABASE_PATH = Path(os.environ.get("BIBLIO_DB_PATH", ROOT / "data" / "biblio.sqlite3"))
 MONGODB_URI = os.environ.get("MONGODB_URI", "")
 MONGODB_DATABASE = os.environ.get("MONGODB_DATABASE", "biblio")
@@ -131,6 +132,8 @@ def initialize_db():
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.user_achievements.create_index([("user_id", ASCENDING), ("achievement_id", ASCENDING)], unique=True)
+        db.user_activity_days.create_index([("user_id", ASCENDING), ("activity_date", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
         db.bookmarks.create_index([("user_id", ASCENDING), ("book_id", ASCENDING), ("chapter", ASCENDING)], unique=True)
@@ -223,6 +226,17 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
+            CREATE TABLE IF NOT EXISTS user_achievements (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                achievement_id INTEGER NOT NULL,
+                unlocked_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, achievement_id)
+            );
+            CREATE TABLE IF NOT EXISTS user_activity_days (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                activity_date TEXT NOT NULL,
+                PRIMARY KEY (user_id, activity_date)
+            );
             CREATE TABLE IF NOT EXISTS pending_email_verifications (
                 email TEXT PRIMARY KEY COLLATE NOCASE,
                 display_name TEXT NOT NULL,
@@ -1167,6 +1181,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        db.execute(
+            "INSERT OR IGNORE INTO user_activity_days (user_id, activity_date) VALUES (?, ?)",
+            (row["id"], datetime.datetime.now(datetime.timezone.utc).date().isoformat()),
+        )
         return row
 
     def current_user_mongo(self, db, required=False):
@@ -1189,6 +1207,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if required:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Сессия истекла. Войди снова.")
             return None
+        db.user_activity_days.update_one(
+            {"user_id": user["id"], "activity_date": datetime.datetime.now(datetime.timezone.utc).date().isoformat()},
+            {"$setOnInsert": {"user_id": user["id"], "activity_date": datetime.datetime.now(datetime.timezone.utc).date().isoformat()}},
+            upsert=True,
+        )
         return user
 
     def serve_photographer_image(self, photo_id):
@@ -1342,6 +1365,86 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
             )
+        if method == "GET" and path == "/api/achievements":
+            user = self.current_user_mongo(db, required=True)
+            user_id = user["id"]
+            library = list(db.user_book_library.find({"user_id": user_id}))
+            reading_items = [item for item in library if item.get("status") in ("reading", "completed")]
+            book_ids = [int(item["book_id"]) for item in reading_items]
+            genres = set()
+            if book_ids:
+                for book in db.books.find({"id": {"$in": book_ids}}, {"genre": 1}):
+                    if book.get("genre"):
+                        genres.add(book["genre"])
+            reviews = list(db.book_reviews.find({"user_id": user_id}, {"content": 1}))
+            photo_docs = list(db.photographer_photos.find({"user_id": user_id, "status": "published"}, {"id": 1, "category": 1}))
+            photo_ids = [item["id"] for item in photo_docs]
+            photo_likes_received = db.photographer_likes.count_documents({"photo_id": {"$in": photo_ids}}) if photo_ids else 0
+            activity_days = db.user_activity_days.count_documents({"user_id": user_id})
+            unlocked_docs = list(db.user_achievements.find({"user_id": user_id}))
+            metrics = {
+                "account": 1,
+                "avatar": int(bool(user.get("avatar_url"))),
+                "bio": int(bool(str(user.get("bio", "")).strip())),
+                "library_books": len(library),
+                "reading_books": sum(1 for item in library if item.get("status") == "reading"),
+                "chapters_read": sum(max(0, int(item.get("chapter", 0))) + 1 for item in reading_items),
+                "bookmarks": db.bookmarks.count_documents({"user_id": user_id}),
+                "ratings": db.book_ratings.count_documents({"user_id": user_id}),
+                "reviews": len(reviews),
+                "long_reviews": sum(1 for item in reviews if len(str(item.get("content", ""))) >= 500),
+                "comments": db.photographer_comments.count_documents({"user_id": user_id}),
+                "photo_likes_given": db.photographer_likes.count_documents({"user_id": user_id}),
+                "photos": len(photo_docs),
+                "photo_likes_received": photo_likes_received,
+                "following": db.follows.count_documents({"follower_id": user_id}),
+                "followers": db.follows.count_documents({"followed_id": user_id}),
+                "dnd_sessions": db.game_sessions.count_documents({"user_id": user_id}),
+                "dnd_level": max([int(item.get("level", 1)) for item in db.game_characters.find({"user_id": user_id}, {"level": 1})] or [1]),
+                "active_days": activity_days,
+                "completed_books": sum(1 for item in library if item.get("status") == "completed"),
+                "genres_read": len(genres),
+                "unlocked_count": len(unlocked_docs),
+            }
+            newly_unlocked = []
+            for achievement in ACHIEVEMENT_CATALOG:
+                if not achievement.get("enabled"):
+                    continue
+                if int(metrics.get(achievement["metric"], 0)) < int(achievement["target"]):
+                    continue
+                result = db.user_achievements.update_one(
+                    {"user_id": user_id, "achievement_id": achievement["id"]},
+                    {"$setOnInsert": {"user_id": user_id, "achievement_id": achievement["id"], "unlocked_at": utc_timestamp()}},
+                    upsert=True,
+                )
+                if result.upserted_id is not None:
+                    newly_unlocked.append(achievement["id"])
+            unlocked_docs = list(db.user_achievements.find({"user_id": user_id}))
+            unlocked = {int(item["achievement_id"]): item.get("unlocked_at") for item in unlocked_docs}
+            metrics["unlocked_count"] = len(unlocked)
+            achievements = []
+            for item in ACHIEVEMENT_CATALOG:
+                available = bool(item.get("enabled"))
+                current = max(0, int(metrics.get(item["metric"], 0))) if available else None
+                target = int(item["target"])
+                is_unlocked = item["id"] in unlocked
+                achievements.append({
+                    **item,
+                    "current": current,
+                    "progress": 100 if is_unlocked else (min(100, int(current * 100 / target)) if available and target else None),
+                    "unlocked": is_unlocked,
+                    "unlocked_at": unlocked.get(item["id"]),
+                })
+            return {
+                "achievements": achievements,
+                "newly_unlocked": newly_unlocked,
+                "summary": {
+                    "unlocked": len(unlocked),
+                    "total": len(ACHIEVEMENT_CATALOG),
+                    "points": sum(int(item["points"]) for item in ACHIEVEMENT_CATALOG if item["id"] in unlocked),
+                },
+            }, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/authors":
             grouped = list(db.books.aggregate([
                 {"$match": {"status": "published", "author": {"$nin": ["", None]}}},
@@ -2750,6 +2853,85 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def dispatch_api(self, db, method, path, query=None):
         query = query or {}
+        if method == "GET" and path == "/api/achievements":
+            user = self.current_user(db, required=True)
+            user_id = user["id"]
+            library = db.execute("SELECT book_id, status, chapter FROM user_book_library WHERE user_id = ?", (user_id,)).fetchall()
+            reading_items = [item for item in library if item["status"] in ("reading", "completed")]
+            book_ids = [int(item["book_id"]) for item in reading_items]
+            genres = set()
+            if book_ids:
+                placeholders = ",".join("?" for _ in book_ids)
+                genres = {row["genre"] for row in db.execute(
+                    f"SELECT DISTINCT genre FROM books WHERE id IN ({placeholders}) AND genre <> ''", book_ids
+                ).fetchall()}
+            reviews = db.execute("SELECT content FROM book_reviews WHERE user_id = ?", (user_id,)).fetchall()
+            photos = db.execute("SELECT id FROM photographer_photos WHERE user_id = ? AND status = 'published'", (user_id,)).fetchall()
+            photo_ids = [int(item["id"]) for item in photos]
+            photo_likes_received = 0
+            if photo_ids:
+                placeholders = ",".join("?" for _ in photo_ids)
+                photo_likes_received = db.execute(f"SELECT COUNT(*) AS n FROM photographer_likes WHERE photo_id IN ({placeholders})", photo_ids).fetchone()["n"]
+            metrics = {
+                "account": 1,
+                "avatar": int(bool(user["avatar_url"] if "avatar_url" in user.keys() else "")),
+                "bio": int(bool(str(user["bio"] if "bio" in user.keys() else "").strip())),
+                "library_books": len(library),
+                "reading_books": sum(1 for item in library if item["status"] == "reading"),
+                "chapters_read": sum(max(0, int(item["chapter"])) + 1 for item in reading_items),
+                "bookmarks": db.execute("SELECT COUNT(*) AS n FROM bookmarks WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "ratings": db.execute("SELECT COUNT(*) AS n FROM book_ratings WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "reviews": len(reviews),
+                "long_reviews": sum(1 for item in reviews if len(item["content"]) >= 500),
+                "comments": db.execute("SELECT COUNT(*) AS n FROM photographer_comments WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "photo_likes_given": db.execute("SELECT COUNT(*) AS n FROM photographer_likes WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "photos": len(photos),
+                "photo_likes_received": photo_likes_received,
+                "following": db.execute("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?", (user_id,)).fetchone()["n"],
+                "followers": db.execute("SELECT COUNT(*) AS n FROM follows WHERE followed_id = ?", (user_id,)).fetchone()["n"],
+                "dnd_sessions": db.execute("SELECT COUNT(*) AS n FROM game_sessions WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "dnd_level": db.execute("SELECT COALESCE(MAX(level), 1) AS n FROM game_characters WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "active_days": db.execute("SELECT COUNT(*) AS n FROM user_activity_days WHERE user_id = ?", (user_id,)).fetchone()["n"],
+                "completed_books": sum(1 for item in library if item["status"] == "completed"),
+                "genres_read": len(genres),
+                "unlocked_count": db.execute("SELECT COUNT(*) AS n FROM user_achievements WHERE user_id = ?", (user_id,)).fetchone()["n"],
+            }
+            newly_unlocked = []
+            for achievement in ACHIEVEMENT_CATALOG:
+                if not achievement.get("enabled") or int(metrics.get(achievement["metric"], 0)) < int(achievement["target"]):
+                    continue
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO user_achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)",
+                    (user_id, achievement["id"], utc_timestamp()),
+                )
+                if cursor.rowcount:
+                    newly_unlocked.append(achievement["id"])
+            unlocked_rows = db.execute("SELECT achievement_id, unlocked_at FROM user_achievements WHERE user_id = ?", (user_id,)).fetchall()
+            unlocked = {int(item["achievement_id"]): item["unlocked_at"] for item in unlocked_rows}
+            metrics["unlocked_count"] = len(unlocked)
+            achievements = []
+            for item in ACHIEVEMENT_CATALOG:
+                available = bool(item.get("enabled"))
+                current = max(0, int(metrics.get(item["metric"], 0))) if available else None
+                target = int(item["target"])
+                is_unlocked = item["id"] in unlocked
+                achievements.append({
+                    **item,
+                    "current": current,
+                    "progress": 100 if is_unlocked else (min(100, int(current * 100 / target)) if available and target else None),
+                    "unlocked": is_unlocked,
+                    "unlocked_at": unlocked.get(item["id"]),
+                })
+            return {
+                "achievements": achievements,
+                "newly_unlocked": newly_unlocked,
+                "summary": {
+                    "unlocked": len(unlocked),
+                    "total": len(ACHIEVEMENT_CATALOG),
+                    "points": sum(int(item["points"]) for item in ACHIEVEMENT_CATALOG if item["id"] in unlocked),
+                },
+            }, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/authors":
             rows = db.execute(
                 """
@@ -4382,6 +4564,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/library",
                 "/settings",
                 "/community",
+                "/achievements",
             }
             or re.fullmatch(r"/games/[a-z0-9-]+(?:/play)?/?", path)
             or re.fullmatch(r"/users/\d+/?", path)
