@@ -3,6 +3,7 @@
 
 import base64
 import datetime
+import gzip
 import hashlib
 import hmac
 import json
@@ -1563,6 +1564,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
 
 
 class BiblioHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
     server_version = "Biblio/1.0"
 
     def log_message(self, format_string, *args):
@@ -1573,12 +1575,27 @@ class BiblioHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")
         super().end_headers()
 
+    def encode_response_body(self, body):
+        accepted = self.headers.get("Accept-Encoding", "").lower()
+        gzip_supported = any(
+            item.split(";", 1)[0].strip() == "gzip"
+            and not re.search(r";\s*q=0(?:\.0*)?(?:\s|$)", item)
+            for item in accepted.split(",")
+        )
+        if gzip_supported and len(body) >= 512:
+            return gzip.compress(body, compresslevel=6, mtime=0), True
+        return body, False
+
     def send_json(self, status, payload, extra_headers=None, cache_control="no-store"):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body, compressed = self.encode_response_body(body)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache_control)
+        self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         if extra_headers:
             for name, value in extra_headers:
                 self.send_header(name, value)
@@ -1736,7 +1753,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/"):
             self.handle_api("GET", path)
         else:
-            self.serve_static(path)
+            self.serve_static(self.path)
 
     def do_POST(self):
         self.handle_api("POST", urlsplit(self.path).path)
@@ -1874,11 +1891,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x.get("status")=="completed" for x in library),"genres_read":len(genres),
              "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
             metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
+            unlocked_ids={int(x["achievement_id"]) for x in unlocked_docs}
             newly=[]
             for item in ACHIEVEMENT_CATALOG:
-             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             if not item.get("enabled") or item["id"] in unlocked_ids or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
              result=db.user_achievements.update_one({"user_id":uid,"achievement_id":item["id"]},{"$setOnInsert":{"user_id":uid,"achievement_id":item["id"],"unlocked_at":utc_timestamp()}},upsert=True)
-             if result.upserted_id is not None: newly.append(item["id"]); metrics["unlocked_count"]+=1
+             if result.upserted_id is not None: newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
             docs=list(db.user_achievements.find({"user_id":uid})); unlocked={int(x["achievement_id"]):x.get("unlocked_at") for x in docs}; achievements=[]
             for item in ACHIEVEMENT_CATALOG:
              available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
@@ -3360,12 +3378,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "following":db.execute("SELECT COUNT(*) n FROM follows WHERE follower_id=?",(uid,)).fetchone()["n"],"followers":db.execute("SELECT COUNT(*) n FROM follows WHERE followed_id=?",(uid,)).fetchone()["n"],
              "dnd_sessions":db.execute("SELECT COUNT(*) n FROM game_sessions WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_characters":db.execute("SELECT COUNT(*) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],"dnd_level":db.execute("SELECT COALESCE(MAX(level),1) n FROM game_characters WHERE user_id=?",(uid,)).fetchone()["n"],
              "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":sum(x["status"]=="completed" for x in library),"genres_read":len(genres),
-             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":db.execute("SELECT COUNT(*) n FROM user_achievements WHERE user_id=?",(uid,)).fetchone()["n"]}
+             "chess_games":chess_played,"chess_games_finished":len(chess),"chess_wins":chess_wins,"unlocked_count":0}
+            rows=db.execute("SELECT achievement_id,unlocked_at FROM user_achievements WHERE user_id=?",(uid,)).fetchall()
+            unlocked_ids={int(x["achievement_id"]) for x in rows}; metrics["unlocked_count"]=len(unlocked_ids)
             newly=[]
             for item in ACHIEVEMENT_CATALOG:
-             if not item.get("enabled") or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
+             if not item.get("enabled") or item["id"] in unlocked_ids or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
              cur=db.execute("INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,item["id"],utc_timestamp()))
-             if cur.rowcount: newly.append(item["id"]); metrics["unlocked_count"]+=1
+             if cur.rowcount: newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
             rows=db.execute("SELECT achievement_id,unlocked_at FROM user_achievements WHERE user_id=?",(uid,)).fetchall(); unlocked={int(x["achievement_id"]):x["unlocked_at"] for x in rows}; achievements=[]
             for item in ACHIEVEMENT_CATALOG:
              available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
@@ -5038,7 +5058,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
         db.execute("UPDATE books SET page_count = ? WHERE id = ?", (pages, book_id))
 
     def serve_static(self, request_path):
-        path = unquote(request_path)
+        parsed_request = urlsplit(request_path)
+        path = unquote(parsed_request.path)
         if path in ("", "/"):
             path = "/index.html"
         if path.rstrip("/") == "/games/bunker-online/play":
@@ -5080,13 +5101,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ".svg": "image/svg+xml",
         }.get(candidate.suffix, "application/octet-stream")
         body = candidate.read_bytes()
-        request_query = urlsplit(request_path).query
+        body, compressed = self.encode_response_body(body)
+        request_query = parsed_request.query
         is_versioned_asset = candidate.suffix in {".css", ".js", ".svg"} and bool(
             re.search(r"(?:^|&)v=[A-Za-z0-9._-]+(?:&|$)", request_query)
         )
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Cache-Control",
             "public, max-age=31536000, immutable" if is_versioned_asset else "no-cache",

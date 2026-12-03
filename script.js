@@ -342,7 +342,7 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(result.error || "Не удалось выполнить запрос.");
   const method = String(options.method || "GET").toUpperCase();
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && path !== "/api/logout" && currentUser) {
-    window.setTimeout(() => refreshAchievementProgress().catch(() => {}), 0);
+    scheduleAchievementRefresh();
   }
   return result;
 }
@@ -3797,7 +3797,7 @@ function renderAchievementCards(){
  const search=(document.querySelector("#achievements-search")?.value||"").trim().toLocaleLowerCase("ru"),status=document.querySelector("#achievements-status")?.value||"all",category=document.querySelector("#achievements-category")?.value||"all";
  const items=achievementsData.filter(x=>(activeAchievementTier==="all"||Number(x.tier)===Number(activeAchievementTier))&&(category==="all"||x.category===category)&&(!search||(x.title+" "+x.description).toLocaleLowerCase("ru").includes(search))&&(status==="all"||(status==="locked"&&!x.unlocked)||(status==="unlocked"&&x.unlocked)||(status==="available"&&x.enabled&&!x.unlocked)));
  grid.replaceChildren();if(!items.length){grid.append(createElement("p","achievements-empty","По этому запросу достижений не найдено."));return;}
- const names=["Новичок","Читатель","Знаток","Мастер","Легенда"];
+ const names=["Новичок","Читатель","Знаток","Мастер","Легенда"],fragment=document.createDocumentFragment();
  items.forEach(x=>{const card=createElement("article","achievement-card"+(x.unlocked?" is-unlocked":"")+(!x.enabled?" is-coming":""));card.dataset.tier=String(x.tier);const emblem=createElement("div","achievement-card__emblem");emblem.innerHTML=achievementIconSvg(x.category,x.tier);emblem.setAttribute("aria-hidden","true");
  const copy=createElement("div","achievement-card__copy");copy.append(createElement("h3","",x.title),createElement("p","",x.description));const meta=createElement("div","achievement-card__meta");const tierMeta=createElement("span","achievement-card__tier");setAchievementMeta(tierMeta,"tier",names[x.tier-1]||"Уровень");
  const categoryMeta=createElement("span","achievement-card__category");setAchievementMeta(categoryMeta,"category",x.category||"Biblio",x.category);
@@ -3806,7 +3806,8 @@ function renderAchievementCards(){
  if(x.unlocked){const done=createElement("span","achievement-card__status is-done");setAchievementMeta(done,"done","Получено");state.append(done);
   if(x.unlocked_at){const d=new Date(x.unlocked_at),date=createElement("small","achievement-card__date");if(!Number.isNaN(d.getTime())){setAchievementMeta(date,"date",d.toLocaleDateString("ru-RU"));state.append(date);}}}
  else if(!x.enabled)state.append(createElement("span","achievement-card__status is-soon","Скоро"),createElement("small","","Функция ещё не подключена"));
- else{const cur=Math.max(0,Number(x.current||0)),target=Math.max(1,Number(x.target||1));state.append(createElement("span","achievement-card__count",cur.toLocaleString("ru-RU")+" / "+target.toLocaleString("ru-RU")));const bar=createElement("div","achievement-card__progress"),fill=createElement("span");fill.style.width=Math.max(0,Math.min(100,Number(x.progress||0)))+"%";bar.append(fill);state.append(bar);}card.append(emblem,copy,state);grid.append(card);});
+ else{const cur=Math.max(0,Number(x.current||0)),target=Math.max(1,Number(x.target||1));state.append(createElement("span","achievement-card__count",cur.toLocaleString("ru-RU")+" / "+target.toLocaleString("ru-RU")));const bar=createElement("div","achievement-card__progress"),fill=createElement("span");fill.style.width=Math.max(0,Math.min(100,Number(x.progress||0)))+"%";bar.append(fill);state.append(bar);}card.append(emblem,copy,state);fragment.append(card);});
+ grid.append(fragment);
 }
 async function loadAchievements(){
  const grid=document.querySelector("#achievements-grid");if(!grid)return;
@@ -3825,6 +3826,21 @@ document.querySelector("#achievements-category")?.addEventListener("change",rend
 
 let achievementRefreshInFlight = false;
 let achievementRefreshQueued = false;
+let achievementRefreshTimer = 0;
+let achievementRefreshThrottleTimer = 0;
+let lastAchievementRefreshAt = 0;
+function scheduleAchievementRefresh() {
+ if (!currentUser) return;
+ window.clearTimeout(achievementRefreshTimer);
+ achievementRefreshTimer = window.setTimeout(() => {
+  const wait = Math.max(0, 12000 - (Date.now() - lastAchievementRefreshAt));
+  window.clearTimeout(achievementRefreshThrottleTimer);
+  achievementRefreshThrottleTimer = window.setTimeout(() => {
+   lastAchievementRefreshAt = Date.now();
+   refreshAchievementProgress().catch(() => {});
+  }, wait);
+ }, 900);
+}
 async function refreshAchievementProgress() {
  if (!currentUser) return;
  if (achievementRefreshInFlight) {
@@ -5075,7 +5091,9 @@ function loadPageSpecificAssets(page) {
 }
 
 async function initialize() {
-  loadRegisteredAccountCount();
+  const pagePath = location.pathname.replace(/\/+$/, "") || "/";
+  const pageNeedsBooks = ["/", "/catalog", "/authors", "/library"].includes(pagePath);
+  if (pagePath === "/") loadRegisteredAccountCount();
   resetBookForm();
   readAppearance();
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
@@ -5099,7 +5117,7 @@ async function initialize() {
         }
       }
     }
-    if (location.pathname === "/admin") {
+    if (pagePath === "/admin") {
       if (currentUser) {
         try { await loadAdminPage(); }
         catch (adminError) { showAdminAccessDenied(adminError.message); }
@@ -5107,28 +5125,30 @@ async function initialize() {
         showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
       }
     }
-    if (location.pathname === "/photographers") {
+    if (pagePath === "/photographers") {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
-    if (location.pathname === "/") await refreshPhotographerFeed();
-    await refreshPublishedBooks();
-    if (location.pathname === "/" || location.pathname === "/authors") {
+    if (pagePath === "/") await refreshPhotographerFeed();
+    if (pageNeedsBooks) await refreshPublishedBooks();
+    if (pagePath === "/" || pagePath === "/authors") {
       await refreshPublishedAuthors();
     }
-    if (currentUser) {
+    if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
     }
-    if (location.pathname === "/achievements") await loadAchievements();
-    await refreshGameCatalog();
+    if (pagePath === "/achievements") await loadAchievements();
+    if (pagePath === "/games") await refreshGameCatalog();
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
-    if (currentUser) await refreshMyBooks();
-    if (location.pathname === "/community") {
-      await renderCommunityPeople();
-      await renderCommunityFeed();
-      await renderCommunityNotifications();
+    if (currentUser && pagePath === "/library") await refreshMyBooks();
+    if (pagePath === "/community") {
+      await Promise.all([
+        renderCommunityPeople(),
+        renderCommunityFeed(),
+        renderCommunityNotifications(),
+      ]);
     }
     if (/^\/users\/\d+$/.test(location.pathname)) await renderPublicProfile();
     const readerRoute = location.hash.match(/^#read\/([^/]+)$/);
