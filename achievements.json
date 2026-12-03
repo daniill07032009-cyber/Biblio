@@ -216,7 +216,7 @@
     "points": 5,
     "metric": "chess_games",
     "target": 1,
-    "enabled": false,
+    "enabled": true,
     "category": "Игры"
   },
   {
@@ -238,7 +238,7 @@
     "points": 5,
     "metric": "dnd_characters",
     "target": 1,
-    "enabled": false,
+    "enabled": true,
     "category": "Игры"
   },
   {
