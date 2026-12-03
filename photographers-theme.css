@@ -677,3 +677,15 @@ html[data-theme="light"] .photographer-person { background: #fff; color: #282722
   content-visibility: auto;
   contain-intrinsic-size: auto 420px;
 }
+html.photographers-photo-modal-open,
+body.photographers-photo-modal-open {
+  overflow:hidden !important;
+  overscroll-behavior:none;
+}
+body.photographers-photo-modal-open {
+  position:fixed !important;
+  inset-inline:0;
+  width:100%;
+  max-width:100%;
+  touch-action:none;
+}
