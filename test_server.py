@@ -1,4 +1,6 @@
+import base64
 import datetime
+import io
 import gzip
 import http.cookiejar
 import json
@@ -17,6 +19,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import server
 import mongomock
+from PIL import Image
 
 
 class BiblioServerTests(unittest.TestCase):
@@ -1092,6 +1095,33 @@ class BiblioServerTests(unittest.TestCase):
 
         status, result = self.request("POST", f"/api/users/{second['id']}/follow", {})
         self.assertEqual(status, 400)
+
+    def test_photographer_feed_serves_resized_webp_thumbnails(self):
+        self.register("photo-thumbnail@example.com")
+        source = Image.new("RGB", (1600, 1200), (46, 92, 130))
+        encoded = io.BytesIO()
+        source.save(encoded, format="JPEG", quality=94)
+        image_data = "data:image/jpeg;base64," + base64.b64encode(encoded.getvalue()).decode("ascii")
+        status, result = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data,
+            "title": "Большой кадр",
+            "category": "Пейзаж",
+        })
+        self.assertEqual(status, 201, result)
+        photo_id = result["photo"]["id"]
+
+        status, feed = self.request("GET", "/api/photographers/feed")
+        self.assertEqual(status, 200)
+        self.assertTrue(feed["photos"][0]["thumbnail_url"].endswith("?size=thumb"))
+
+        request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image?size=thumb")
+        with self.client.open(request) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/webp")
+            thumbnail = Image.open(io.BytesIO(response.read()))
+            self.assertLessEqual(thumbnail.width, 640)
+            self.assertLessEqual(thumbnail.height, 640)
+            self.assertLess(thumbnail.width * thumbnail.height, 1600 * 1200)
 
     def test_photographer_portfolio_upload_feed_likes_comments_and_albums(self):
         photographer = self.register("photographer@example.com")
