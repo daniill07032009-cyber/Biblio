@@ -3784,7 +3784,9 @@ function achievementMetaSvg(type,category){
  return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(type==='category'?achievementIconSvg(category):path)+'</svg>';
 }
 function setAchievementMeta(element,type,label,category){
- element.innerHTML=achievementMetaSvg(type,category)+'<span>'+label+'</span>';
+ const icon=document.createElement("span");icon.className="achievement-card__meta-icon";icon.innerHTML=achievementMetaSvg(type,category);
+ const text=document.createElement("span");text.textContent=label;
+ element.replaceChildren(icon,text);
 }
 function renderAchievementCards(){
  const grid=document.querySelector("#achievements-grid");if(!grid)return;
