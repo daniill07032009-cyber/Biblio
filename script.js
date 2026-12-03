@@ -36,7 +36,7 @@ const DEFAULT_READING_SETTINGS = {
   line_height: 1.8,
   width: "standard",
 };
-const DEFAULT_SITE_SETTINGS = { theme: "light", language: "ru" };
+const DEFAULT_SITE_SETTINGS = { theme: "dark", language: "ru" };
 const GAME_STAT_FIELDS = [
   { key: "strength", label: "Сила", min: 1, max: 30, value: 10 },
   { key: "dexterity", label: "Ловкость", min: 1, max: 30, value: 10 },
@@ -179,6 +179,8 @@ function renderBookDetails(book, updateHash = true) {
     document.querySelector("#details-read-button").disabled = book.chapters.length === 0;
     document.querySelector("#details-read-button").textContent =
       book.chapters.length ? "Читать онлайн ↗" : "Пока нет глав";
+    const bookReportButton=document.querySelector("#details-report-button");
+    if(bookReportButton){bookReportButton.onclick=()=>openTargetReport("book",book.id,"книге «"+book.title+"»");}
     const favoriteButton = document.querySelector("#details-favorite-button");
     const isFavorite = favoriteIds.has(String(book.id));
     favoriteButton.textContent = isFavorite ? "Убрать из избранного" : "В избранное";
@@ -189,6 +191,54 @@ function renderBookDetails(book, updateHash = true) {
     }
   }
 
+
+async function refreshBookReviews(bookId) {
+  const section = document.querySelector("#book-reviews");
+  const list = document.querySelector("#book-reviews-list");
+  const form = document.querySelector("#book-review-form");
+  const message = document.querySelector("#book-review-message");
+  const textarea = document.querySelector("#book-review-content");
+  const submit = document.querySelector("#book-review-submit");
+  if (!section || !list || !form || !textarea || !submit) return;
+  try {
+    const result = await api(`/api/books/${bookId}/reviews`);
+    document.querySelector("#book-reviews-count").textContent = String(result.total || 0);
+    list.replaceChildren();
+    (result.reviews || []).forEach((review) => {
+      const article = createElement("article", "book-review");
+      const heading = createElement("div", "book-review__heading");
+      heading.append(createElement("strong", "", review.author.display_name || "Читатель"));
+      const date = review.updated_at || review.created_at;
+      if (date) heading.append(createElement("time", "", new Date(date).toLocaleDateString("ru-RU")));
+      article.append(heading, createElement("p", "book-review__content", review.content));
+      if (result.my_review && result.my_review.id === review.id) {
+        article.append(createElement("small", "book-review__own", "Твой отзыв"));
+      }
+      list.append(article);
+    });
+    const own = result.my_review;
+    const canReview = currentUser && activeDetailsBook && activeDetailsBook.owner_id !== currentUser.id;
+    form.hidden = !canReview;
+    if (!currentUser) {
+      form.hidden = false;
+      textarea.disabled = true;
+      submit.disabled = true;
+      message.textContent = "Войди, чтобы оставить отзыв";
+    } else if (!canReview) {
+      form.hidden = true;
+    } else {
+      textarea.disabled = false;
+      submit.disabled = false;
+      textarea.value = own?.content || "";
+      message.textContent = own ? "Ты можешь изменить свой отзыв" : "От 5 до 1500 символов";
+      submit.textContent = own ? "Обновить отзыв" : "Опубликовать отзыв";
+    }
+    if (!result.reviews?.length) list.append(createElement("p", "book-reviews__empty", "Пока отзывов нет. Стань первым читателем, который поделится впечатлениями."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "book-reviews__empty", error.message));
+  }
+}
+
 async function showBookDetails(bookId, updateHash = true) {
   const existingBook = allBooksById.get(String(bookId));
   let book = existingBook;
@@ -197,6 +247,7 @@ async function showBookDetails(bookId, updateHash = true) {
   }
   if (!book) throw new Error("Книга не найдена.");
   renderBookDetails(book, updateHash);
+  await refreshBookReviews(book.id);
 }
 
 function readStoredObject(key) {
@@ -240,6 +291,7 @@ const pageSize = 8;
 let serverPage = 1;
 let serverPageCount = 1;
 let serverBookTotal = 0;
+let serverGenreCounts = {};
 let allBooks = [];
 let allBooksById = new Map();
 let allBooksByAuthor = new Map();
@@ -247,12 +299,9 @@ let searchableTextById = new Map();
 const bookDetailRequests = new Map();
 let activeDetailsBook = null;
 let favoriteIds = new Set(readStoredArray("biblio-favorites"));
-let favoritesUpdatedAt = localStorage.getItem("biblio-favorites-updated-at") || "";
-let readerLibraryOwnerId = localStorage.getItem("biblio-reader-library-owner") || "";
 let readingLibraryState = readReadingLibraryState();
 let searchHistory = readStoredArray("biblio-search-history");
 let currentUser = null;
-let readerLibrarySyncTimer = 0;
 let pendingAvatarData = null;
 let editingBookId = null;
 let authMode = "login";
@@ -281,41 +330,21 @@ let followedAuthors = new Set(readStoredArray("biblio-followed-authors"));
 let pendingAuthorName = "";
 
 async function api(path, options = {}) {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
-  const startedAt = performance.now();
-  try {
-    const response = await fetch(path, {
-      credentials: "same-origin",
-      ...options,
-      signal: options.signal || controller.signal,
-      headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers,
-      },
-    });
-    const elapsed = performance.now() - startedAt;
-    if (elapsed >= 2000) {
-      console.warn("[Biblio] Медленный API-ответ:", path, Math.round(elapsed) + " мс");
-      if (elapsed >= 4000 && options.method && options.method !== "GET") {
-        showToast("Сервер отвечает медленно. Не нажимай повторно — запрос ещё обрабатывается.");
-      }
-    }
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(result.error || "Не удалось выполнить запрос.");
-      error.status = response.status;
-      throw error;
-    }
-    return result;
-  } catch (error) {
-    if (controller.signal.aborted && !options.signal) {
-      throw new Error("Сервер не ответил за 15 секунд. Проверь соединение и попробуй ещё раз.");
-    }
-    throw error;
-  } finally {
-    window.clearTimeout(timeout);
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    ...options,
+    headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+    },
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Не удалось выполнить запрос.");
+  const method = String(options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && path !== "/api/logout" && currentUser) {
+    window.setTimeout(() => refreshAchievementProgress().catch(() => {}), 0);
   }
+  return result;
 }
 
 async function fetchBookDetails(bookId) {
@@ -561,18 +590,30 @@ function updateFavoriteButtons() {
 
 function updateGenreCounts(cards) {
   const byGenre = new Map();
-  cards.forEach((card) => {
-    const book = allBooksById.get(card.dataset.bookId);
-    if (book && (!favoritesOnly || favoriteIds.has(String(book.id)))) {
-      byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
-    }
-  });
+  if (Object.keys(serverGenreCounts).length) {
+    Object.entries(serverGenreCounts).forEach(([genre, count]) => {
+      byGenre.set(genre, Number(count) || 0);
+    });
+  } else {
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book) byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+    });
+  }
+  if (favoritesOnly) {
+    byGenre.clear();
+    cards.forEach((card) => {
+      const book = allBooksById.get(card.dataset.bookId);
+      if (book && favoriteIds.has(String(book.id))) {
+        byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
+      }
+    });
+  }
   document.querySelectorAll("[data-genre-count]").forEach((counter) => {
     const genre = counter.dataset.genreCount;
-    const count =
-      genre === "Все"
-        ? [...byGenre.values()].reduce((total, value) => total + value, 0)
-        : byGenre.get(genre) || 0;
+    const count = genre === "Все"
+      ? [...byGenre.values()].reduce((total, value) => total + value, 0)
+      : byGenre.get(genre) || 0;
     counter.textContent = String(count).padStart(2, "0");
   });
 }
@@ -659,110 +700,114 @@ function saveSearchQuery() {
   renderSearchSuggestions(query);
 }
 
-function scheduleReaderLibrarySync() {
-  if (!currentUser) return;
-  const ownerId = String(currentUser.id);
-  const favoritesSnapshot = [...favoriteIds];
-  const favoritesUpdatedAtSnapshot = favoritesUpdatedAt;
-  const readingSnapshot = JSON.parse(JSON.stringify(readingLibraryState));
-  window.clearTimeout(readerLibrarySyncTimer);
-  readerLibrarySyncTimer = window.setTimeout(async () => {
-    if (!currentUser || String(currentUser.id) !== ownerId) return;
-    try {
-      await api("/api/reader-library", {
-        method: "PUT",
-        body: JSON.stringify({
-          favorites: favoritesSnapshot,
-          favorites_updated_at: favoritesUpdatedAtSnapshot,
-          reading_state: readingSnapshot,
-        }),
-      });
-    } catch (error) {
-      console.warn("Не удалось синхронизировать читательскую библиотеку:", error);
-    }
-  }, 500);
-}
-
-async function syncReaderLibraryState() {
-  if (!currentUser) return;
-  const ownerId = String(currentUser.id);
-  const sameOwner = readerLibraryOwnerId === ownerId;
-  const migrateLegacyState = !readerLibraryOwnerId;
-  if (!sameOwner && !migrateLegacyState) {
-    window.clearTimeout(readerLibrarySyncTimer);
-    readerLibrarySyncTimer = 0;
-    favoriteIds = new Set();
-    favoritesUpdatedAt = "";
-    readingLibraryState = {};
-    localStorage.setItem("biblio-favorites", "[]");
-    localStorage.setItem("biblio-favorites-updated-at", "");
-    localStorage.setItem("biblio-reading-state", "{}");
-    localStorage.setItem("biblio-reading-progress", "{}");
-    updateFavoriteButtons();
-    renderReadingLibrary();
-  }
-  try {
-    const remote = await api("/api/reader-library");
-    if (!currentUser || String(currentUser.id) !== ownerId) return;
-    const localFavorites = sameOwner || migrateLegacyState ? [...favoriteIds] : [];
-    const localReading = sameOwner || migrateLegacyState ? readingLibraryState : {};
-    const localFavoritesUpdatedAt = sameOwner || migrateLegacyState ? favoritesUpdatedAt : "";
-    const remoteFavorites = Array.isArray(remote.favorites) ? remote.favorites.map(String) : [];
-    let mergedFavorites;
-    if (localFavoritesUpdatedAt && remote.favorites_updated_at) {
-      mergedFavorites = new Set(
-        localFavoritesUpdatedAt >= remote.favorites_updated_at ? localFavorites : remoteFavorites,
-      );
-    } else if (localFavoritesUpdatedAt) {
-      mergedFavorites = new Set(localFavorites);
-    } else if (remote.favorites_updated_at) {
-      mergedFavorites = new Set(remoteFavorites);
-    } else {
-      // One-time migration for browsers with legacy localStorage-only favorites.
-      mergedFavorites = new Set([...localFavorites, ...remoteFavorites]);
-    }
-    favoritesUpdatedAt = [localFavoritesUpdatedAt, remote.favorites_updated_at || ""]
-      .filter(Boolean)
-      .sort()
-      .at(-1) || new Date().toISOString();
-    const mergedReading = { ...(remote.reading_state || {}) };
-    for (const [bookId, localEntry] of Object.entries(localReading)) {
-      const remoteEntry = mergedReading[bookId];
-      if (
-        !remoteEntry ||
-        String(localEntry.updatedAt || "") >= String(remoteEntry.updatedAt || "")
-      ) {
-        mergedReading[bookId] = localEntry;
-      }
-    }
-    favoriteIds = mergedFavorites;
-    readingLibraryState = mergedReading;
-    readerLibraryOwnerId = ownerId;
-    localStorage.setItem("biblio-reader-library-owner", readerLibraryOwnerId);
-    localStorage.setItem("biblio-favorites", JSON.stringify([...favoriteIds]));
-    localStorage.setItem("biblio-favorites-updated-at", favoritesUpdatedAt);
-    localStorage.setItem("biblio-reading-state", JSON.stringify(readingLibraryState));
-    const progress = Object.fromEntries(
-      Object.entries(readingLibraryState).map(([bookId, entry]) => [bookId, entry.chapter]),
-    );
-    localStorage.setItem("biblio-reading-progress", JSON.stringify(progress));
-    updateFavoriteButtons();
-    renderReadingLibrary();
-    scheduleReaderLibrarySync();
-  } catch (error) {
-    console.warn("Не удалось загрузить читательскую библиотеку аккаунта:", error);
-  }
-}
-
 function persistFavorites() {
   try {
-    favoritesUpdatedAt = new Date().toISOString();
     localStorage.setItem("biblio-favorites", JSON.stringify([...favoriteIds]));
-    localStorage.setItem("biblio-favorites-updated-at", favoritesUpdatedAt);
-    scheduleReaderLibrarySync();
   } catch (error) {
     console.warn("Не удалось сохранить избранное:", error);
   }
+}
+
+async function persistLibraryItem(bookId) {
+  if (!currentUser) return;
+  const key = String(bookId);
+  const state = readingLibraryState[key];
+  const payload = {
+    status: state?.status || "none",
+    chapter: Number.isInteger(state?.chapter) ? state.chapter : 0,
+    is_favorite: favoriteIds.has(key),
+  };
+  try {
+    await api(`/api/library/${encodeURIComponent(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    console.warn("Не удалось синхронизировать личную библиотеку:", error);
+  }
+}
+
+
+async function refreshReadingInsights() {
+  const panel = document.querySelector("#reading-insights");
+  if (!panel || !currentUser) {
+    if (panel) panel.hidden = true;
+    return;
+  }
+  try {
+    const [stats, recommendations] = await Promise.all([
+      api("/api/reading/stats"),
+      api("/api/reading/recommendations"),
+    ]);
+    panel.hidden = false;
+    document.querySelector("#reading-stat-completed").textContent = stats.completed_books;
+    document.querySelector("#reading-stat-reading").textContent = stats.reading_books;
+    document.querySelector("#reading-stat-chapters").textContent = stats.chapters_read;
+    document.querySelector("#reading-stat-favorites").textContent = stats.favorite_books;
+    const list = document.querySelector("#reading-recommendations-list");
+    list.replaceChildren();
+    (recommendations.books || []).forEach((book) => {
+      const card = createElement("button", "reading-recommendation");
+      card.type = "button";
+      card.append(createElement("strong", "", book.title));
+      card.append(createElement("span", "", `${book.author} · ${book.genre}`));
+      card.append(createElement("small", "", `★ ${Number(book.rating || 0).toFixed(1)} · ${book.rating_count || 0} оценок`));
+      card.addEventListener("click", () => {
+        showBookDetails(book.id).catch((error) => showToast(error.message));
+      });
+      list.append(card);
+    });
+    if (!list.children.length) list.append(createElement("p", "library-empty", "Добавь книги в избранное или начни читать — подборка станет точнее."));
+  } catch (error) {
+    console.warn("Не удалось загрузить читательскую статистику:", error);
+  }
+}
+
+async function loadLibraryFromServer() {
+  if (!currentUser) return;
+  const ownerKey = "biblio-library-owner-id";
+  const previousOwner = localStorage.getItem(ownerKey);
+  if (previousOwner && previousOwner !== String(currentUser.id)) {
+    favoriteIds = new Set();
+    readingLibraryState = {};
+    localStorage.setItem("biblio-favorites", "[]");
+    persistReadingLibraryState({});
+  }
+  localStorage.setItem(ownerKey, String(currentUser.id));
+  const result = await api("/api/library");
+  const remoteIds = new Set();
+  for (const item of result.items || []) {
+    const key = String(item.book_id);
+    remoteIds.add(key);
+    if (item.status === "reading" || item.status === "completed") {
+      readingLibraryState[key] = {
+        chapter: Number.isInteger(item.chapter) && item.chapter >= 0 ? item.chapter : 0,
+        status: item.status,
+        updatedAt: item.updated_at || "",
+      };
+    } else {
+      delete readingLibraryState[key];
+    }
+    if (item.is_favorite) favoriteIds.add(key);
+    else favoriteIds.delete(key);
+  }
+  const localIds = new Set([
+    ...Object.keys(readingLibraryState),
+    ...[...favoriteIds],
+  ]);
+  const progress = {};
+  Object.entries(readingLibraryState).forEach(([bookId, state]) => {
+    progress[bookId] = state.chapter;
+  });
+  persistReadingLibraryState(progress);
+  persistFavorites();
+  for (const key of localIds) {
+    if (!remoteIds.has(key)) await persistLibraryItem(key);
+  }
+  updateFavoriteButtons();
+  renderReadingLibrary();
+  filterBooks();
+  await refreshReadingInsights();
 }
 
 function createElement(tag, className, text) {
@@ -939,7 +984,6 @@ function persistReadingLibraryState(progress) {
   try {
     localStorage.setItem("biblio-reading-progress", JSON.stringify(progress));
     localStorage.setItem("biblio-reading-state", JSON.stringify(readingLibraryState));
-    scheduleReaderLibrarySync();
   } catch (error) {
     console.warn("Не удалось сохранить прогресс чтения:", error);
   }
@@ -957,6 +1001,7 @@ function saveReadingPosition(book) {
   };
   persistReadingLibraryState(progress);
   renderReadingLibrary();
+  persistLibraryItem(bookId);
 }
 
 function setBookCompleted(book, completed, restart = false) {
@@ -977,6 +1022,7 @@ function setBookCompleted(book, completed, restart = false) {
   const progress = readStoredObject("biblio-reading-progress");
   progress[bookId] = chapter;
   persistReadingLibraryState(progress);
+  persistLibraryItem(bookId);
   if (activeReaderBook && String(activeReaderBook.id) === bookId) {
     activeReaderChapter = chapter;
     renderReaderChapter();
@@ -1014,6 +1060,53 @@ function renderReaderChapter() {
   saveReadingPosition(activeReaderBook);
 }
 
+
+async function refreshReaderBookmarks() {
+  const panel = document.querySelector("#reader-bookmarks");
+  const list = document.querySelector("#reader-bookmarks-list");
+  if (!panel || !list) return;
+  if (!currentUser || !activeReaderBook) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  try {
+    const result = await api(`/api/books/${activeReaderBook.id}/bookmarks`);
+    list.replaceChildren();
+    result.bookmarks.forEach((bookmark) => {
+      const row = createElement("div", "reader-bookmark-row");
+      const open = createElement("button", "reader-bookmark-open", `Глава ${bookmark.chapter + 1}`);
+      open.type = "button";
+      open.addEventListener("click", () => {
+        activeReaderChapter = bookmark.chapter;
+        renderReaderChapter();
+        document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      row.append(open);
+      if (bookmark.note) row.append(createElement("span", "reader-bookmark-note", bookmark.note));
+      const remove = createElement("button", "reader-bookmark-remove", "Удалить");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Удалить закладку на главу ${bookmark.chapter + 1}`);
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+            method: "DELETE",
+            body: JSON.stringify({ chapter: bookmark.chapter }),
+          });
+          await refreshReaderBookmarks();
+          showToast("Закладка удалена");
+        } catch (error) { showToast(error.message); remove.disabled = false; }
+      });
+      row.append(remove);
+      list.append(row);
+    });
+    if (!result.bookmarks.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+  }
+}
+
 async function openReader(book, updateHash = true, returnHash = null, chapterIndex = null) {
   if (!book || !Array.isArray(book.chapters) || !book.chapters.length) {
     showToast("В этой книге пока нет глав для чтения.");
@@ -1035,6 +1128,7 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     returnHash || (location.hash.startsWith("#book/") ? location.hash : `${location.pathname}${location.search}`);
   renderReaderChapter();
   openDialog(readerDialog);
+  await refreshReaderBookmarks();
   if (updateHash && location.hash !== `#read/${book.id}`) {
     location.hash = `read/${book.id}`;
   }
@@ -1208,16 +1302,37 @@ function setGenre(genre) {
 function renderPublishedAuthors(authorRows = null) {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
-  const sortedAuthors = authorRows
-    ? authorRows.map((author) => [author.name, Number(author.book_count) || 0])
-    : [...allBooks.reduce((map, book) => {
-        const name = String(book.author || "").trim();
-        if (name) map.set(name, (map.get(name) || 0) + 1);
-        return map;
-      }, new Map()).entries()];
-  sortedAuthors.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"));
+  let authors;
+  if (Array.isArray(authorRows)) {
+    authors = authorRows
+      .filter((author) => Number.isInteger(Number(author.id)) && author.display_name)
+      .sort((a, b) => {
+        if (Number.isFinite(Number(a.daily_rank)) && Number.isFinite(Number(b.daily_rank))) {
+          return Number(a.daily_rank) - Number(b.daily_rank);
+        }
+        return Number(b.book_count || 0) - Number(a.book_count || 0)
+          || String(a.display_name).localeCompare(String(b.display_name), "ru");
+      });
+  } else {
+    const byOwner = new Map();
+    allBooks.forEach((book) => {
+      const ownerId = Number(book.owner_id);
+      if (!ownerId) return;
+      const current = byOwner.get(ownerId) || {
+        id: ownerId,
+        display_name: book.author || "Автор Biblio",
+        book_count: 0,
+        author_names: [],
+      };
+      current.book_count += 1;
+      if (book.author && !current.author_names.includes(book.author)) current.author_names.push(book.author);
+      byOwner.set(ownerId, current);
+    });
+    authors = [...byOwner.values()].sort((a, b) => b.book_count - a.book_count
+      || a.display_name.localeCompare(b.display_name, "ru"));
+  }
   container.replaceChildren();
-  if (!sortedAuthors.length) {
+  if (!authors.length) {
     container.append(createElement(
       "p",
       "author-empty",
@@ -1225,18 +1340,33 @@ function renderPublishedAuthors(authorRows = null) {
     ));
     return;
   }
-  sortedAuthors.forEach(([name, count], index) => {
+  authors.forEach((author, index) => {
     const card = createElement("a", "author-card");
-    card.href = "#popular";
-    card.dataset.author = name;
+    card.href = author.id ? `/users/${author.id}` : "#popular";
     const avatar = createElement(
       "span",
       `author-avatar avatar--${["one", "two", "three", "four"][index % 4]}`,
-      name.charAt(0).toLocaleUpperCase("ru"),
     );
+    const fallback = String(author.display_name || "B").trim().charAt(0).toLocaleUpperCase("ru") || "B";
+    if (author.avatar_url) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.addEventListener("error", () => {
+        avatar.replaceChildren();
+        avatar.textContent = fallback;
+      }, { once: true });
+      avatar.append(image);
+      image.src = author.avatar_url;
+    } else {
+      avatar.textContent = fallback;
+    }
     const details = createElement("span");
+    const count = Number(author.book_count) || 0;
     const label = count === 1 ? "опубликованная книга" : count < 5 ? "опубликованные книги" : "опубликованных книг";
-    details.append(createElement("strong", "", name), createElement("small", "", `${count} ${label}`));
+    details.append(createElement("strong", "", author.display_name), createElement("small", "", `${count} ${label}`));
+    const aliases = (author.author_names || []).filter((name) => name && name !== author.display_name);
+    if (aliases.length) details.append(createElement("small", "author-card__aliases", `Подпись в книгах: ${aliases.slice(0, 2).join(", ")}`));
     card.append(avatar, details, createElement("span", "author-arrow", "↗"));
     container.append(card);
   });
@@ -1246,15 +1376,13 @@ async function refreshPublishedAuthors() {
   const container = document.querySelector("#published-author-list");
   if (!container) return;
   try {
-    const result = await api("/api/authors");
+    const result = await api("/api/authors?daily=1");
     renderPublishedAuthors(result.authors || []);
   } catch (error) {
     console.warn("Не удалось загрузить список авторов:", error);
     renderPublishedAuthors();
   }
 }
-
-let publishedBooksRequestId = 0;
 
 async function refreshPublishedBooks(page = serverPage) {
   const params = new URLSearchParams({
@@ -1265,13 +1393,12 @@ async function refreshPublishedBooks(page = serverPage) {
     genres: [...selectedGenres].join(","),
     sort: document.querySelector("#catalog-sort").value,
   });
-  const requestId = ++publishedBooksRequestId;
   const data = await api(`/api/books?${params.toString()}`);
-  if (requestId !== publishedBooksRequestId) return;
   const books = data.books || [];
   serverPage = Number(data.page) || 1;
   serverPageCount = Number(data.pages) || 1;
   serverBookTotal = Number(data.total) || books.length;
+  serverGenreCounts = data.genre_counts || {};
   allBooks = books;
   allBooksById = new Map(books.map((book) => [String(book.id), book]));
   searchableTextById = new Map(
@@ -1484,15 +1611,25 @@ function updateAccountUI() {
     const avatar = document.querySelector(selector);
     if (!avatar) return;
     avatar.replaceChildren();
+    const fallbackText =
+      currentUser.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
     if (currentUser.avatar_url) {
       const image = document.createElement("img");
-      image.src = currentUser.avatar_url;
       image.alt = "Аватар профиля";
       image.decoding = "async";
       image.loading = "lazy";
+      image.addEventListener(
+        "error",
+        () => {
+          avatar.replaceChildren();
+          avatar.textContent = fallbackText;
+        },
+        { once: true },
+      );
       avatar.append(image);
+      image.src = currentUser.avatar_url;
     } else {
-      avatar.textContent = currentUser.display_name.trim().charAt(0).toLocaleUpperCase("ru");
+      avatar.textContent = fallbackText;
     }
   });
   const profileForm = document.querySelector("#profile-form");
@@ -1533,7 +1670,7 @@ function createGameCatalogCard(game) {
   const players = createElement("span", "game-catalog-card__players");
   players.append(createElement("span", "game-catalog-card__online-dot", ""));
   players.append(createElement("span", "game-catalog-card__online-count", String(game.active_viewers || 0)));
-  players.append(document.createTextNode(" сейчас в игре"));
+  players.append(document.createTextNode(" сейчас в блоке D&D"));
   info.append(players);
   card.append(cover, info);
   card.addEventListener("click", () => {
@@ -1542,27 +1679,24 @@ function createGameCatalogCard(game) {
   return card;
 }
 
-let gameCatalogRefreshPromise = null;
-
 async function refreshGameCatalog() {
-  if (gameCatalogRefreshPromise) return gameCatalogRefreshPromise;
-  gameCatalogRefreshPromise = (async () => {
-    try {
-      const result = await api("/api/catalog/games");
-      gameCatalogGames = Array.isArray(result.games) ? result.games : [];
-      renderGameCatalogCards();
-    } catch (error) {
-      showToast(error.message);
-    } finally {
-      gameCatalogRefreshPromise = null;
-    }
-  })();
-  return gameCatalogRefreshPromise;
+  try {
+    const result = await api("/api/catalog/games");
+    gameCatalogGames = Array.isArray(result.games) ? result.games : [];
+    renderGameCatalogCards();
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 async function openCatalogGame(slug) {
   if (slug === "chess") {
-    window.BiblioChess?.init();
+    try {
+      if (window.__biblioChessLoadPromise) await window.__biblioChessLoadPromise;
+      window.BiblioChess?.init();
+    } catch (error) {
+      showToast(error.message || "Не удалось открыть шахматы.");
+    }
     return;
   }
   window.BiblioChess?.destroy();
@@ -1613,17 +1747,9 @@ function renderCatalogGameDetail(game) {
   brand.href = "/games/dnd";
   brand.append(createElement("small", "", "REALMS · ADVENTURES · LEGENDS"));
   const profile = createElement("div", "critical-dnd__profile");
-  const profileAvatar = createElement("span", "critical-dnd__avatar", currentUser && currentUser.avatar_url ? "" : "✦");
-  if (currentUser && currentUser.avatar_url) {
-    const profileImage = document.createElement("img");
-    profileImage.src = currentUser.avatar_url;
-    profileImage.alt = "";
-    profileImage.loading = "lazy";
-    profileAvatar.append(profileImage);
-  }
   profile.append(
-    profileAvatar,
-    createElement("span", "", currentUser ? (currentUser.display_name || currentUser.username || currentUser.name || "Искатель приключений") : "Гость"),
+    createElement("span", "critical-dnd__avatar", "✦"),
+    createElement("span", "", currentUser ? (currentUser.username || currentUser.name || "Искатель приключений") : "Гость"),
   );
   const navLabel = createElement("span", "critical-dnd__nav-label", "ИГРОВОЙ МИР");
   const nav = createElement("nav", "critical-dnd__nav");
@@ -1808,54 +1934,6 @@ function renderCommunityGameDetail(game, panel) {
   panel.focus();
   document.title = `${title} — Игры | Biblio`;
   startCatalogPresence(game.slug);
-}
-
-function wrapDndWorkspace(panel, title, active = "rooms") {
-  const existingContent = [...panel.childNodes];
-  const shell = createElement("div", "dnd-workspace");
-  const rail = createElement("aside", "dnd-workspace__rail");
-  const brand = createElement("a", "dnd-workspace__brand");
-  brand.href = "/games/dnd";
-  brand.setAttribute("aria-label", "Критический успех — главная D&D");
-  brand.append(createElement("span", "dnd-workspace__brand-mark", "✧"));
-  const brandCopy = createElement("span", "", "КРИТИЧЕСКИЙ УСПЕХ");
-  brandCopy.append(createElement("small", "", "DUNGEONS · DRAGONS · STORIES"));
-  brand.append(brandCopy);
-  const railLabel = createElement("span", "dnd-workspace__rail-label", "ТВОЙ МИР");
-  const nav = createElement("nav", "dnd-workspace__nav");
-  [
-    ["overview", "✦", "Обзор", "/games/dnd"],
-    ["rooms", "⚔", "Игровые комнаты", "/games/dnd/play"],
-  ].forEach(([key, icon, label, href]) => {
-    const link = createElement("a", active === key ? "is-active" : "");
-    link.href = href;
-    link.append(createElement("span", "dnd-workspace__nav-icon", icon), createElement("span", "", label));
-    if (active === key) link.setAttribute("aria-current", "page");
-    nav.append(link);
-  });
-  const railBottom = createElement("div", "dnd-workspace__rail-bottom");
-  railBottom.append(createElement("span", "dnd-workspace__rail-seal", "D20"), createElement("span", "", "ТВОЯ ИСТОРИЯ. ТВОИ ПРАВИЛА."));
-  rail.append(brand, railLabel, nav, railBottom);
-
-  const main = createElement("div", "dnd-workspace__main");
-  const topbar = createElement("header", "dnd-workspace__topbar");
-  const crumbs = createElement("div", "dnd-workspace__crumbs");
-  const home = createElement("a", "", "D&D");
-  home.href = "/games/dnd";
-  crumbs.append(home, createElement("span", "", "／"), createElement("strong", "", title));
-  const topActions = createElement("div", "dnd-workspace__top-actions");
-  const badge = createElement("span", "dnd-workspace__world-badge", "✦ МИР ПРИКЛЮЧЕНИЙ");
-  const biblio = createElement("a", "dnd-workspace__top-back", "Biblio ↗");
-  biblio.href = "/games";
-  topActions.append(badge, biblio);
-  topbar.append(crumbs, topActions);
-
-  const body = createElement("div", "dnd-workspace__body");
-  existingContent.forEach((node) => body.append(node));
-  main.append(topbar, body);
-  shell.append(rail, main);
-  panel.replaceChildren(shell);
-  panel.classList.add("dnd-workspace-panel");
 }
 
 function renderGameRoomsPage(game) {
@@ -3145,28 +3223,667 @@ async function joinPrivateGame(event) {
   }
 }
 
+async function renderCommunityPeople(search = "") {
+  const list = document.querySelector("#community-people");
+  const empty = document.querySelector("#community-empty");
+  const count = document.querySelector("#community-result-count");
+  if (!list) return;
+  list.replaceChildren(createElement("p", "community-loading", "Загружаем участников…"));
+  try {
+    const result = await api(`/api/users?limit=36&q=${encodeURIComponent(search)}`);
+    list.replaceChildren();
+    count.textContent = `Участников: ${result.total}`;
+    result.users.forEach((person) => {
+      const card = createElement("article", "community-person-card");
+      const identity = createElement("a", "community-person-identity");
+      identity.href = `/users/${person.id}`;
+      const avatar = createElement("span", "community-person-avatar");
+      const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (person.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = person.avatar_url;
+      } else avatar.textContent = fallback;
+      const name = createElement("strong", "", person.display_name);
+      const bio = createElement("span", "community-person-bio", person.bio || "Пока без описания");
+      identity.append(avatar, createElement("span", "community-person-copy"));
+      identity.lastElementChild.append(name, bio);
+      const stats = createElement("div", "community-person-stats");
+      const followers = createElement("a", "", `Подписчики · ${person.followers_count}`);
+      followers.href = `/users/${person.id}#followers`;
+      const following = createElement("a", "", `Подписки · ${person.following_count}`);
+      following.href = `/users/${person.id}#following`;
+      stats.append(followers, following);
+      const actions = createElement("div", "community-person-actions");
+      if (!person.is_self) {
+        const report = createElement("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+        actions.append(report);
+        const button = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          if (!currentUser) { openDialog("auth-dialog", button); return; }
+          button.disabled = true;
+          try {
+            const next = !person.is_following;
+            await api(`/api/users/${person.id}/follow`, { method: next ? "POST" : "DELETE", body: "{}" });
+            showToast(next ? "Подписка оформлена" : "Вы отписались");
+            await renderCommunityPeople(document.querySelector("#community-search").value.trim());
+          } catch (error) { showToast(error.message); button.disabled = false; }
+        });
+        actions.append(button);
+      } else actions.append(createElement("span", "community-you-label", "Это вы"));
+      card.append(identity, stats, actions);
+      list.append(card);
+    });
+    empty.hidden = result.users.length > 0;
+  } catch (error) {
+    list.replaceChildren(createElement("p", "community-loading", error.message));
+    empty.hidden = true;
+  }
+}
+
+
+async function renderCommunityFeed() {
+  const panel = document.querySelector("#community-feed");
+  const list = document.querySelector("#community-feed-list");
+  if (!panel || !list) return;
+  if (!currentUser) { panel.hidden = true; return; }
+  panel.hidden = false;
+  list.replaceChildren(createElement("p", "community-loading", "Загружаем ленту…"));
+  try {
+    const result = await api("/api/feed?limit=20");
+    list.replaceChildren();
+    result.items.forEach((item) => {
+      const card = createElement("article", "community-feed-card");
+      const head = createElement("a", "community-feed-author");
+      head.href = `/users/${item.user.id}`;
+      const avatar = createElement("span", "community-notification-avatar");
+      const fallback = item.user.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (item.user.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = item.user.avatar_url;
+      } else avatar.textContent = fallback;
+      const author = createElement("span", "community-feed-author-copy");
+      author.append(createElement("strong", "", item.user.display_name), createElement("small", "", "опубликовал(а) новую книгу"));
+      head.append(avatar, author);
+      const title = createElement("h3", "", item.book.title);
+      const description = createElement("p", "community-feed-description", item.book.description || "Автор пока не добавил описание.");
+      const meta = createElement("div", "community-feed-meta");
+      [item.book.genre, item.book.age_rating].filter(Boolean).forEach((value) => meta.append(createElement("span", "", value)));
+      const actions = createElement("div", "community-feed-actions");
+      const read = createElement("a", "button button--primary", "Открыть книгу");
+      read.href = `/catalog#book/${item.book.id}`;
+      actions.append(read);
+      card.append(head, title, description, meta, actions);
+      list.append(card);
+    });
+    if (!result.items.length) {
+      const empty = createElement("div", "community-feed-empty");
+      empty.append(createElement("strong", "", "Твоя лента пока пуста"), createElement("p", "", "Подпишись на авторов и читателей — их новые книги появятся здесь."));
+      const link = createElement("a", "text-link", "Найти участников →");
+      link.href = "/community";
+      empty.append(link);
+      list.append(empty);
+    }
+  } catch (error) { list.replaceChildren(createElement("p", "community-empty", error.message)); }
+}
+
+async function renderCommunityNotifications() {
+  const panel = document.querySelector("#community-notifications");
+  const list = document.querySelector("#community-notification-list");
+  const unread = document.querySelector("#community-unread-count");
+  if (!panel || !list) return;
+  if (!currentUser) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  try {
+    const result = await api("/api/notifications?limit=12");
+    unread.textContent = result.unread ? `Непрочитанных: ${result.unread}` : "Всё просмотрено";
+    const markRead = document.querySelector("#community-mark-read");
+    markRead.hidden = result.unread === 0;
+    markRead.onclick = async () => {
+      markRead.disabled = true;
+      try {
+        await api("/api/notifications/read", { method: "POST", body: "{}" });
+        await renderCommunityNotifications();
+      } catch (error) { showToast(error.message); }
+      finally { markRead.disabled = false; }
+    };
+    list.replaceChildren();
+    result.notifications.forEach((item) => {
+      const row = createElement("a", "community-notification");
+      row.href = `/users/${item.actor.id}`;
+      const avatar = createElement("span", "community-notification-avatar");
+      const fallback = item.actor.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (item.actor.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = item.actor.avatar_url;
+      } else avatar.textContent = fallback;
+      const message = createElement("span", "community-notification-copy");
+      message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(" подписался на ваш профиль"));
+      row.append(avatar, message, createElement("time", "", new Date(item.created_at).toLocaleDateString("ru-RU")));
+      if (!item.read_at) row.classList.add("is-unread");
+      list.append(row);
+    });
+    if (!result.notifications.length) list.append(createElement("p", "community-empty", "Пока новых уведомлений нет."));
+  } catch (error) {
+    list.replaceChildren(createElement("p", "community-empty", error.message));
+  }
+}
+
+function openPublicPhotoViewer(photos, initialIndex = 0) {
+  if (!Array.isArray(photos) || !photos.length) return;
+
+  // Keep exactly one viewer alive. A previous close may still have a queued
+  // focus/scroll restoration frame, so that restoration is canceled by state.
+  const previousViewer = window.__biblioActivePhotoViewer;
+  const previousFocus = previousViewer?.returnFocus?.isConnected
+    ? previousViewer.returnFocus
+    : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const returnScrollY = Number.isFinite(previousViewer?.returnScrollY)
+    ? previousViewer.returnScrollY
+    : window.scrollY;
+  if (previousViewer?.close) previousViewer.close({ restoreFocus: false, restoreScroll: false });
+  document.querySelectorAll(".public-photo-viewer").forEach((node) => node.remove());
+  document.body.classList.remove("public-photo-viewer-open");
+
+  const overlay = document.createElement("div");
+  overlay.className = "public-photo-viewer";
+  overlay.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  const panel = document.createElement("section");
+  panel.className = "public-photo-viewer__panel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-label", "Просмотр опубликованных фотографий");
+  panel.tabIndex = -1;
+  const topbar = createElement("div", "public-photo-viewer__topbar");
+  const brand = createElement("span", "public-photo-viewer__brand", "Biblio / Фотографии");
+  const close = createElement("button", "public-photo-viewer__close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Закрыть просмотр");
+  topbar.append(brand, close);
+  const frame = createElement("div", "public-photo-viewer__frame");
+  const previous = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--previous", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "Предыдущая фотография");
+  const next = createElement("button", "public-photo-viewer__nav public-photo-viewer__nav--next", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "Следующая фотография");
+  const image = document.createElement("img");
+  image.className = "public-photo-viewer__image";
+  image.decoding = "async";
+  const loading = createElement("span", "public-photo-viewer__loading", "Загружаем фотографию…");
+  frame.append(loading, image, previous, next);
+  const caption = createElement("div", "public-photo-viewer__caption");
+  const textBlock = createElement("div", "public-photo-viewer__text");
+  const title = createElement("strong", "public-photo-viewer__title");
+  const description = createElement("p", "public-photo-viewer__description");
+  textBlock.append(title, description);
+  const counter = createElement("span", "public-photo-viewer__counter");
+  caption.append(textBlock, counter);
+  const strip = createElement("div", "public-photo-viewer__thumbnails");
+  strip.setAttribute("aria-label", "Все фотографии");
+  const hint = createElement("span", "public-photo-viewer__hint", "← → для переключения · Esc для выхода");
+
+  let index = Math.max(0, Math.min(initialIndex, photos.length - 1));
+  let touchStartX = 0;
+  let viewerClosed = false;
+  const render = () => {
+    const photo = photos[index];
+    loading.hidden = false;
+    image.classList.remove("is-loaded");
+    image.onload = () => { loading.hidden = true; image.classList.add("is-loaded"); };
+    image.onerror = () => { loading.textContent = "Не удалось загрузить фотографию"; loading.hidden = false; };
+    image.src = photo.image_url || photo.thumbnail_url || "";
+    image.alt = photo.title || "Опубликованная фотография";
+    title.textContent = photo.title || "Без названия";
+    description.textContent = photo.description || photo.category || "";
+    description.hidden = !description.textContent;
+    counter.textContent = `${String(index + 1).padStart(2, "0")} / ${String(photos.length).padStart(2, "0")}`;
+    previous.disabled = photos.length < 2;
+    next.disabled = photos.length < 2;
+    [...strip.children].forEach((thumb, thumbIndex) => {
+      thumb.classList.toggle("is-active", thumbIndex === index);
+      thumb.setAttribute("aria-current", thumbIndex === index ? "true" : "false");
+    });
+    strip.children[index]?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  };
+
+  const closeViewer = (options = {}) => {
+    if (viewerClosed) return;
+    viewerClosed = true;
+    window.removeEventListener("keydown", handleViewerKeydown, true);
+    overlay.remove();
+    const isCurrentViewer = window.__biblioActivePhotoViewer === viewerState;
+    if (isCurrentViewer) window.__biblioActivePhotoViewer = null;
+    if (!document.querySelector(".public-photo-viewer")) {
+      document.body.classList.remove("public-photo-viewer-open");
+    }
+    if (options.restoreScroll === false) return;
+    window.requestAnimationFrame(() => {
+      // A newly opened viewer owns the page now; stale cleanup must not move
+      // the page or steal focus from its close/navigation controls.
+      if (window.__biblioActivePhotoViewer || document.querySelector(".public-photo-viewer")) return;
+      window.scrollTo({ top: returnScrollY, left: 0, behavior: "instant" });
+      if (options.restoreFocus !== false && previousFocus?.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    });
+  };
+  const handleViewerKeydown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeViewer();
+      return;
+    }
+    if (event.key === "ArrowLeft") { event.preventDefault(); previous.click(); }
+    if (event.key === "ArrowRight") { event.preventDefault(); next.click(); }
+    if (event.key === "Tab") {
+      const controls = [...panel.querySelectorAll("button:not(:disabled)")];
+      if (!controls.length) { event.preventDefault(); panel.focus(); return; }
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!panel.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  };
+  const viewerState = { close: closeViewer, returnFocus: previousFocus, returnScrollY };
+  window.__biblioActivePhotoViewer = viewerState;
+
+  photos.forEach((photo, photoIndex) => {
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "public-photo-viewer__thumbnail";
+    thumb.setAttribute("aria-label", `Открыть фотографию ${photoIndex + 1}`);
+    const thumbImage = document.createElement("img");
+    thumbImage.src = photo.thumbnail_url || photo.image_url || "";
+    thumbImage.alt = "";
+    thumbImage.loading = "lazy";
+    thumb.append(thumbImage);
+    thumb.addEventListener("click", () => { index = photoIndex; render(); });
+    strip.append(thumb);
+  });
+
+  panel.append(topbar, frame, caption, strip, hint);
+  overlay.append(panel);
+  document.body.append(overlay);
+  document.body.classList.add("public-photo-viewer-open");
+
+  // Stop all viewer clicks at the overlay boundary. Nothing beneath the
+  // modal can receive a click while the photo window is open.
+  overlay.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (event.target === overlay) event.preventDefault();
+  });
+  close.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeViewer();
+  });
+  previous.addEventListener("click", () => { index = (index - 1 + photos.length) % photos.length; render(); });
+  next.addEventListener("click", () => { index = (index + 1) % photos.length; render(); });
+  frame.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
+  frame.addEventListener("touchend", (event) => {
+    const delta = (event.changedTouches[0]?.clientX || 0) - touchStartX;
+    if (Math.abs(delta) < 45 || photos.length < 2) return;
+    if (delta > 0) previous.click(); else next.click();
+  }, { passive: true });
+  window.addEventListener("keydown", handleViewerKeydown, true);
+  render();
+  close.focus();
+}
+
+async function renderPublicProfile() {
+  const match = location.pathname.match(/^\/users\/(\d+)$/);
+  const content = document.querySelector("#public-profile-content");
+  const socialList = document.querySelector("#public-profile-social-list");
+  if (!match || !content) return;
+  content.replaceChildren(createElement("p", "community-loading", "Загружаем профиль…"));
+  socialList.hidden = true;
+  try {
+    const result = await api(`/api/users/${match[1]}`);
+    const person = result.user;
+    const photographerResult = await api("/api/photographers/" + person.id).catch(() => ({ photos: [] }));
+    const publishedPhotos = Array.isArray(photographerResult.photos) ? photographerResult.photos : [];
+    content.replaceChildren();
+    const card = createElement("article", "public-profile-card");
+    const avatar = createElement("span", "public-profile-avatar");
+    const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+    if (person.avatar_url) {
+      const image = document.createElement("img");
+      image.alt = `Аватар: ${person.display_name}`;
+      image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+      avatar.append(image);
+      image.src = person.avatar_url;
+    } else avatar.textContent = fallback;
+    const info = createElement("div", "public-profile-info");
+    info.append(createElement("span", "eyebrow", "Участник Biblio"), createElement("h1", "", person.display_name), createElement("p", "public-profile-bio", person.bio || "Пользователь пока не добавил описание."));
+    const stats = createElement("div", "public-profile-stats");
+    [["Книги", person.books_count], ["Подписчики", person.followers_count, "followers"], ["Подписки", person.following_count, "following"]].forEach(([label, value, kind]) => {
+      const stat = kind ? createElement("button", "public-profile-stat") : createElement("span", "public-profile-stat");
+      stat.append(createElement("strong", "", String(value)), createElement("small", "", label));
+      if (kind) {
+        stat.type = "button";
+        stat.addEventListener("click", () => loadPublicProfileConnections(person.id, kind));
+      }
+      stats.append(stat);
+    });
+    info.append(stats);
+    if (!person.is_self) {
+      const actions = createElement("div", "public-profile-actions");
+      const report = createElement("button","button button--secondary","Пожаловаться на аккаунт");report.type="button";
+      report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+      const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
+      follow.type = "button";
+      follow.addEventListener("click", async () => {
+        if (!currentUser) { openDialog("auth-dialog", follow); return; }
+        follow.disabled = true;
+        try {
+          await api(`/api/users/${person.id}/follow`, { method: person.is_following ? "DELETE" : "POST", body: "{}" });
+          showToast(person.is_following ? "Вы отписались" : "Подписка оформлена");
+          await renderPublicProfile();
+        } catch (error) { showToast(error.message); follow.disabled = false; }
+      });
+      actions.append(report, follow);
+      info.append(actions);
+    } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
+    card.append(avatar, info);
+    content.append(card);
+
+    const works = createElement("section", "public-profile-works");
+    const books = Array.isArray(person.books) ? person.books : [];
+    const tabs = createElement("div", "public-profile-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Публикации пользователя");
+    const booksTab = createElement("button", "public-profile-tab is-active", "Опубликованные книги");
+    const photosTab = createElement("button", "public-profile-tab", "Опубликованные фотографии");
+    [booksTab, photosTab].forEach((tab) => {
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", tab === booksTab ? "true" : "false");
+    });
+    const booksPanel = createElement("div", "public-profile-tab-panel");
+    booksPanel.setAttribute("role", "tabpanel");
+    const photosPanel = createElement("div", "public-profile-tab-panel");
+    photosPanel.setAttribute("role", "tabpanel");
+    booksTab.append(createElement("span", "public-profile-tab-count", String(books.length)));
+    photosTab.append(createElement("span", "public-profile-tab-count", String(publishedPhotos.length)));
+    if (books.length) {
+      const grid = createElement("div", "public-profile-book-grid");
+      books.forEach((book) => {
+        const item = createCatalogCard({ ...book, author: book.author || person.display_name });
+        item.classList.add("public-profile-catalog-card");
+        item.querySelector(".heart-button")?.remove();
+        item.addEventListener("click", () => {
+          openBookById(book.id, true).catch((error) => showToast(error.message));
+        });
+        item.addEventListener("keydown", (event) => {
+          if (event.target === item && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openBookById(book.id, true).catch((error) => showToast(error.message));
+          }
+        });
+        item.tabIndex = 0;
+        item.setAttribute("aria-label", `Открыть книгу «${book.title || "Без названия"}»`);
+        grid.append(item);
+      });
+      booksPanel.append(grid);
+    } else {
+      booksPanel.append(createElement("p", "community-empty", "Пока нет опубликованных книг."));
+    }
+    if (publishedPhotos.length) {
+      const grid = createElement("div", "public-profile-photo-grid");
+      publishedPhotos.forEach((photo, photoIndex) => {
+        const item = createElement("article", "public-profile-photo");
+        const button = createElement("button", "public-profile-photo__image");
+        button.type = "button";
+        button.setAttribute("aria-label", "Открыть фотографию: " + (photo.title || "Без названия"));
+        const image = document.createElement("img");
+        image.src = photo.thumbnail_url || photo.image_url;
+        image.alt = photo.title || "Фотография пользователя";
+        image.loading = "lazy";
+        button.append(image);
+        button.addEventListener("click", () => openPublicPhotoViewer(publishedPhotos, photoIndex));
+        item.append(button);
+        const details = createElement("div", "public-profile-photo__details");
+        details.append(
+          createElement("h3", "", photo.title || "Без названия"),
+          createElement("p", "", photo.description || photo.category || "Опубликованная фотография"),
+        );
+        item.append(details);
+        grid.append(item);
+      });
+      photosPanel.append(grid);
+    } else {
+      photosPanel.append(createElement("p", "community-empty", "Пока нет опубликованных фотографий."));
+    }
+    const activateTab = (showPhotos) => {
+      booksTab.classList.toggle("is-active", !showPhotos);
+      photosTab.classList.toggle("is-active", showPhotos);
+      booksTab.setAttribute("aria-selected", showPhotos ? "false" : "true");
+      photosTab.setAttribute("aria-selected", showPhotos ? "true" : "false");
+      booksPanel.hidden = showPhotos;
+      photosPanel.hidden = !showPhotos;
+    };
+    booksTab.addEventListener("click", () => activateTab(false));
+    photosTab.addEventListener("click", () => activateTab(true));
+    tabs.append(booksTab, photosTab);
+    works.append(tabs, booksPanel, photosPanel);
+    photosPanel.hidden = true;
+    content.append(works);
+
+    if (location.hash === "#followers" || location.hash === "#following") {
+      await loadPublicProfileConnections(person.id, location.hash.slice(1));
+    }
+  } catch (error) {
+    content.replaceChildren(createElement("p", "community-empty", error.message));
+  }
+}
+
+async function loadPublicProfileConnections(userId, kind) {
+  const target = document.querySelector("#public-profile-social-list");
+  if (!target) return;
+  target.hidden = false;
+  target.replaceChildren(createElement("p", "community-loading", "Загружаем список…"));
+  try {
+    const result = await api(`/api/users/${userId}/${kind}?limit=50`);
+    target.replaceChildren(createElement("h2", "", kind === "followers" ? "Подписчики" : "Подписки"));
+    result.users.forEach((person) => {
+      const link = createElement("a", "community-person-identity");
+      link.href = `/users/${person.id}`;
+      const avatar = createElement("span", "community-person-avatar");
+      const fallback = person.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
+      if (person.avatar_url) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        avatar.append(image);
+        image.src = person.avatar_url;
+      } else avatar.textContent = fallback;
+      link.append(avatar, createElement("strong", "", person.display_name));
+      target.append(link);
+    });
+    if (!result.users.length) target.append(createElement("p", "community-empty", "Здесь пока никого нет."));
+  } catch (error) { target.replaceChildren(createElement("p", "community-empty", error.message)); }
+}
+
+
+let achievementsData = [], activeAchievementTier = "all";
+let achievementUnlockQueue = [];
+function showNextAchievementUnlock() {
+ const dialog=document.querySelector("#achievement-unlock-dialog");
+ if(!dialog||dialog.open||!achievementUnlockQueue.length)return;
+ const item=achievementUnlockQueue.shift();
+ const tierNames=["Новичок","Читатель","Знаток","Мастер","Легенда Biblio"];
+ const title=document.querySelector("#achievement-unlock-title");
+ const description=document.querySelector("#achievement-unlock-description");
+ const tier=document.querySelector("#achievement-unlock-tier");
+ const points=document.querySelector("#achievement-unlock-points");
+ if(!title||!description||!tier||!points)return;
+ title.textContent=item.title;
+ description.textContent=item.description;
+ tier.textContent=tierNames[Number(item.tier)-1]||"Достижение Biblio";
+ points.textContent="+"+Number(item.points||0).toLocaleString("ru-RU")+" очков";
+ dialog.dataset.tier=String(item.tier||1);
+ dialog.showModal();
+}
+function queueAchievementUnlocks(ids) {
+ const known=new Set(achievementUnlockQueue.map(item=>item.id));
+ (ids||[]).forEach(id=>{
+  const item=achievementsData.find(entry=>Number(entry.id)===Number(id));
+  if(item&&!known.has(item.id)){achievementUnlockQueue.push(item);known.add(item.id);}
+ });
+ showNextAchievementUnlock();
+}
+document.querySelector("#achievement-unlock-dismiss")?.addEventListener("click",()=>{
+ const dialog=document.querySelector("#achievement-unlock-dialog");
+ if(dialog?.open)dialog.close();
+});
+document.querySelector("#achievement-unlock-dialog")?.addEventListener("close",()=>{
+ window.setTimeout(showNextAchievementUnlock,140);
+});
+function achievementIconSvg(category,tier){
+ const icons={
+  "Чтение":'<rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="7" height="16" rx="1.5"/><path d="M7 8h1.5M7 11h1.5M16 8h1.5M16 11h1.5M11 6v13M13 6v13"/>',
+  "Сообщество":'<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M17 4.5a3.5 3.5 0 0 1 0 6.8M17 15h1a3 3 0 0 1 3 3v2"/>',
+  "Фотография":'<path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/><path d="M18 10h.01"/>',
+  "Игры":'<path d="M7 9h10a4 4 0 0 1 3.8 5.2l-1 3a2 2 0 0 1-3.2.9L14 16h-4l-2.6 2.1a2 2 0 0 1-3.2-.9l-1-3A4 4 0 0 1 7 9z"/><path d="M7 12v4M5 14h4M16.5 13.5h.01M18.5 15.5h.01"/>',
+  "Активность":'<path d="M12 22c4.2-2.1 6.5-5.1 6.5-8.6 0-2.4-1.2-4.4-3.5-6.4-.1 2-1.1 3.2-2.1 3.8C13 7.2 11.2 4.5 8.5 2 9 6.5 5.5 8.7 5.5 13.4 5.5 17.4 8.2 20.5 12 22z"/><path d="M12 22c-1.7-1.1-2.6-2.5-2.6-4.2 0-1.4.7-2.5 2.1-3.8.1 1.3.8 2 1.7 2.6"/>',
+  "Коллекция":'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 12v5M8 21h8M10 17h4v4h-4z"/>'
+ };
+ const fallback='<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.4l6.3-.9z"/>';
+ const shape=icons[category]||fallback;
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">'+shape+'</svg>';
+}
+function achievementMetaSvg(type,category){
+ const paths={
+  tier:'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 12v5M8 21h8M10 17h4v4h-4z"/>',
+  points:'<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.4l6.3-.9z"/>',
+  date:'<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17M8 14h2M14 14h2M8 17h2"/>',
+  done:'<path d="M20 11.1V12a8 8 0 1 1-4.7-7.3"/><path d="m8.5 11.5 3 3L21 5"/>'
+ };
+ const path=type==='category'?null:paths[type]||paths.points;
+ return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(type==='category'?achievementIconSvg(category):path)+'</svg>';
+}
+function setAchievementMeta(element,type,label,category){
+ const icon=document.createElement("span");icon.className="achievement-card__meta-icon";icon.innerHTML=achievementMetaSvg(type,category);
+ const text=document.createElement("span");text.textContent=label;
+ element.replaceChildren(icon,text);
+}
+function renderAchievementCards(){
+ const grid=document.querySelector("#achievements-grid");if(!grid)return;
+ const search=(document.querySelector("#achievements-search")?.value||"").trim().toLocaleLowerCase("ru"),status=document.querySelector("#achievements-status")?.value||"all",category=document.querySelector("#achievements-category")?.value||"all";
+ const items=achievementsData.filter(x=>(activeAchievementTier==="all"||Number(x.tier)===Number(activeAchievementTier))&&(category==="all"||x.category===category)&&(!search||(x.title+" "+x.description).toLocaleLowerCase("ru").includes(search))&&(status==="all"||(status==="locked"&&!x.unlocked)||(status==="unlocked"&&x.unlocked)||(status==="available"&&x.enabled&&!x.unlocked)));
+ grid.replaceChildren();if(!items.length){grid.append(createElement("p","achievements-empty","По этому запросу достижений не найдено."));return;}
+ const names=["Новичок","Читатель","Знаток","Мастер","Легенда"];
+ items.forEach(x=>{const card=createElement("article","achievement-card"+(x.unlocked?" is-unlocked":"")+(!x.enabled?" is-coming":""));card.dataset.tier=String(x.tier);const emblem=createElement("div","achievement-card__emblem");emblem.innerHTML=achievementIconSvg(x.category,x.tier);emblem.setAttribute("aria-hidden","true");
+ const copy=createElement("div","achievement-card__copy");copy.append(createElement("h3","",x.title),createElement("p","",x.description));const meta=createElement("div","achievement-card__meta");const tierMeta=createElement("span","achievement-card__tier");setAchievementMeta(tierMeta,"tier",names[x.tier-1]||"Уровень");
+ const categoryMeta=createElement("span","achievement-card__category");setAchievementMeta(categoryMeta,"category",x.category||"Biblio",x.category);
+ const pointsMeta=createElement("span","achievement-card__points");setAchievementMeta(pointsMeta,"points","+"+x.points+" очков");
+ meta.append(tierMeta,categoryMeta,pointsMeta);copy.append(meta);const state=createElement("div","achievement-card__state");
+ if(x.unlocked){const done=createElement("span","achievement-card__status is-done");setAchievementMeta(done,"done","Получено");state.append(done);
+  if(x.unlocked_at){const d=new Date(x.unlocked_at),date=createElement("small","achievement-card__date");if(!Number.isNaN(d.getTime())){setAchievementMeta(date,"date",d.toLocaleDateString("ru-RU"));state.append(date);}}}
+ else if(!x.enabled)state.append(createElement("span","achievement-card__status is-soon","Скоро"),createElement("small","","Функция ещё не подключена"));
+ else{const cur=Math.max(0,Number(x.current||0)),target=Math.max(1,Number(x.target||1));state.append(createElement("span","achievement-card__count",cur.toLocaleString("ru-RU")+" / "+target.toLocaleString("ru-RU")));const bar=createElement("div","achievement-card__progress"),fill=createElement("span");fill.style.width=Math.max(0,Math.min(100,Number(x.progress||0)))+"%";bar.append(fill);state.append(bar);}card.append(emblem,copy,state);grid.append(card);});
+}
+async function loadAchievements(){
+ const grid=document.querySelector("#achievements-grid");if(!grid)return;
+ if(!currentUser){grid.replaceChildren();const empty=createElement("div","achievements-login");empty.append(createElement("h2","","Твоя коллекция начинается здесь"),createElement("p","","Войди в Biblio, чтобы сохранять прогресс и получать достижения за свои действия."));const button=createElement("button","button button--primary","Войти в аккаунт");button.type="button";button.addEventListener("click",()=>openDialog("auth-dialog",button));empty.append(button);grid.append(empty);document.querySelector("#achievements-total").textContent="0 / 150";document.querySelector("#achievements-points").textContent="0";return;}
+ grid.replaceChildren(createElement("p","achievements-empty","Собираем твою коллекцию…"));
+ try{const result=await api("/api/achievements");achievementsData=result.achievements||[];const sum=result.summary||{unlocked:0,total:150,points:0},pct=sum.total?Math.round(sum.unlocked*100/sum.total):0;document.querySelector("#achievements-total").textContent=sum.unlocked+" / "+sum.total;document.querySelector("#achievements-points").textContent=Number(sum.points||0).toLocaleString("ru-RU");document.querySelector("#achievements-progress-bar").style.width=pct+"%";document.querySelector("#achievements-progress-caption").textContent="Получено "+pct+"% коллекции";
+ const summary=document.querySelector("#achievements-tier-summary");summary.replaceChildren();["Новичок","Читатель","Знаток","Мастер","Легенда"].forEach((name,i)=>{const group=achievementsData.filter(x=>Number(x.tier)===i+1),chip=createElement("button","achievements-tier-chip");chip.type="button";chip.dataset.achievementTier=String(i+1);chip.append(createElement("strong","",group.filter(x=>x.unlocked).length+" / "+group.length),createElement("span","",name));summary.append(chip);});
+ if((result.newly_unlocked||[]).length)queueAchievementUnlocks(result.newly_unlocked);renderAchievementCards();
+ }catch(e){grid.replaceChildren(createElement("p","achievements-empty",e.message||"Не удалось загрузить достижения."));}
+}
+document.querySelector("#achievements-filters")?.addEventListener("click",e=>{const b=e.target.closest("[data-achievement-tier]");if(!b)return;activeAchievementTier=b.dataset.achievementTier;document.querySelectorAll("#achievements-filters [data-achievement-tier]").forEach(x=>x.classList.toggle("is-active",x===b));renderAchievementCards();});
+document.querySelector("#achievements-tier-summary")?.addEventListener("click",e=>{const b=e.target.closest("[data-achievement-tier]");if(!b)return;activeAchievementTier=b.dataset.achievementTier;document.querySelectorAll("#achievements-filters [data-achievement-tier]").forEach(x=>x.classList.toggle("is-active",x.dataset.achievementTier===activeAchievementTier));renderAchievementCards();});
+document.querySelector("#achievements-search")?.addEventListener("input",renderAchievementCards);
+document.querySelector("#achievements-status")?.addEventListener("change",renderAchievementCards);
+document.querySelector("#achievements-category")?.addEventListener("change",renderAchievementCards);
+
+let achievementRefreshInFlight = false;
+let achievementRefreshQueued = false;
+async function refreshAchievementProgress() {
+ if (!currentUser) return;
+ if (achievementRefreshInFlight) {
+  achievementRefreshQueued = true;
+  return;
+ }
+ achievementRefreshInFlight = true;
+ try {
+  do {
+   achievementRefreshQueued = false;
+   if (location.pathname === "/achievements") {
+    await loadAchievements();
+   } else {
+    const result = await api("/api/achievements");
+    achievementsData = result.achievements || [];
+    if ((result.newly_unlocked || []).length) queueAchievementUnlocks(result.newly_unlocked);
+   }
+  } while (achievementRefreshQueued && currentUser);
+ } catch {
+  // Achievement refresh must never interrupt the action that the user just completed.
+ } finally {
+  achievementRefreshInFlight = false;
+ }
+}
+
 function applyPageLayout() {
   const routes = {
+    "/community": "community",
+    "/search": "search",
     "/": "home",
     "/catalog": "catalog",
     "/authors": "authors",
     "/photographers": "photographers",
+    "/photographers/create": "photographers-create",
+    "/admin": "admin",
     "/club": "club",
     "/games": "games",
+    "/achievements": "achievements",
     "/library": "library",
     "/settings": "settings",
   };
   const path = location.pathname.replace(/\/+$/, "") || "/";
-  const page = routes[path] || (/^\/games\/[a-z0-9-]+(?:\/play)?$/.test(path) ? "games" : "home");
+  const isPublicProfile = /^\/users\/\d+$/.test(path);
+  const page = isPublicProfile ? "profile" : (routes[path] || (/^\/games\/[a-z0-9-]+(?:\/play)?$/.test(path) ? "games" : "home"));
   const visibleSections = {
     home: [".hero", ".benefits", "#genres", "#popular", "#photographers-feed", "#club", "#authors", ".newsletter"],
     catalog: ["#genres", "#popular"],
     authors: ["#authors"],
     photographers: ["#photographers-page"],
+    "photographers-create": ["#photographers-create-page"],
+    admin: ["#admin-page"],
     club: ["#club", ".newsletter"],
     games: ["#games-page"],
+    achievements: ["#achievements-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
     settings: ["#settings-page"],
+    community: ["#community-page"],
+    profile: ["#public-profile-page"],
+    search: ["#global-search-page"],
   };
   const currentUserIsLoggedIn = Boolean(currentUser);
 
@@ -3190,7 +3907,7 @@ function applyPageLayout() {
     }
   });
   document.querySelectorAll("[data-page-link]").forEach((link) => {
-    if (link.dataset.pageLink === page) link.setAttribute("aria-current", "page");
+    if (link.dataset.pageLink === page || (page === "photographers-create" && link.dataset.pageLink === "photographers")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
 
@@ -3199,12 +3916,20 @@ function applyPageLayout() {
     catalog: "Каталог книг — Biblio",
     authors: "Авторы — Biblio",
     photographers: "Фотографы — Biblio",
+    "photographers-create": "Создание публикаций — Фотографы Biblio",
     club: "Книжный клуб — Biblio",
     games: "Каталог игр — Biblio",
+    achievements: "Достижения — Biblio",
     library: "Моя библиотека — Biblio",
     settings: "Настройки — Biblio",
+    community: "Сообщество — Biblio",
+    profile: "Профиль участника — Biblio",
+    search: "Поиск — Biblio",
   };
   document.title = pageTitles[page];
+
+  // All Biblio sections share the same official favicon from index.html.
+
   if (page === "settings" && location.hash) {
     requestAnimationFrame(() => {
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -3335,6 +4060,7 @@ bookGrid.addEventListener("click", (event) => {
   if (isFavorite) favoriteIds.add(favoriteBookId);
   else favoriteIds.delete(favoriteBookId);
   persistFavorites();
+  persistLibraryItem(favoriteBookId);
   updateFavoriteButtons();
   renderReadingLibrary();
   filterBooks();
@@ -3447,6 +4173,34 @@ document.querySelector("#profile-library-button").addEventListener("click", () =
   closeDialog(document.querySelector("#profile-dialog"));
   location.assign("/library");
 });
+
+document.querySelector("#book-review-submit").addEventListener("click", async () => {
+  if (!activeDetailsBook) return;
+  if (!currentUser) {
+    openDialog(authDialog, document.querySelector("#book-review-submit"));
+    return;
+  }
+  const textarea = document.querySelector("#book-review-content");
+  const button = document.querySelector("#book-review-submit");
+  const content = textarea.value.trim();
+  if (content.length < 5 || content.length > 1500) {
+    showToast("Отзыв должен содержать от 5 до 1500 символов.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeDetailsBook.id}/reviews`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    });
+    await refreshBookReviews(activeDetailsBook.id);
+    showToast("Отзыв сохранён");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 document.querySelectorAll(".rating-stars [data-rating]").forEach((button) => {
   button.addEventListener("click", async () => {
     if (!activeDetailsBook || !currentUser) {
@@ -3477,6 +4231,27 @@ document.querySelector("#next-chapter").addEventListener("click", () => {
   activeReaderChapter += 1;
   renderReaderChapter();
   document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.querySelector("#reader-add-bookmark").addEventListener("click", async () => {
+  if (!activeReaderBook) return;
+  if (!currentUser) {
+    openDialog("auth-dialog", document.querySelector("#reader-add-bookmark"));
+    return;
+  }
+  const button = document.querySelector("#reader-add-bookmark");
+  button.disabled = true;
+  try {
+    await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+      method: "POST",
+      body: JSON.stringify({ chapter: activeReaderChapter, note: "" }),
+    });
+    await refreshReaderBookmarks();
+    showToast(`Закладка сохранена: глава ${activeReaderChapter + 1}`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 });
 document.querySelector("#reader-mark-read").addEventListener("click", () => {
   if (!activeReaderBook) return;
@@ -3599,9 +4374,20 @@ authForm.addEventListener("submit", async (event) => {
       return;
     }
     currentUser = result.user;
-    await syncReaderLibraryState();
-    await refreshMyHeroes();
     updateAccountUI();
+    if (currentUser) {
+      try {
+        await api("/api/admin/me");
+        document.querySelector("#admin-panel-link").hidden = false;
+        if (location.pathname === "/admin") await loadAdminPage();
+      } catch (adminError) {
+        document.querySelector("#admin-panel-link").hidden = true;
+        if (location.pathname === "/admin") showAdminAccessDenied(adminError.message);
+      }
+    } else if (location.pathname === "/admin") {
+      showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+    }
+
     closeDialog(authDialog);
     authForm.reset();
     resetBookForm();
@@ -3626,8 +4412,6 @@ emailVerificationForm.addEventListener("submit", async (event) => {
       body: JSON.stringify({ email: pendingVerificationEmail, code }),
     });
     currentUser = result.user;
-    await syncReaderLibraryState();
-    await refreshMyHeroes();
     pendingVerificationEmail = "";
     closeDialog(emailVerificationDialog);
     updateAccountUI();
@@ -3654,8 +4438,6 @@ async function logoutCurrentUser() {
     return;
   }
   try {
-    window.clearTimeout(readerLibrarySyncTimer);
-    readerLibrarySyncTimer = 0;
     await api("/api/logout", { method: "POST", body: "{}" });
     currentUser = null;
     updateAccountUI();
@@ -3850,8 +4632,6 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       }),
     });
     currentUser = result.user;
-    await syncReaderLibraryState();
-    await refreshMyHeroes();
     pendingAvatarData = null;
     form.elements.avatar_file.value = "";
     form.elements.current_password.value = "";
@@ -3918,27 +4698,14 @@ document.querySelector("#password-form").addEventListener("submit", async (event
   }
 });
 
-document.querySelector("#newsletter-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const email = document.querySelector("#email");
-  const message = document.querySelector("#newsletter-message");
-  try {
-    await api("/api/newsletter", {
-      method: "POST",
-      body: JSON.stringify({ email: email.value }),
-    });
-    message.textContent = "Готово! Ты подписан на книжные новости.";
-    email.value = "";
-  } catch (error) {
-    message.textContent = error.message;
-  }
-});
-
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     event.preventDefault();
-    if (window.matchMedia("(max-width: 760px)").matches) searchBox.classList.add("is-open");
-    searchInput.focus();
+    if (location.pathname === "/search") {
+      document.querySelector("#global-search-input")?.focus();
+    } else {
+      location.assign("/search");
+    }
   }
 });
 
@@ -3977,186 +4744,11 @@ async function loadRegisteredAccountCount() {
   }
 }
 
-function scheduleAccountCountLoad() {
-  const load = () => loadRegisteredAccountCount();
-  if (typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(load, { timeout: 2500 });
-  } else {
-    window.setTimeout(load, 350);
-  }
-}
-
-// Refresh homepage data in the background instead of reloading the whole document.
-let lastHomeRefreshAt = 0;
-let homeFeedLoaded = false;
-let homeFeedObserver = null;
-let homeRefreshPromise = null;
-
-function scheduleHomeFeedLoad() {
-  const section = document.querySelector("#photographers-feed");
-  if (!section || homeFeedLoaded) return;
-  const load = () => {
-    if (homeFeedLoaded) return;
-    homeFeedLoaded = true;
-    homeFeedObserver?.disconnect();
-    homeFeedObserver = null;
-    refreshPhotographerFeed().catch((error) => console.warn("Не удалось обновить фотоленту:", error));
-  };
-  if ("IntersectionObserver" in window) {
-    homeFeedObserver = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) load();
-    }, { rootMargin: "700px 0px" });
-    homeFeedObserver.observe(section);
-  } else {
-    load();
-  }
-}
-
-function scheduleHomeAuthorsLoad() {
-  const section = document.querySelector("#authors");
-  if (!section) return;
-  let loaded = false;
-  const load = () => {
-    if (loaded) return;
-    loaded = true;
-    observer?.disconnect();
-    refreshPublishedAuthors();
-  };
-  let observer = null;
-  if ("IntersectionObserver" in window) {
-    observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) load();
-    }, { rootMargin: "600px 0px" });
-    observer.observe(section);
-  } else {
-    load();
-  }
-}
-
-async function refreshHomeContent() {
-  if (document.body.dataset.page !== "home" || document.hidden) return;
-  if (homeRefreshPromise) return homeRefreshPromise;
-  homeRefreshPromise = (async () => {
-    const tasks = [refreshPublishedBooks(), loadRegisteredAccountCount()];
-    if (homeFeedLoaded) tasks.push(refreshPhotographerFeed());
-    const results = await Promise.allSettled(tasks);
-    results.forEach((result) => {
-      if (result.status === "rejected") console.warn("Не удалось обновить данные главной страницы:", result.reason);
-    });
-    lastHomeRefreshAt = Date.now();
-  })().finally(() => { homeRefreshPromise = null; });
-  return homeRefreshPromise;
-}
-
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && document.body.dataset.page === "home" &&
-      Date.now() - lastHomeRefreshAt >= 5 * 60 * 1000) {
-    refreshHomeContent();
-  }
-});
-
-async function refreshMyHeroes() {
-  const section = document.querySelector("#my-heroes-section");
-  const list = document.querySelector("#my-heroes-list");
-  if (!section || !list) return;
-  if (!currentUser) {
-    section.hidden = true;
-    return;
-  }
-
-  section.hidden = false;
-  list.replaceChildren(createElement("p", "my-heroes-state", "Загружаем твоих героев…"));
-  const ownerId = String(currentUser.id);
-  try {
-    const result = await api("/api/my/games");
-    if (!currentUser || String(currentUser.id) !== ownerId) return;
-    const dndGames = (Array.isArray(result.games) ? result.games : [])
-      .filter((game) => game.catalog_game_slug === "dnd");
-    const details = await Promise.all(
-      dndGames.map(async (game) => {
-        try {
-          return await api("/api/games/" + encodeURIComponent(game.id));
-        } catch (error) {
-          console.warn("Не удалось загрузить кампанию для списка героев:", error);
-          return null;
-        }
-      }),
-    );
-    if (!currentUser || String(currentUser.id) !== ownerId) return;
-
-    const heroes = details.flatMap((detail) => {
-      const game = detail && detail.game;
-      if (!game) return [];
-      return (Array.isArray(game.heroes) ? game.heroes : [])
-        .filter((hero) => Number(hero.user_id) === Number(ownerId))
-        .map((hero) => Object.assign({}, hero, {
-          campaign_title: game.title || game.name || "D&D-кампания",
-        }));
-    });
-
-    list.replaceChildren();
-    if (!heroes.length) {
-      const empty = createElement("div", "my-heroes-empty");
-      empty.append(
-        createElement("span", "my-heroes-empty__symbol", "D20"),
-        createElement("h3", "", "Твоя первая история ещё впереди"),
-        createElement("p", "", "Создай или присоединись к D&D-кампании, чтобы создать героя. Все твои персонажи появятся здесь."),
-      );
-      const link = createElement("a", "button button--primary", "Перейти к D&D");
-      link.href = "/games/dnd";
-      empty.append(link);
-      list.append(empty);
-      return;
-    }
-
-    heroes.sort((first, second) =>
-      Number(second.level || 1) - Number(first.level || 1) ||
-      Number(second.xp || 0) - Number(first.xp || 0) ||
-      String(first.name || "").localeCompare(String(second.name || ""), "ru"),
-    );
-
-    heroes.forEach((hero) => {
-      const card = createElement("article", "my-hero-card");
-      const top = createElement("div", "my-hero-card__top");
-      const emblem = createElement("span", "my-hero-card__emblem", String(hero.name || "Г").trim().charAt(0).toUpperCase() || "Г");
-      const identity = createElement("div", "my-hero-card__identity");
-      identity.append(
-        createElement("h3", "", hero.name || "Безымянный герой"),
-        createElement("p", "", [hero.race, hero.class_name || hero.archetype].filter(Boolean).join(" · ") || "Персонаж D&D"),
-      );
-      top.append(emblem, identity);
-      const stats = createElement("div", "my-hero-card__stats");
-      [
-        ["Уровень", String(hero.level || 1)],
-        ["Опыт", Number(hero.xp || 0).toLocaleString("ru-RU") + " XP"],
-        ["Здоровье", Number(hero.hp || 0) + " / " + Number(hero.max_hp || hero.hp || 0)],
-      ].forEach(([label, value]) => {
-        const stat = createElement("div", "my-hero-card__stat");
-        stat.append(createElement("span", "", label), createElement("strong", "", value));
-        stats.append(stat);
-      });
-      const footer = createElement("div", "my-hero-card__footer");
-      footer.append(createElement("span", "my-hero-card__campaign", hero.campaign_title));
-      const open = createElement("button", "button button--secondary", "Открыть кампанию");
-      open.type = "button";
-      open.addEventListener("click", () => openGameRoom(hero.game_id));
-      footer.append(open);
-      card.append(top, stats, footer);
-      list.append(card);
-    });
-  } catch (error) {
-    list.replaceChildren();
-    const state = createElement("div", "my-heroes-state");
-    state.append(createElement("p", "", "Не удалось загрузить список героев."));
-    const retry = createElement("button", "button button--secondary", "Повторить");
-    retry.type = "button";
-    retry.addEventListener("click", refreshMyHeroes);
-    state.append(retry);
-    list.append(state);
-    console.warn("Не удалось обновить список героев:", error);
-  }
-}
-
+// Automatically reload the page once every hour.
+const HOURLY_PAGE_RELOAD_MS = 60 * 60 * 1000;
+window.setInterval(() => {
+  window.location.reload();
+}, HOURLY_PAGE_RELOAD_MS);
 
 let activePhotographerId = null;
 let photographerAlbumsCache = [];
@@ -4196,6 +4788,11 @@ async function refreshPhotographers() {
       const open = photographerNode("button", "button button--secondary", "Портфолио"); open.type="button";
       open.addEventListener("click", () => openPhotographer(person.user_id));
       actions.append(open);
+      if(currentUser && Number(currentUser.id)!==Number(person.user_id)){
+        const report=photographerNode("button","button button--secondary","Пожаловаться");report.type="button";
+        report.addEventListener("click",()=>openTargetReport("user",person.user_id,"аккаунте «"+(person.display_name||"Фотограф")+"»"));
+        actions.append(report);
+      }
       if (currentUser && Number(currentUser.id) !== Number(person.user_id)) {
         const follow = photographerNode("button", "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
         follow.type="button";
@@ -4242,6 +4839,9 @@ function renderPhotographerPhoto(photo, owner) {
   if(photo.description) body.append(photographerNode("p","",photo.description));
   if(Array.isArray(photo.tags) && photo.tags.length) body.append(photographerNode("small","",photo.tags.map(x=>"#"+x).join(" ")));
   const actions=photographerNode("div","photographer-photo-card__actions");
+  const reportPhoto=photographerNode("button","button button--secondary","Пожаловаться");reportPhoto.type="button";
+  reportPhoto.addEventListener("click",()=>openTargetReport("photo",photo.id,"фотографии «"+(photo.title||"Без названия")+"»"));
+  actions.append(reportPhoto);
   if(currentUser) {
     [["like","♡ Нравится"],["favorite","☆ В избранное"]].forEach(([kind,label])=>{
       const b=photographerNode("button","button button--secondary",label); b.type="button";
@@ -4280,8 +4880,10 @@ async function showPhotographerComments(card, photoId) {
     form.addEventListener("submit",async(e)=>{e.preventDefault();try{await api("/api/photographers/photos/"+photoId+"/comments",{method:"POST",body:JSON.stringify({body:input.value})});input.value="";await load();}catch(err){showToast(err.message);}});
     panel.append(form);
   }
-  const commentHost=card.querySelector(".photographer-photo-card__body, .photographer-feed-card__body");
-  if(commentHost) commentHost.append(panel);
+  const commentHost = card.matches(".photographers-photo-view__comments")
+    ? card
+    : card.querySelector(".photographer-photo-card__body, .photographer-feed-card__body");
+  if (commentHost) commentHost.append(panel);
   async function load(){const r=await api("/api/photographers/photos/"+photoId+"/comments");list.replaceChildren();if(!r.comments.length)list.append(photographerNode("small","","Пока нет комментариев."));r.comments.forEach(x=>{const item=photographerNode("p","",x.display_name+": "+x.body);list.append(item);});}
   await load();
 }
@@ -4305,11 +4907,11 @@ async function compressPhotographerImage(file) {
   return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Не удалось прочитать файл."));reader.readAsDataURL(blob);});
 }
 
-document.querySelector("#photographers-edit-toggle")?.addEventListener("click",()=>{
+function openPhotographersWorkspace() {
   if(!currentUser){openDialog("auth-dialog");return;}
-  const panel=document.querySelector("#photographers-workspace");panel.hidden=!panel.hidden;
-  if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"start"});
-});
+  window.location.assign("/photographers/create");
+}
+document.querySelector("#photographers-edit-toggle")?.addEventListener("click",openPhotographersWorkspace);
 document.querySelector("#photographers-gallery-back")?.addEventListener("click",()=>{document.querySelector("#photographers-gallery").hidden=true;activePhotographerId=null;});
 document.querySelector("#photographers-profile-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const message=document.querySelector("#photographers-profile-message");const data=Object.fromEntries(new FormData(form));
@@ -4324,75 +4926,132 @@ document.querySelector("#photographers-album-form")?.addEventListener("submit",a
 });
 
 
-async function refreshPhotographerFeed() {
-  const feed = document.querySelector("#photographers-home-feed");
-  if (!feed) return;
-  feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…"));
-  try {
-    const result = await api("/api/photographers/feed?limit=8");
-    const photos = result.photos || [];
-    feed.replaceChildren();
-    if (!photos.length) {
-      const empty = photographerNode("div","photographers-feed-empty");
-      empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));
-      empty.append(photographerNode("p","","Создай портфолио и поделись своим первым кадром с сообществом Biblio."));
-      const link = photographerNode("a","button button--primary","Опубликовать фотографию ↗");
-      link.href="/photographers"; empty.append(link); feed.append(empty); return;
+let photographerFeedCache = [];
+let activePhotographerOriginFeed = null;
+let activePhotographerReturnTarget = null;
+let activePhotographerReturnEditToggle = null;
+let activePhotographerPhotoList = photographerFeedCache;
+let activePhotographerPageScrollY = null;
+
+async function openPhotographerPhotoView(photo, photos = photographerFeedCache, originFeed = null) {
+  const view=document.querySelector("#photographers-photo-view");
+  const visual=document.querySelector("#photographers-photo-view-visual");
+  const authorHost=document.querySelector("#photographers-photo-view-author");
+  const side=document.querySelector("#photographers-photo-view-side");
+  const actions=document.querySelector("#photographers-photo-view-actions");
+  const similar=document.querySelector("#photographers-similar-grid");
+  if(!view||!visual||!authorHost||!side||!actions||!similar)return;
+  if(originFeed)activePhotographerOriginFeed=originFeed;
+  if(!activePhotographerOriginFeed)activePhotographerOriginFeed=document.querySelector("#photographers-page-feed");
+  activePhotographerPhotoList=photos;
+  const origin=activePhotographerOriginFeed;
+  activePhotographerReturnTarget=origin?.id==="photographers-home-feed"
+    ? origin.closest(".photographers-feed-section")
+    : origin?.closest(".photographers-page-feed") || origin?.parentElement;
+  activePhotographerReturnEditToggle=origin?.id==="photographers-page-feed" ? document.querySelector("#photographers-edit-toggle") : null;
+  const main=document.querySelector("main")||document.body;
+  if(view.parentElement!==document.body)document.body.append(view);
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=true;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=true;
+  const gallery=document.querySelector("#photographers-gallery");if(gallery)gallery.hidden=true;
+  if(!view.open) {
+    // A native dialog queues its "close" event. If the user reopens the
+    // viewer before that event runs, keep the original scroll lock and
+    // scroll position instead of replacing them with the temporary 0px.
+    const alreadyScrollLocked =
+      document.documentElement.classList.contains("photographers-photo-modal-open") ||
+      document.body.classList.contains("photographers-photo-modal-open");
+    if(!alreadyScrollLocked) {
+      activePhotographerPageScrollY=window.scrollY;
+      document.body.style.top="-"+activePhotographerPageScrollY+"px";
     }
-    photos.forEach((photo) => {
-      const card = photographerNode("article","photographer-feed-card");
-      const author = photographerNode("div","photographer-feed-card__author");
-      const avatar = photographerNode("span","photographer-feed-card__avatar");
-      if (photo.avatar_url) {
-        const img=document.createElement("img");img.src=photo.avatar_url;img.alt="";avatar.append(img);
-      } else avatar.textContent=(photo.display_name||"Ф").slice(0,1).toUpperCase();
-      const authorLink=photographerNode("a","photographer-feed-card__author-name",photo.display_name||"Фотограф");
-      authorLink.href="/photographers#photographer/"+photo.user_id;
-      const authorMeta=photographerNode("span","photographer-feed-card__author-meta",photo.specialty||"Фотограф Biblio");
-      const authorText=photographerNode("span","photographer-feed-card__author-text");authorText.append(authorLink,authorMeta);
-      author.append(avatar,authorText);card.append(author);
-      const imageLink=photographerNode("a","photographer-feed-card__image-link");
-      imageLink.href="/photographers#photographer/"+photo.user_id;
-      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
-      imageLink.append(image);card.append(imageLink);
-      const body=photographerNode("div","photographer-feed-card__body");
-      body.append(photographerNode("span","photographer-feed-card__category",photo.category||"Фотография"));
-      body.append(photographerNode("h3","",photo.title||"Без названия"));
-      if(photo.description) body.append(photographerNode("p","",photo.description));
-      if(Array.isArray(photo.tags)&&photo.tags.length) body.append(photographerNode("small","photographer-feed-card__tags",photo.tags.map(x=>"#"+x).join(" ")));
-      const actions=photographerNode("div","photographer-feed-card__actions");
-      const like=photographerNode("button","photographer-feed-action",((photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0)));like.type="button";
-      like.setAttribute("aria-pressed",String(Boolean(photo.is_liked)));
-      like.addEventListener("click",async()=>{
-        if(!currentUser){openDialog("auth-dialog");return;}
-        like.disabled=true;
-        try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;like.setAttribute("aria-pressed",String(r.active));}
-        catch(e){showToast(e.message);}finally{like.disabled=false;}
-      });
-      actions.append(like);
-      const favorite=photographerNode("button","photographer-feed-action",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
-      favorite.setAttribute("aria-pressed",String(Boolean(photo.is_favorite)));
-      favorite.addEventListener("click",async()=>{
-        if(!currentUser){openDialog("auth-dialog");return;}
-        favorite.disabled=true;
-        try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";favorite.setAttribute("aria-pressed",String(r.active));}
-        catch(e){showToast(e.message);}finally{favorite.disabled=false;}
-      });
-      actions.append(favorite);
-      const profile=photographerNode("a","photographer-feed-profile-link","Портфолио автора ↗");
-      profile.href="/photographers#photographer/"+photo.user_id;actions.append(profile);
-      body.append(actions);
-      if(currentUser){
-        const comments=photographerNode("button","photographer-feed-comments","Комментарии");comments.type="button";
-        comments.addEventListener("click",()=>showPhotographerComments(card,photo.id));
-        body.append(comments);
-      }
-      card.append(body);feed.append(card);
-    });
-  } catch(error) {
-    feed.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."));
+    document.documentElement.classList.add("photographers-photo-modal-open");
+    document.body.classList.add("photographers-photo-modal-open");
+    view.showModal();
+  }
+  visual.replaceChildren();authorHost.replaceChildren();side.replaceChildren();actions.replaceChildren();similar.replaceChildren();
+  const author=photographerNode("h2","",photo.display_name||"Автор фотографии");
+  authorHost.append(author);
+  const mediaContent=photographerNode("div","photographers-photo-view__media-content");
+  const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография";image.decoding="async";
+  mediaContent.append(image);
+  const details=photographerNode("div","photographers-photo-view__details");
+  if(photo.title)details.append(photographerNode("h1","photographers-photo-view__title",photo.title));
+  if(photo.description)details.append(photographerNode("p","photographers-photo-view__description",photo.description));
+  const tags=(photo.tags||[]).filter(Boolean);
+  if(photo.category||tags.length) {
+    const meta=photographerNode("div","photographers-photo-view__meta");
+    if(photo.category)meta.append(photographerNode("span","photographers-photo-view__category",photo.category));
+    tags.forEach(tag=>meta.append(photographerNode("span","photographers-photo-view__tag","#"+String(tag).replace(/^#/,""))));
+    details.append(meta);
+  }
+  if(details.childElementCount)mediaContent.append(details);
+  visual.append(mediaContent);
+  const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
+  like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
+  actions.append(like);
+  const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
+  favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
+  actions.append(favorite);
+
+  const commentsCard=photographerNode("div","photographers-photo-view__comments");
+  commentsCard.append(photographerNode("h3","","Комментарии"));
+  const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);
+  commentsButton.addEventListener("click",async()=>{commentsButton.remove();await showPhotographerComments(commentsCard,photo.id);});
+  side.append(commentsCard);
+  const related=photos.filter(p=>String(p.id)!==String(photo.id)&&(p.category===photo.category||p.user_id===photo.user_id)).slice(0,6);
+  related.forEach(p=>{const b=photographerNode("button","photographers-similar__item");b.type="button";const im=document.createElement("img");im.src=p.image_url;im.alt=p.title||"Похожая фотография";b.append(im);b.addEventListener("click",()=>openPhotographerPhotoView(p,photos,activePhotographerOriginFeed));similar.append(b);});
+  if(!related.length)document.querySelector(".photographers-similar").hidden=true;else document.querySelector(".photographers-similar").hidden=false;
+  view.scrollTop=0;
+}
+
+function restorePhotographerPhotoOrigin() {
+  // The close event is queued by the browser. Ignore a stale close event if
+  // this same dialog has already been reopened in the meantime.
+  const view=document.querySelector("#photographers-photo-view");
+  if(view?.open)return;
+  if(activePhotographerReturnTarget)activePhotographerReturnTarget.hidden=false;
+  if(activePhotographerReturnEditToggle)activePhotographerReturnEditToggle.hidden=false;
+  activePhotographerOriginFeed=null;
+  activePhotographerReturnTarget=null;
+  activePhotographerReturnEditToggle=null;
+  document.documentElement.classList.remove("photographers-photo-modal-open");
+  document.body.classList.remove("photographers-photo-modal-open");
+  document.body.style.top="";
+  if(activePhotographerPageScrollY!==null) {
+    const restoreY=activePhotographerPageScrollY;
+    activePhotographerPageScrollY=null;
+    window.scrollTo(0,restoreY);
   }
 }
+document.querySelector("#photographers-photo-view")?.addEventListener("close",restorePhotographerPhotoOrigin);
+document.querySelector("#photographers-photo-view-back")?.addEventListener("click",()=>{
+  const view=document.querySelector("#photographers-photo-view");
+  if(view?.open)view.close();
+});
+
+async function refreshPhotographerFeed() {
+  const home=document.querySelector("#photographers-home-feed");
+  const page=document.querySelector("#photographers-page-feed");
+  const feeds=[home,page].filter(Boolean);
+  if(!feeds.length)return;
+  const renderFeed=(feed,photos,isPage=false)=>{
+    feed.replaceChildren();
+    if(!photos.length){const empty=photographerNode("div","photographers-feed-empty");empty.append(photographerNode("strong","","Здесь скоро появятся первые фотографии"));empty.append(photographerNode("p","","Поделись первым кадром с сообществом Biblio."));const link=photographerNode("button","button button--primary","Опубликовать фотографию");link.type="button";link.addEventListener("click",openPhotographersWorkspace);empty.append(link);feed.append(empty);return;}
+    photos.forEach(photo=>{
+      const card=photographerNode("button",isPage?"photographer-feed-photo":"photographer-feed-card");card.type="button";card.setAttribute("aria-label","Открыть фотографию "+(photo.title||""));
+      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";card.append(image);
+      card.addEventListener("click",()=>openPhotographerPhotoView(photo,photos,feed));
+      feed.append(card);
+    });
+  };
+  feeds.forEach(feed=>feed.replaceChildren(photographerNode("p","photographers-feed-loading","Загружаем фотографии сообщества…")));
+  const requests=[];
+  if(home)requests.push(api("/api/photographers/feed?limit=8&random=1").then(result=>renderFeed(home,result.photos||[])).catch(error=>home.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  if(page)requests.push(api("/api/photographers/feed?limit=24").then(result=>{photographerFeedCache=result.photos||[];renderFeed(page,photographerFeedCache,true);}).catch(error=>page.replaceChildren(photographerNode("p","photographers-feed-loading",error.message||"Не удалось загрузить фотоленту."))));
+  await Promise.all(requests);
+}
+
 
 function loadPageSpecificAssets(page) {
   if (page !== "games") return;
@@ -4400,74 +5059,576 @@ function loadPageSpecificAssets(page) {
   if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
     const theme = document.createElement("link");
     theme.rel = "stylesheet";
-    theme.href = "/dnd-theme.css?v=8";
+    theme.href = "/dnd-theme.css?v=9";
     document.head.append(theme);
   }
   if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
     const chess = document.createElement("script");
-    chess.src = "/chess.js?v=11";
+    chess.src = "/chess.js?v=12";
     chess.async = true;
+    window.__biblioChessLoadPromise = new Promise((resolve, reject) => {
+      chess.addEventListener("load", resolve, { once: true });
+      chess.addEventListener("error", () => reject(new Error("Не удалось загрузить шахматный модуль.")), { once: true });
+    });
     document.head.append(chess);
   }
 }
 
 async function initialize() {
+  loadRegisteredAccountCount();
   resetBookForm();
   readAppearance();
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
-  applyPageLayout();
-  const page = document.body.dataset.page;
-  loadPageSpecificAssets(page);
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
+  applyPageLayout();
+  loadPageSpecificAssets(document.body.dataset.page || "games");
   updateFavoriteButtons();
-
-  // Start public homepage requests immediately; they do not depend on login state.
-  let homeBooksPromise = null;
-  if (page === "home") {
-    scheduleAccountCountLoad();
-    scheduleHomeFeedLoad();
-    scheduleHomeAuthorsLoad();
-    homeBooksPromise = refreshPublishedBooks().catch((error) => {
-      showToast(error.message || "Не удалось загрузить книги.");
-    });
-  }
-
   try {
     const result = await api("/api/me");
     currentUser = result.user;
     updateAccountUI();
-
-    // Syncing reading progress is useful, but must not delay the first screen.
-    if (currentUser) void syncReaderLibraryState();
-
-    if (page === "photographers") {
-      await refreshPhotographers();
+    const adminNavLink = document.querySelector("#admin-panel-link");
+    if (adminNavLink) {
+      adminNavLink.hidden = true;
+      if (currentUser) {
+        try {
+          await api("/api/admin/me");
+          adminNavLink.hidden = false;
+        } catch (adminError) {
+          adminNavLink.hidden = true;
+        }
+      }
+    }
+    if (location.pathname === "/admin") {
+      if (currentUser) {
+        try { await loadAdminPage(); }
+        catch (adminError) { showAdminAccessDenied(adminError.message); }
+      } else {
+        showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
+      }
+    }
+    if (location.pathname === "/photographers") {
+      await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
-    if (page === "catalog" || page === "authors") await refreshPublishedBooks();
-    if (page === "authors") await refreshPublishedAuthors();
-    if (page === "games") {
-      await refreshGameCatalog();
-      const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
-      if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
+    if (location.pathname === "/") await refreshPhotographerFeed();
+    await refreshPublishedBooks();
+    if (location.pathname === "/" || location.pathname === "/authors") {
+      await refreshPublishedAuthors();
     }
-    if (page === "library" && currentUser) await refreshMyBooks();
-
+    if (currentUser) {
+      await loadLibraryFromServer();
+    }
+    if (location.pathname === "/achievements") await loadAchievements();
+    await refreshGameCatalog();
+    const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
+    if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
+    if (currentUser) await refreshMyBooks();
+    if (location.pathname === "/community") {
+      await renderCommunityPeople();
+      await renderCommunityFeed();
+      await renderCommunityNotifications();
+    }
+    if (/^\/users\/\d+$/.test(location.pathname)) await renderPublicProfile();
     const readerRoute = location.hash.match(/^#read\/([^/]+)$/);
     const bookRoute = location.hash.match(/^#book\/([^/]+)$/);
-    if (readerRoute) await openBookById(decodeURIComponent(readerRoute[1]));
-    else if (bookRoute) await showBookDetails(decodeURIComponent(bookRoute[1]), false);
+    if (readerRoute) {
+      await openBookById(decodeURIComponent(readerRoute[1]));
+    } else if (bookRoute) {
+      await showBookDetails(decodeURIComponent(bookRoute[1]), false);
+    }
   } catch (error) {
-    showToast(error.message || "Не удалось связаться с сервером. Проверь соединение и попробуй ещё раз.");
+    showToast("Не удалось связаться с сервером. Запусти сайт командой python3 server.py.");
     applyPageLayout();
-    if (page === "library") renderReadingLibrary();
-  }
-
-  if (homeBooksPromise) {
-    await homeBooksPromise;
-    lastHomeRefreshAt = Date.now();
+    renderReadingLibrary();
   }
 }
+
+
+function showAdminAccessDenied(message) {
+  const stats = document.querySelector("#admin-stats");
+  const search = document.querySelector("#admin-search-results");
+  const reports = document.querySelector("#admin-reports");
+  if (stats) stats.replaceChildren();
+  if (search) search.replaceChildren(createElement("p","admin-access-denied",message));
+  if (reports) reports.replaceChildren();
+}
+let adminReportsCache = [];
+let adminReportFilter = "new";
+function renderAdminStats(counts) {
+  const target=document.querySelector("#admin-stats"); if(!target)return;
+  target.replaceChildren();
+  [["Пользователи",counts.users,"аккаунтов"],["Книги",counts.books,"публикаций"],["Фотографии",counts.photos,"работ"],["Новые жалобы",counts.reports,"требуют внимания"],["Рассмотрено",counts.reviewed,"жалоб"],["Отклонено",counts.dismissed,"жалоб"]].forEach(([label,value,note])=>{
+    const card=createElement("article","admin-stat-card");
+    card.append(createElement("span","",label),createElement("strong","",String(value ?? 0)),createElement("small","",note));
+    target.append(card);
+  });
+}
+function renderAdminSearch(results) {
+  const target=document.querySelector("#admin-search-results"); if(!target)return;
+  target.replaceChildren();
+  if(!results.length){target.append(createElement("p","admin-empty","Ничего не найдено."));return;}
+  results.forEach(item=>{
+    const row=createElement("article","admin-result");
+    const info=createElement("div","admin-result-info");
+    const kind={user:"Аккаунт",book:"Книга",photo:"Фотография"}[item.type]||item.type;
+    info.append(createElement("span","admin-result-kind",kind+" · #"+item.id));
+    if(item.type==="user"){
+      const avatarLink=createElement("a","admin-user-avatar-link");
+      avatarLink.href="/users/"+encodeURIComponent(item.id);
+      avatarLink.setAttribute("aria-label","Открыть профиль "+(item.title||"пользователя"));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(item.title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(item.avatar_url){const image=document.createElement("img");image.src=item.avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      avatarLink.append(avatar);info.prepend(avatarLink);
+    }
+    info.append(createElement("strong","",item.title||"Без названия"));
+    info.append(createElement("small","",item.subtitle||""));
+    row.append(info);
+    if(item.type==="user") { const openProfile=createElement("a","button button--secondary admin-open-profile","Открыть профиль"); openProfile.href="/users/"+encodeURIComponent(item.id); openProfile.setAttribute("aria-label","Открыть профиль пользователя "+(item.title||item.id)); row.append(openProfile); }
+    const remove=createElement("button","button button--danger admin-delete",item.type==="user"?"Удалить аккаунт":"Удалить");
+    remove.type="button";
+    remove.addEventListener("click",async()=>{
+      const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
+      if(!await askForConfirmation("Удалить "+label+" «"+(item.title||"")+"»? Это действие нельзя отменить.","Подтверждение удаления","Удалить"))return;
+      try{
+        await api("/api/admin/"+(item.type==="user"?"users":item.type==="book"?"books":"photos")+"/"+item.id,{method:"DELETE"});
+        showToast("Объект удалён.");
+        await loadAdminPage();
+        const q=document.querySelector("#admin-search-input").value.trim();
+        if(q.length>=2){const data=await api("/api/admin/search?q="+encodeURIComponent(q));renderAdminSearch(data.results);}
+      }catch(error){showToast(error.message);}
+    });
+    row.append(remove);target.append(row);
+  });
+}
+function renderAdminReports() {
+  const target=document.querySelector("#admin-reports");if(!target)return;
+  target.replaceChildren();
+  const reports=adminReportFilter==="all"?adminReportsCache:adminReportsCache.filter(report=>report.status===adminReportFilter);
+  if(!reports.length){target.append(createElement("p","admin-empty",adminReportFilter==="new"?"Новых жалоб нет — очередь чистая.":"В этом разделе пока нет жалоб."));return;}
+  reports.forEach(report=>{
+    const row=createElement("article","admin-report");
+    const details=createElement("div","admin-report-info");
+    const reason={spam:"Спам или мошенничество",abuse:"Оскорбления или травля",copyright:"Нарушение авторских прав",inappropriate:"Неприемлемый контент",fraud:"Обман или вредоносные действия",other:"Другая проблема"}[report.reason]||report.reason;
+    const kind={book:"Книга",photo:"Фотография",user:"Аккаунт",site:"Сайт"}[report.target_type]||"Объект";
+    const statusLabel={new:"Новая",reviewed:"Рассмотрена",dismissed:"Отклонена"}[report.status]||report.status;
+    details.append(createElement("span","admin-report-meta",kind+" · #"+(report.target_id||"—")+" · "+statusLabel));
+    details.append(createElement("strong","",reason));
+    if(report.target_title)details.append(createElement("span","admin-report-target","Объект: "+report.target_title));
+    if(report.target_type==="user"&&report.target_id){
+      const profileLink=createElement("a","admin-report-user-profile");
+      profileLink.href="/users/"+encodeURIComponent(report.target_id);
+      profileLink.setAttribute("aria-label","Открыть профиль пользователя "+(report.target_title||report.target_id));
+      const avatar=createElement("span","admin-user-avatar");
+      const fallback=(report.target_title||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+      if(report.target_avatar_url){const image=document.createElement("img");image.src=report.target_avatar_url;image.alt="";image.loading="lazy";image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);}else avatar.textContent=fallback;
+      profileLink.append(avatar,createElement("span","","Открыть профиль"));
+      details.append(profileLink);
+    }
+    details.append(createElement("p","",report.details||"Описание не добавлено."));
+    details.append(createElement("small","", "Отправитель: "+(report.reporter||("аккаунт #"+report.reporter_id))+" · "+(report.created_at?new Date(report.created_at).toLocaleString("ru-RU"):"Дата не указана")));
+    const controls=createElement("div","admin-report-actions");
+    const locate=createElement("button","button button--secondary","Найти объект");locate.type="button";
+    locate.disabled=report.target_type==="site";
+    locate.addEventListener("click",()=>{
+      const input=document.querySelector("#admin-search-input");input.value=String(report.target_id||"");input.dispatchEvent(new Event("input",{bubbles:true}));
+      document.querySelector("#admin-search-section").scrollIntoView({behavior:"smooth",block:"start"});
+    });
+    controls.append(locate);
+    if(report.status!=="reviewed"){
+      const reviewed=createElement("button","button button--secondary","Рассмотрено");reviewed.type="button";
+      reviewed.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"reviewed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      controls.append(reviewed);
+    }
+    if(report.status!=="dismissed"){
+      const dismiss=createElement("button","button button--secondary","Отклонить");dismiss.type="button";
+      dismiss.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"dismissed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      controls.append(dismiss);
+    }
+    if(["user","book","photo"].includes(report.target_type)){
+      const remove=createElement("button","button button--danger admin-delete","Удалить объект");remove.type="button";
+      remove.addEventListener("click",async()=>{
+        const route={user:"users",book:"books",photo:"photos"}[report.target_type];
+        if(!await askForConfirmation("Удалить объект, на который поступила жалоба? Это действие нельзя отменить.","Удаление по жалобе","Удалить"))return;
+        try{await api("/api/admin/"+route+"/"+report.target_id,{method:"DELETE"});await loadAdminPage();showToast("Объект удалён.");}
+        catch(error){showToast(error.message);}
+      });
+      controls.append(remove);
+    }
+    row.append(details,controls);target.append(row);
+  });
+}
+function renderAdminTopUsers(users, metric) {
+  const target=document.querySelector("#admin-top-users");
+  const count=document.querySelector("#admin-top-count");
+  if(!target)return;
+  target.replaceChildren();
+  if(count)count.textContent="Показано "+users.length+" из "+(users.length===100?"100+":"всех доступных");
+  if(!users.length){target.append(createElement("p","admin-empty","Пока нет аккаунтов для рейтинга."));return;}
+  users.forEach((person,index)=>{
+    const row=createElement("article","admin-top-user");
+    const rank=createElement("span","admin-top-rank",String(index+1).padStart(2,"0"));
+    const profile=createElement("a","admin-top-profile");
+    profile.href="/users/"+encodeURIComponent(person.id);
+    profile.setAttribute("aria-label","Открыть профиль "+person.display_name);
+    const avatar=createElement("span","admin-user-avatar");
+    const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+    if(person.avatar_url){
+      const image=document.createElement("img");image.src=person.avatar_url;image.alt="";image.loading="lazy";
+      image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});avatar.append(image);
+    }else avatar.textContent=fallback;
+    const identity=createElement("span","admin-top-identity");
+    identity.append(createElement("strong","",person.display_name||("Аккаунт #"+person.id)),createElement("small","","Аккаунт #"+person.id));
+    profile.append(avatar,identity);
+    const metrics=createElement("div","admin-top-metrics");
+    [["Подписчики",person.followers_count],["Книги",person.books_count],["Фото",person.photos_count],["Подписки",person.following_count]].forEach(([label,value])=>{
+      const item=createElement("span","admin-top-metric");
+      item.append(createElement("strong","",String(value||0)),createElement("small","",label));metrics.append(item);
+    });
+    const score=createElement("span","admin-top-score",metric==="popularity"?"Очки: "+(person.popularity_score||0):"");
+    row.append(rank,profile,metrics,score);
+    target.append(row);
+  });
+}
+async function loadAdminTopUsers(){
+  const target=document.querySelector("#admin-top-users");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загружаем топ-100 аккаунтов…"));
+  const metric=document.querySelector("#admin-top-sort")?.value||"followers";
+  try{
+    const data=await api("/api/admin/top-users?sort="+encodeURIComponent(metric));
+    renderAdminTopUsers(data.users||[],metric);
+  }catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
+async function loadAdminReports() {
+  const target=document.querySelector("#admin-reports");if(!target)return;
+  target.replaceChildren(createElement("p","admin-empty","Загрузка жалоб…"));
+  try{const {reports}=await api("/api/admin/reports");adminReportsCache=reports||[];renderAdminReports();}
+  catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}
+}
+async function loadAdminPage() {
+  try{
+    const {counts}=await api("/api/admin/me");renderAdminStats(counts);await Promise.all([loadAdminReports(),loadAdminTopUsers()]);
+    const stamp=document.querySelector("#admin-last-updated");if(stamp)stamp.textContent="Последнее обновление: "+new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+  }catch(error){showAdminAccessDenied(error.message);}
+}
+document.querySelector("#admin-search-input")?.addEventListener("input",()=>{
+  const input=document.querySelector("#admin-search-input"),target=document.querySelector("#admin-search-results");
+  if(input.value.trim().length<2){target.replaceChildren(createElement("p","admin-empty","Введи минимум два символа для поиска."));return;}
+  window.clearTimeout(window.adminSearchTimer);
+  window.adminSearchTimer=window.setTimeout(async()=>{try{const data=await api("/api/admin/search?q="+encodeURIComponent(input.value.trim()));renderAdminSearch(data.results);}catch(error){target.replaceChildren(createElement("p","admin-access-denied",error.message));}},250);
+});
+document.querySelector("#admin-refresh-reports")?.addEventListener("click",loadAdminPage);
+document.querySelector("#admin-top-refresh")?.addEventListener("click",loadAdminTopUsers);
+document.querySelector("#admin-top-sort")?.addEventListener("change",loadAdminTopUsers);
+document.querySelector("#admin-refresh-all")?.addEventListener("click",loadAdminPage);
+document.querySelectorAll("[data-admin-report-filter]").forEach(button=>button.addEventListener("click",()=>{
+  adminReportFilter=button.dataset.adminReportFilter;
+  document.querySelectorAll("[data-admin-report-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active));});
+  renderAdminReports();
+}));
+let activeReportTarget = { target_type: "site", target_id: 0, label: "сайте Biblio" };
+function openTargetReport(targetType, targetId, label) {
+  if(!currentUser){openDialog("auth-dialog");return;}
+  activeReportTarget={target_type:targetType,target_id:Number(targetId)||0,label:label||"объекте"};
+  const context=document.querySelector("#report-context");
+  const heading=document.querySelector("#report-dialog-title");
+  if(context)context.textContent="Жалоба на: "+activeReportTarget.label+". Опиши проблему — сообщение попадёт в очередь модерации.";
+  if(heading)heading.textContent="Пожаловаться";
+  const form=document.querySelector("#report-form");form.reset();
+  const userSearch=document.querySelector("#report-user-search");
+  const userSelect=document.querySelector("#report-user-select");
+  const userResults=document.querySelector("#report-user-results");
+  const userSelected=document.querySelector("#report-user-selected");
+  const userHint=document.querySelector("#report-user-hint");
+  const clearSearch=document.querySelector("#report-user-clear-search");
+  if(userSearch)userSearch.value="";
+  if(userSelect)userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+  if(userResults){userResults.replaceChildren();userResults.hidden=true;userSearch?.setAttribute("aria-expanded","false");}
+  if(userSelected){userSelected.replaceChildren();userSelected.hidden=true;}
+  if(clearSearch)clearSearch.hidden=true;
+  if(userHint)userHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
+  if(targetType==="user"&&Number(targetId)>0){
+    selectReportUser({id:Number(targetId),display_name:label||("Пользователь #"+targetId),avatar_url:""});
+  }
+  const message=document.querySelector("#report-message");if(message)message.textContent="";
+  openDialog("report-dialog");
+}
+
+const reportUserSearch=document.querySelector("#report-user-search");
+const reportUserSelect=document.querySelector("#report-user-select");
+const reportUserResults=document.querySelector("#report-user-results");
+const reportUserSelected=document.querySelector("#report-user-selected");
+const reportUserHint=document.querySelector("#report-user-hint");
+const reportUserClearSearch=document.querySelector("#report-user-clear-search");
+let reportUserSearchTimer=0;
+let reportUserSearchRequest=0;
+function reportUserAvatar(person){
+  const avatar=document.createElement("span");
+  avatar.className="report-user-avatar";
+  const fallback=(person.display_name||"B").trim().charAt(0).toLocaleUpperCase("ru")||"B";
+  if(person.avatar_url){
+    const image=document.createElement("img");
+    image.src=person.avatar_url;image.alt="";image.loading="lazy";
+    image.addEventListener("error",()=>{avatar.replaceChildren();avatar.textContent=fallback;},{once:true});
+    avatar.append(image);
+  }else avatar.textContent=fallback;
+  return avatar;
+}
+function selectReportUser(person){
+  if(!reportUserSelect||!person)return;
+  reportUserSelect.replaceChildren(new Option(person.display_name||("Пользователь #"+person.id),String(person.id),true,true));
+  if(reportUserSelected){
+    reportUserSelected.replaceChildren();
+    reportUserSelected.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-selected-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const id=document.createElement("small");id.textContent="Пользователь выбран";
+    name.append(title,id);
+    const remove=document.createElement("button");remove.type="button";remove.className="report-user-remove";remove.textContent="Изменить";remove.setAttribute("aria-label","Изменить выбранного пользователя");
+    remove.addEventListener("click",()=>{
+      reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));
+      reportUserSelected.hidden=true;reportUserSelected.replaceChildren();
+      if(reportUserSearch){reportUserSearch.value="";reportUserSearch.focus();}
+      if(reportUserHint)reportUserHint.textContent="Теперь найди нужного пользователя по имени.";
+      reportUserResults?.replaceChildren();if(reportUserResults)reportUserResults.hidden=true;
+      reportUserSearch?.setAttribute("aria-expanded","false");
+    });
+    reportUserSelected.append(name,remove);reportUserSelected.hidden=false;
+  }
+  if(reportUserSearch)reportUserSearch.value="";
+  if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+  reportUserSearch?.setAttribute("aria-expanded","false");
+  if(reportUserClearSearch)reportUserClearSearch.hidden=true;
+  if(reportUserHint)reportUserHint.textContent="Пользователь выбран. Можно отправить жалобу.";
+}
+function renderReportUserResults(people){
+  if(!reportUserResults)return;
+  reportUserResults.replaceChildren();
+  const selectable=people.filter(person=>!person.is_self);
+  if(!selectable.length){
+    const empty=document.createElement("p");empty.className="report-user-empty";empty.textContent=people.length?"Нельзя выбрать собственный аккаунт.":"Ничего не найдено. Проверь имя или попробуй другой вариант.";
+    reportUserResults.append(empty);
+  }else selectable.forEach(person=>{
+    const option=document.createElement("button");option.type="button";option.className="report-user-option";option.setAttribute("role","option");
+    option.append(reportUserAvatar(person));
+    const name=document.createElement("span");name.className="report-user-option-name";
+    const title=document.createElement("strong");title.textContent=person.display_name||("Пользователь #"+person.id);
+    const sub=document.createElement("small");sub.textContent="Выбрать этого пользователя";
+    name.append(title,sub);option.append(name);
+    option.addEventListener("click",()=>selectReportUser(person));
+    reportUserResults.append(option);
+  });
+  reportUserResults.hidden=false;
+  reportUserSearch?.setAttribute("aria-expanded","true");
+}
+reportUserSearch?.addEventListener("input",()=>{
+  const term=reportUserSearch.value.trim();
+  if(reportUserSelect?.value){reportUserSelect.replaceChildren(new Option("Не выбирать пользователя",""));if(reportUserSelected){reportUserSelected.hidden=true;reportUserSelected.replaceChildren();}}
+  if(reportUserClearSearch)reportUserClearSearch.hidden=!term;
+  window.clearTimeout(reportUserSearchTimer);
+  const request=++reportUserSearchRequest;
+  if(!term){
+    if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+    reportUserSearch.setAttribute("aria-expanded","false");
+    if(reportUserHint)reportUserHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
+    return;
+  }
+  if(reportUserHint)reportUserHint.textContent="Ищем пользователей…";
+  reportUserSearchTimer=window.setTimeout(async()=>{
+    try{
+      const result=await api("/api/users?limit=30&q="+encodeURIComponent(term));
+      if(request!==reportUserSearchRequest||reportUserSearch.value.trim()!==term)return;
+      const people=(result.users||[]).filter(person=>!person.is_self);
+      renderReportUserResults(people);
+      if(reportUserHint)reportUserHint.textContent=people.length?"Найдено: "+people.length+". Нажми на нужный аккаунт.":"По этому запросу никого не нашли.";
+    }catch(error){
+      if(request!==reportUserSearchRequest)return;
+      if(reportUserHint)reportUserHint.textContent=error.message||"Не удалось загрузить пользователей. Попробуй ещё раз.";
+      if(reportUserResults)reportUserResults.hidden=true;
+    }
+  },250);
+});
+reportUserClearSearch?.addEventListener("click",()=>{
+  if(reportUserSearch){reportUserSearch.value="";reportUserSearch.dispatchEvent(new Event("input"));reportUserSearch.focus();}
+});
+document.addEventListener("click",event=>{
+  if(!event.target.closest(".report-user-picker")&&reportUserResults&&!reportUserResults.hidden){
+    reportUserResults.hidden=true;reportUserSearch?.setAttribute("aria-expanded","false");
+  }
+});
+document.querySelector("#report-site-button")?.addEventListener("click",()=>{
+  openTargetReport("site",0,"сайте Biblio");
+});
+document.querySelector("#report-form")?.addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.currentTarget,message=document.querySelector("#report-message"),button=form.querySelector('button[type="submit"]');
+  button.disabled=true;message.textContent="Отправляем…";
+  try{
+    const data=Object.fromEntries(new FormData(form));
+    const selectedUser=document.querySelector("#report-user-select")?.value;
+    const target=selectedUser?{target_type:"user",target_id:Number(selectedUser)}:activeReportTarget;
+    await api("/api/reports",{method:"POST",body:JSON.stringify({...data,...target})});
+    message.textContent="Жалоба отправлена. Спасибо за обратную связь.";form.reset();
+    window.setTimeout(()=>closeDialog(document.querySelector("#report-dialog")),1200);
+  }catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
+});
+
 initialize();
 
+const communitySearch = document.querySelector("#community-search");
+if (communitySearch) {
+  let communitySearchTimer = 0;
+  communitySearch.addEventListener("input", () => {
+    window.clearTimeout(communitySearchTimer);
+    communitySearchTimer = window.setTimeout(() => {
+      renderCommunityPeople(communitySearch.value.trim());
+    }, 220);
+  });
+}
+
+
+
+
+/* Dedicated cross-platform search page: books, people and published photos. */
+(() => {
+  const form = document.querySelector("#global-search-form");
+  const input = document.querySelector("#global-search-input");
+  const results = document.querySelector("#global-search-results");
+  const status = document.querySelector("#global-search-status");
+  if (!form || !input || !results || !status) return;
+  let selectedType = "all";
+  let timer = 0;
+  let sequence = 0;
+  let lastQuery = "";
+
+  function setStatus(message) { status.textContent = message; }
+  function setEmpty(message) {
+    results.replaceChildren(createElement("p", "global-search-empty", message));
+  }
+  function updateFilters(type) {
+    selectedType = type;
+    document.querySelectorAll("[data-search-type]").forEach((button) => {
+      const active = button.dataset.searchType === type;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    if (lastQuery) runSearch(lastQuery);
+  }
+
+  function bookCard(book) {
+    const card = createElement("button", "global-search-result global-search-result--book");
+    card.type = "button";
+    const cover = createElement("span", "global-search-result__cover", "✦");
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", book.title || "Без названия"));
+    body.append(createElement("small", "", book.author || "Автор не указан"));
+    card.append(cover, body);
+    card.addEventListener("click", async () => {
+      try {
+        await showBookDetails(book.id);
+        openDialog("book-details-dialog");
+      } catch (error) { showToast(error.message || "Не удалось открыть книгу"); }
+    });
+    return card;
+  }
+
+  function userCard(person) {
+    const card = createElement("a", "global-search-result global-search-result--user");
+    card.href = "/users/" + encodeURIComponent(person.id);
+    const avatar = createElement("span", "global-search-result__avatar", (person.display_name || "B").trim().slice(0,1).toLocaleUpperCase("ru"));
+    if (person.avatar_url) {
+      const image = document.createElement("img");
+      image.src = person.avatar_url; image.alt = ""; image.loading = "lazy";
+      image.addEventListener("error", () => image.remove(), { once: true });
+      avatar.replaceChildren(image);
+    }
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", person.display_name || "Пользователь"));
+    body.append(createElement("small", "", person.bio || "Участник Biblio"));
+    card.append(avatar, body);
+    return card;
+  }
+
+  function photoCard(photo) {
+    const card = createElement("a", "global-search-result global-search-result--photo");
+    card.href = "/photographers#photographer/" + encodeURIComponent(photo.user_id);
+    const image = document.createElement("img");
+    image.src = photo.thumbnail_url || photo.image_url;
+    image.alt = photo.title || "Фотография";
+    image.loading = "lazy";
+    const body = createElement("span", "global-search-result__body");
+    body.append(createElement("strong", "", photo.title || "Без названия"));
+    body.append(createElement("small", "", (photo.display_name || "Фотограф") + (photo.category ? " · " + photo.category : "")));
+    card.append(image, body);
+    return card;
+  }
+
+  async function runSearch(query = input.value.trim()) {
+    lastQuery = query.trim();
+    const current = ++sequence;
+    if (!lastQuery) {
+      setStatus("Введи запрос и выбери, где искать.");
+      setEmpty("Начни с названия книги, имени пользователя или названия фотографии.");
+      return;
+    }
+    if (lastQuery.length < 2) {
+      setStatus("Запрос слишком короткий.");
+      setEmpty("Введи хотя бы 2 символа.");
+      return;
+    }
+    setStatus("Ищем совпадения…");
+    results.replaceChildren();
+    const types = selectedType === "all" ? ["books","users","photos"] : [selectedType];
+    const tasks = types.map(async (type) => {
+      if (type === "books") {
+        const data = await api("/api/books?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.books || [], total: data.total || 0 };
+      }
+      if (type === "users") {
+        const data = await api("/api/users?limit=12&q=" + encodeURIComponent(lastQuery));
+        return { type, items: data.users || [], total: data.total || 0 };
+      }
+      const data = await api("/api/photographers/feed?limit=24&q=" + encodeURIComponent(lastQuery));
+      return { type, items: data.photos || [], total: data.total || (data.photos || []).length };
+    });
+    const settled = await Promise.allSettled(tasks);
+    if (current !== sequence) return;
+    let shown = 0;
+    let total = 0;
+    const labels = { books: "Книги", users: "Пользователи", photos: "Фотографии" };
+    settled.forEach((result) => {
+      if (result.status !== "fulfilled") return;
+      const group = result.value;
+      total += Number(group.total) || group.items.length;
+      if (!group.items.length) return;
+      const section = createElement("section", "global-search-group");
+      const heading = createElement("div", "global-search-group__heading");
+      heading.append(createElement("h2", "", labels[group.type]));
+      heading.append(createElement("span", "", String(group.total || group.items.length)));
+      section.append(heading);
+      const grid = createElement("div", "global-search-group__grid");
+      group.items.forEach((item) => {
+        grid.append(group.type === "books" ? bookCard(item) : group.type === "users" ? userCard(item) : photoCard(item));
+        shown += 1;
+      });
+      section.append(grid);
+      results.append(section);
+    });
+    const errors = settled.filter((result) => result.status === "rejected");
+    if (!shown) setEmpty(errors.length ? "Не удалось загрузить часть результатов. Попробуй ещё раз." : "Ничего не найдено. Попробуй изменить запрос или фильтр.");
+    setStatus(shown ? "Найдено результатов: " + total : "По запросу «" + lastQuery + "» ничего не найдено.");
+  }
+
+  form.addEventListener("submit", (event) => { event.preventDefault(); window.clearTimeout(timer); runSearch(); });
+  input.addEventListener("input", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => runSearch(), 320);
+  });
+  document.querySelectorAll("[data-search-type]").forEach((button) => {
+    button.addEventListener("click", () => updateFilters(button.dataset.searchType));
+  });
+  const params = new URLSearchParams(location.search);
+  if (params.get("q")) { input.value = params.get("q"); runSearch(); }
+})();

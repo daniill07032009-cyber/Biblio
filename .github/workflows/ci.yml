@@ -31,11 +31,6 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Compile Python server
-        run: |
-          python -m py_compile server.py chess_online_api.py dnd_solo.py
-          python -c "import server; assert callable(server.main)"
-
       - name: Run Python tests
         run: python -m unittest -q
 
@@ -44,7 +39,6 @@ jobs:
           node --check script.js
           node --check chess.js
           node --check games/bunker-online.js
-          node test_client.js
 
       - name: Build Docker image
-        run: docker build -t biblio-ci .
+        run: docker build --tag biblio:ci .

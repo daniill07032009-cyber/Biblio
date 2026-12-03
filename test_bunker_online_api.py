@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from http import HTTPStatus
 
 import mongomock
@@ -132,6 +133,210 @@ class BunkerOnlineAPITests(unittest.TestCase):
         self.assertEqual(["Привет"], [message["text"] for message in persisted["chat"]])
         self.assertEqual({"101"}, set(persisted["private_cards"]))
 
+    def test_voting_uses_unique_session_and_rejects_stale_vote_requests(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+        voting = self.db.bunker_rooms.find_one({"code": code})["voting"]
+        session_id = voting["id"]
+        self.assertTrue(session_id)
+
+        original_update = self.db.bunker_rooms.update_one
+
+        def rotate_session_before_vote(query, update, **kwargs):
+            if query.get("voting.id") == session_id:
+                original_update(
+                    {"code": code},
+                    {"$set": {"voting.id": "newer-session"}},
+                )
+            return original_update(query, update, **kwargs)
+
+        with patch.object(
+            self.db.bunker_rooms, "update_one", side_effect=rotate_session_before_vote
+        ):
+            with self.assertRaises(TestAPIError) as raised:
+                self.call_api(
+                    self.player, "POST", f"/api/bunker/rooms/{code}/action",
+                    {"type": "vote", "target_user_id": 101},
+                )
+
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertEqual("newer-session", persisted["voting"]["id"])
+        self.assertEqual({}, persisted["voting"]["votes"])
+
+    def test_starting_an_already_open_vote_is_rejected(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+        first_session = self.db.bunker_rooms.find_one({"code": code})["voting"]["id"]
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(
+                self.host, "POST", f"/api/bunker/rooms/{code}/action",
+                {"type": "vote_start"},
+            )
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        self.assertEqual(
+            first_session,
+            self.db.bunker_rooms.find_one({"code": code})["voting"]["id"],
+        )
+
+    def test_finished_vote_persists_survivors_and_rejects_duplicate_resolution(self):
+        code = self.create_two_player_room()
+        third = {"id": 303, "display_name": "Игрок 3", "avatar_url": ""}
+        self.call_api(third, "POST", f"/api/bunker/rooms/{code}/join", {})
+        self.call_api(third, "POST", f"/api/bunker/rooms/{code}/ready", {"ready": True})
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(self.host, "POST", f"/api/bunker/rooms/{code}/action", {"type": "vote_start"})
+        self.call_api(self.host, "POST", f"/api/bunker/rooms/{code}/action",
+                      {"type": "vote", "target_user_id": 202})
+        self.call_api(self.player, "POST", f"/api/bunker/rooms/{code}/action",
+                      {"type": "vote", "target_user_id": 303})
+        self.call_api(third, "POST", f"/api/bunker/rooms/{code}/action",
+                      {"type": "vote", "target_user_id": 202})
+
+        resolved, status, _ = self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", resolved["room"]["status"])
+        self.assertEqual([101, 303], sorted(p["user_id"] for p in resolved["room"]["survivors"]))
+        self.assertIsNotNone(resolved["room"]["finished_at"])
+        self.assertFalse(resolved["room"]["voting"]["open"])
+
+        refreshed, status, _ = self.call_api(self.player, "GET", f"/api/bunker/rooms/{code}")
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", refreshed["room"]["status"])
+        self.assertEqual(
+            [101, 303], sorted(p["user_id"] for p in refreshed["room"]["survivors"])
+        )
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertEqual("finished", persisted["status"])
+        self.assertEqual([101, 303], sorted(p["user_id"] for p in persisted["survivors"]))
+
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(
+                self.host, "POST", f"/api/bunker/rooms/{code}/action", {"type": "resolve_vote"}
+            )
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+
+    def test_host_leaving_started_game_finishes_and_preserves_results(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/action",
+            {"type": "vote_start"},
+        )
+
+        left, status, _ = self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/leave", {}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertTrue(left["left"])
+
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertIsNotNone(persisted)
+        self.assertEqual("finished", persisted["status"])
+        self.assertEqual("Ведущий покинул партию. Игра завершена досрочно.", persisted["result"])
+        self.assertIsNotNone(persisted["finished_at"])
+        self.assertEqual([202], [m["user_id"] for m in persisted["members"]])
+        self.assertEqual([202], [p["user_id"] for p in persisted["survivors"]])
+        self.assertFalse(persisted["voting"]["open"])
+        self.assertEqual({}, persisted["voting"]["votes"])
+        self.assertNotIn("101", persisted["private_cards"])
+
+        viewed, status, _ = self.call_api(
+            self.player, "GET", f"/api/bunker/rooms/{code}"
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", viewed["room"]["status"])
+        self.assertEqual([202], [p["user_id"] for p in viewed["room"]["survivors"]])
+
+    def test_host_leaving_removes_room_and_prevents_stale_reentry(self):
+        code = self.create_two_player_room()
+        result, status, _ = self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/leave", {}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertTrue(result["left"])
+        self.assertIsNone(self.db.bunker_rooms.find_one({"code": code}))
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(self.player, "GET", f"/api/bunker/rooms/{code}")
+        self.assertEqual(HTTPStatus.NOT_FOUND, raised.exception.status)
+
+    def test_existing_player_can_reconnect_after_game_starts(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        before = self.db.bunker_rooms.find_one({"code": code})
+        original_cards = before["private_cards"]["202"]
+        self.db.bunker_rooms.update_one(
+            {"code": code, "members.user_id": 202},
+            {"$set": {"members.$.last_seen": 1}},
+        )
+
+        reconnected, status, _ = self.call_api(
+            self.player, "POST", f"/api/bunker/rooms/{code}/join", {}
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("started", reconnected["room"]["status"])
+        self.assertEqual(2, len(reconnected["room"]["members"]))
+        self.assertEqual(original_cards, reconnected["room"]["my_cards"])
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        player_member = next(m for m in persisted["members"] if m["user_id"] == 202)
+        self.assertGreater(player_member["last_seen"], 1)
+
+    def test_room_poll_refreshes_presence_for_online_badge(self):
+        code = self.create_two_player_room()
+        self.db.bunker_rooms.update_one(
+            {"code": code, "members.user_id": 202},
+            {"$set": {"members.$.last_seen": 1}},
+        )
+
+        result, status, _ = self.call_api(
+            self.player, "GET", f"/api/bunker/rooms/{code}"
+        )
+
+        self.assertEqual(HTTPStatus.OK, status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        player_member = next(m for m in persisted["members"] if m["user_id"] == 202)
+        self.assertGreater(player_member["last_seen"], 1)
+        public_member = next(m for m in result["room"]["members"] if m["user_id"] == 202)
+        self.assertTrue(public_member["online"])
+
+    def test_new_player_cannot_join_started_game(self):
+        code = self.create_two_player_room()
+        self.call_api(
+            self.host, "POST", f"/api/bunker/rooms/{code}/start",
+            {"scenario": "classic", "difficulty": "normal"},
+        )
+        outsider = {"id": 303, "display_name": "Новый игрок", "avatar_url": ""}
+        with self.assertRaises(TestAPIError) as raised:
+            self.call_api(outsider, "POST", f"/api/bunker/rooms/{code}/join", {})
+        self.assertEqual(HTTPStatus.CONFLICT, raised.exception.status)
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertNotIn(303, [m["user_id"] for m in persisted["members"]])
+
     def test_revealing_a_card_publishes_only_that_card(self):
         code = self.create_two_player_room()
         self.call_api(
@@ -187,10 +392,56 @@ class BunkerOnlineAPITests(unittest.TestCase):
         self.assertEqual([101], [member["user_id"] for member in persisted["members"]])
         self.assertEqual([101], [player["user_id"] for player in persisted["players"]])
         self.assertEqual([], persisted["revealed_cards"])
-        self.assertEqual([], persisted["survivors"])
+        # The departing player leaves one survivor for a one-person bunker;
+        # the round must finish and retain that survivor as the final result.
+        self.assertEqual([101], [player["user_id"] for player in persisted["survivors"]])
+        self.assertEqual("finished", persisted["status"])
+        self.assertIsNotNone(persisted["finished_at"])
         self.assertEqual({"101"}, set(persisted["private_cards"]))
         self.assertEqual({}, persisted["voting"]["votes"])
         self.assertEqual([], persisted["voting"]["tied_targets"])
+
+    def test_player_leaving_finishes_game_when_capacity_is_met(self):
+        code = "LEAVECAP"
+        self.db.bunker_rooms.insert_one({
+            "code": code, "host_id": 101, "status": "started", "capacity": 1,
+            "members": [
+                {"user_id": 101, "name": "Ведущий", "role": "host", "ready": True},
+                {"user_id": 202, "name": "Игрок", "role": "player", "ready": True},
+            ],
+            "players": [
+                {"user_id": 101, "name": "Ведущий", "alive": True},
+                {"user_id": 202, "name": "Игрок", "alive": True},
+            ],
+            "revealed_cards": [],
+            "survivors": [],
+            "private_cards": {"101": [], "202": []},
+            "voting": {"open": True, "votes": {"101": 202, "202": 101}, "tied_targets": []},
+        })
+
+        result, status, _ = self.call_api(
+            self.player, "POST", f"/api/bunker/rooms/{code}/leave", {}
+        )
+
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertTrue(result["left"])
+        persisted = self.db.bunker_rooms.find_one({"code": code})
+        self.assertEqual("finished", persisted["status"])
+        self.assertEqual([101], [p["user_id"] for p in persisted["survivors"]])
+        self.assertEqual([101], [p["user_id"] for p in persisted["players"]])
+        self.assertEqual([101], [m["user_id"] for m in persisted["members"]])
+        self.assertEqual({}, persisted["voting"]["votes"])
+        self.assertFalse(persisted["voting"]["open"])
+        self.assertEqual([], persisted["voting"]["tied_targets"])
+        self.assertIsNotNone(persisted["finished_at"])
+        self.assertNotIn("202", persisted["private_cards"])
+
+        refreshed, status, _ = self.call_api(
+            self.host, "GET", f"/api/bunker/rooms/{code}"
+        )
+        self.assertEqual(HTTPStatus.OK, status)
+        self.assertEqual("finished", refreshed["room"]["status"])
+        self.assertEqual([101], [p["user_id"] for p in refreshed["room"]["survivors"]])
 
     def test_leaving_tie_candidate_restarts_regular_voting(self):
         code = "TIEEXIT1"
