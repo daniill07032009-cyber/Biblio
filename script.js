@@ -5091,7 +5091,9 @@ function loadPageSpecificAssets(page) {
 }
 
 async function initialize() {
-  loadRegisteredAccountCount();
+  const pagePath = location.pathname.replace(/\/+$/, "") || "/";
+  const pageNeedsBooks = ["/", "/catalog", "/authors", "/library"].includes(pagePath);
+  if (pagePath === "/") loadRegisteredAccountCount();
   resetBookForm();
   readAppearance();
   searchInput.value = new URLSearchParams(location.search).get("q") || "";
@@ -5115,7 +5117,7 @@ async function initialize() {
         }
       }
     }
-    if (location.pathname === "/admin") {
+    if (pagePath === "/admin") {
       if (currentUser) {
         try { await loadAdminPage(); }
         catch (adminError) { showAdminAccessDenied(adminError.message); }
@@ -5123,28 +5125,30 @@ async function initialize() {
         showAdminAccessDenied("Войди в аккаунт владельца сайта, чтобы открыть панель администратора.");
       }
     }
-    if (location.pathname === "/photographers") {
+    if (pagePath === "/photographers") {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
-    if (location.pathname === "/") await refreshPhotographerFeed();
-    await refreshPublishedBooks();
-    if (location.pathname === "/" || location.pathname === "/authors") {
+    if (pagePath === "/") await refreshPhotographerFeed();
+    if (pageNeedsBooks) await refreshPublishedBooks();
+    if (pagePath === "/" || pagePath === "/authors") {
       await refreshPublishedAuthors();
     }
-    if (currentUser) {
+    if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
     }
-    if (location.pathname === "/achievements") await loadAchievements();
-    await refreshGameCatalog();
+    if (pagePath === "/achievements") await loadAchievements();
+    if (pagePath === "/games") await refreshGameCatalog();
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
-    if (currentUser) await refreshMyBooks();
-    if (location.pathname === "/community") {
-      await renderCommunityPeople();
-      await renderCommunityFeed();
-      await renderCommunityNotifications();
+    if (currentUser && pagePath === "/library") await refreshMyBooks();
+    if (pagePath === "/community") {
+      await Promise.all([
+        renderCommunityPeople(),
+        renderCommunityFeed(),
+        renderCommunityNotifications(),
+      ]);
     }
     if (/^\/users\/\d+$/.test(location.pathname)) await renderPublicProfile();
     const readerRoute = location.hash.match(/^#read\/([^/]+)$/);
