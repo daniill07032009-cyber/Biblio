@@ -146,11 +146,57 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         return {"photos":result,"total":total},HTTPStatus.OK,[]
     if path==root and method=="GET":
         limit=min(60,max(1,int((query.get("limit") or ["30"])[0])))
-        ps=many("photographer_profiles",{},"SELECT * FROM photographer_profiles ORDER BY updated_at DESC LIMIT ?",(limit,),[("updated_at",-1)],limit)
-        result=[]
-        for p in ps:
-            u=person(p["user_id"])
-            if u: result.append(public(p,u))
+        if mongo:
+            profiles=list(db.photographer_profiles.find({}).sort("updated_at",-1).limit(limit))
+            user_ids=[p["user_id"] for p in profiles]
+            users={x["id"]:x for x in db.users.find(
+                {"id":{"$in":user_ids}},
+                {"_id":0,"id":1,"display_name":1,"avatar_url":1}
+            )} if user_ids else {}
+            photo_counts={x["_id"]:int(x["count"]) for x in db.photographer_photos.aggregate([
+                {"$match":{"user_id":{"$in":user_ids},"status":"published"}},
+                {"$group":{"_id":"$user_id","count":{"$sum":1}}}
+            ])} if user_ids else {}
+            follower_counts={x["_id"]:int(x["count"]) for x in db.photographer_follows.aggregate([
+                {"$match":{"target_user_id":{"$in":user_ids}}},
+                {"$group":{"_id":"$target_user_id","count":{"$sum":1}}}
+            ])} if user_ids else {}
+            followed=set()
+            if user and user_ids:
+                followed={x["target_user_id"] for x in db.photographer_follows.find(
+                    {"user_id":user["id"],"target_user_id":{"$in":user_ids}},
+                    {"_id":0,"target_user_id":1}
+                )}
+            result=[]
+            for p in profiles:
+                u=users.get(p["user_id"])
+                if not u: continue
+                result.append({
+                    "user_id":u["id"],"display_name":u.get("display_name",""),
+                    "avatar_url":u.get("avatar_url",""),"bio":p.get("bio",""),
+                    "specialty":p.get("specialty",""),"location":p.get("location",""),
+                    "website":p.get("website",""),"photo_count":photo_counts.get(u["id"],0),
+                    "follower_count":follower_counts.get(u["id"],0),
+                    "is_following":u["id"] in followed
+                })
+        else:
+            viewer_id=user["id"] if user else 0
+            rows=db.execute(
+                "SELECT p.user_id,u.display_name,u.avatar_url,p.bio,p.specialty,p.location,p.website,"
+                "(SELECT COUNT(*) FROM photographer_photos ph WHERE ph.user_id=p.user_id AND ph.status='published') photo_count,"
+                "(SELECT COUNT(*) FROM photographer_follows pf WHERE pf.target_user_id=p.user_id) follower_count,"
+                "EXISTS(SELECT 1 FROM photographer_follows vf WHERE vf.user_id=? AND vf.target_user_id=p.user_id) is_following "
+                "FROM photographer_profiles p JOIN users u ON u.id=p.user_id "
+                "ORDER BY p.updated_at DESC LIMIT ?",
+                (viewer_id,limit)
+            ).fetchall()
+            result=[{
+                "user_id":x["user_id"],"display_name":x["display_name"] or "",
+                "avatar_url":x["avatar_url"] or "","bio":x["bio"] or "",
+                "specialty":x["specialty"] or "","location":x["location"] or "",
+                "website":x["website"] or "","photo_count":x["photo_count"],
+                "follower_count":x["follower_count"],"is_following":bool(x["is_following"])
+            } for x in rows]
         return {"photographers":result},HTTPStatus.OK,[]
     if path==root+"/me" and method=="GET":
         u=auth(); p=profile(u["id"]) or {}
@@ -204,7 +250,14 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         uid=int((query.get("user_id") or [user["id"] if user else "0"])[0])
         if mongo:
             items=list(db.photographer_albums.find({"user_id":uid}).sort("updated_at",-1))
-            for a in items: a.pop("_id",None); a["photo_count"]=db.photographer_photos.count_documents({"album_id":a["id"],"status":"published"})
+            album_ids=[a["id"] for a in items]
+            counts={x["_id"]:int(x["count"]) for x in db.photographer_photos.aggregate([
+                {"$match":{"album_id":{"$in":album_ids},"status":"published"}},
+                {"$group":{"_id":"$album_id","count":{"$sum":1}}}
+            ])} if album_ids else {}
+            for a in items:
+                a.pop("_id",None)
+                a["photo_count"]=counts.get(a["id"],0)
         else: items=[dict(x) for x in db.execute("SELECT a.*,(SELECT COUNT(*) FROM photographer_photos p WHERE p.album_id=a.id) photo_count FROM photographer_albums a WHERE user_id=? ORDER BY updated_at DESC",(uid,)).fetchall()]
         return {"albums":items},HTTPStatus.OK,[]
     if path==root+"/albums" and method=="POST":
