@@ -4539,3 +4539,15 @@ body.photographers-photo-modal-open {
 @keyframes achievement-unlock-in{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:480px){.achievement-unlock-dialog__content{padding:28px 20px 22px}.achievement-unlock-dialog__spark{width:70px;height:70px;border-radius:22px;font-size:40px}}
 @media(prefers-reduced-motion:reduce){.achievement-unlock-dialog[open]{animation:none}}
+
+
+/* Stage 3: offscreen content rendering */
+.achievement-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.photographer-photo-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
