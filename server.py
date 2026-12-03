@@ -213,6 +213,7 @@ def initialize_db():
         db.photographer_photos.create_index([("id", ASCENDING)], unique=True)
         db.photographer_photos.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
         db.photographer_photos.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
+        db.photographer_photos.create_index([("status", ASCENDING), ("created_at", DESCENDING), ("id", DESCENDING)])
         db.photographer_albums.create_index([("id", ASCENDING)], unique=True)
         db.photographer_follows.create_index([("user_id", ASCENDING), ("target_user_id", ASCENDING)], unique=True)
         db.photographer_follows.create_index([("target_user_id", ASCENDING), ("created_at", DESCENDING)])
@@ -523,6 +524,8 @@ def initialize_db():
                 ON photographer_photos(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS photographer_photos_feed_idx
                 ON photographer_photos(status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS photographer_photos_feed_cursor_idx
+                ON photographer_photos(status, created_at DESC, id DESC);
             CREATE TABLE IF NOT EXISTS photographer_albums (
                 id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
