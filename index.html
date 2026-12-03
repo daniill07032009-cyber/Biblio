@@ -18,8 +18,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=39" />
-    <script src="/script.js?v=43" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=40" />
+    <script src="/script.js?v=44" defer></script>
   </head>
   <body>
     <header class="site-header" id="top">
@@ -37,6 +37,7 @@
         <a href="/community" data-page-link="community">Сообщество</a>
         <a href="/club" data-page-link="club">Книжный клуб</a>
         <a href="/games" data-page-link="games">Игры</a>
+        <a href="/achievements" data-page-link="achievements">Достижения</a>
         <a href="/library" data-page-link="library" id="library-nav-link">Моя библиотека</a>
         <a href="/admin" data-page-link="admin" id="admin-panel-link" class="admin-panel-link" hidden>Панель администратора</a>
         <a href="/settings" data-page-link="settings">Настройки</a>
@@ -632,6 +633,13 @@
         </div>
         <div class="game-detail-panel game-catalog-detail" id="game-catalog-detail-panel" tabindex="-1" hidden></div>
         <div class="game-detail-panel" id="game-detail-panel" tabindex="-1" hidden></div>
+      </section>
+
+      <section class="achievements-page section-wrap" id="achievements-page" hidden>
+        <header class="achievements-heading"><div><span class="eyebrow">Твой путь в Biblio</span><h1>Достижения</h1><p>Собирай награды за чтение, творчество и участие в жизни сообщества.</p></div><div class="achievements-heading__mark" aria-hidden="true">✦</div></header>
+        <section class="achievements-overview" aria-label="Общий прогресс достижений"><div class="achievements-overview__main"><div><span>Коллекция достижений</span><strong id="achievements-total">0 / 150</strong></div><div class="achievements-progress"><span id="achievements-progress-bar"></span></div><small id="achievements-progress-caption">Начни собирать свою коллекцию</small></div><div class="achievements-overview__points"><span>Очки достижений</span><strong id="achievements-points">0</strong></div></section>
+        <div class="achievements-toolbar"><label class="achievements-search"><span class="visually-hidden">Поиск достижений</span><input id="achievements-search" type="search" placeholder="Найти достижение…" autocomplete="off"></label><div class="achievements-filters" id="achievements-filters" role="group" aria-label="Фильтр по сложности"><button type="button" class="is-active" data-achievement-tier="all">Все <span>150</span></button><button type="button" data-achievement-tier="1">Новичок</button><button type="button" data-achievement-tier="2">Читатель</button><button type="button" data-achievement-tier="3">Знаток</button><button type="button" data-achievement-tier="4">Мастер</button><button type="button" data-achievement-tier="5">Легенда</button></div><label class="achievements-status-filter"><span class="visually-hidden">Статус</span><select id="achievements-status"><option value="all">Все статусы</option><option value="locked">Не получены</option><option value="unlocked">Получены</option><option value="available">Доступны для прогресса</option></select></label><label class="achievements-category-filter"><span class="visually-hidden">Категория</span><select id="achievements-category"><option value="all">Все категории</option><option>Чтение</option><option>Сообщество</option><option>Фотография</option><option>Игры</option><option>Активность</option><option>Коллекция</option></select></label></div>
+        <div class="achievements-tier-summary" id="achievements-tier-summary"></div><div class="achievements-grid" id="achievements-grid" aria-live="polite"><p class="achievements-empty">Загружаем достижения…</p></div><p class="achievements-footnote">Награды сохраняются в аккаунте. Некоторые условия появятся после подключения соответствующих функций Biblio.</p>
       </section>
 
       <section class="newsletter newsletter--telegram" aria-label="Личный Telegram-канал разработчика">
