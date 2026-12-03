@@ -1452,7 +1452,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 {"title": {"$regex": pattern, "$options": "i"}},
                 {"description": {"$regex": pattern, "$options": "i"}},
                 {"id": int(term)} if term.isdigit() else {"_id": {"$exists": False}},
-            ]}, {"image_data": 0}).limit(15))
+            ]}, {"image_data": 0, "thumbnail_data": 0}).limit(15))
             results = []
             for x in users:
                 results.append({"type":"user","id":x["id"],"title":x.get("display_name",""),"subtitle":x.get("email",""),"avatar_url":x.get("avatar_url",""),"created_at":x.get("created_at","")})
@@ -1699,43 +1699,52 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def serve_photographer_image(self, photo_id):
         try:
+            is_thumbnail = (parse_qs(urlsplit(self.path).query).get("size") or [""])[0] == "thumb"
             if MONGODB_URI:
                 db = get_mongo_database()
                 photo = db.photographer_photos.find_one(
-                    {"id": photo_id, "status": "published"}, {"image_data": 1}
+                    {"id": photo_id, "status": "published"},
+                    {"image_data": 1, "thumbnail_data": 1},
                 )
+                image_data = (photo or {}).get("image_data", "")
+                thumbnail_data = (photo or {}).get("thumbnail_data", "")
             else:
                 with connect_db() as db:
                     photo = db.execute(
                         "SELECT image_data FROM photographer_photos WHERE id=? AND status='published'",
                         (photo_id,),
                     ).fetchone()
-            image_data = photo["image_data"] if photo else ""
-            if not image_data or not image_data.startswith("data:image/"):
-                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
-                return
-            header, encoded = image_data.split(",", 1)
-            content_type = header[5:].split(";", 1)[0]
-            body = base64.b64decode(encoded, validate=True)
-            is_thumbnail = (parse_qs(urlsplit(self.path).query).get("size") or [""])[0] == "thumb"
-            if is_thumbnail:
-                try:
-                    with Image.open(io.BytesIO(body)) as source:
-                        source.thumbnail((640, 640), Image.Resampling.LANCZOS)
-                        has_alpha = "A" in source.getbands()
-                        thumbnail = source.convert("RGBA" if has_alpha else "RGB")
-                        output = io.BytesIO()
-                        try:
-                            thumbnail.save(output, format="WEBP", quality=78, method=4)
-                            content_type = "image/webp"
-                        except (OSError, ValueError):
+                image_data = photo["image_data"] if photo else ""
+                thumbnail_data = ""
+            if is_thumbnail and thumbnail_data.startswith("data:image/"):
+                header, encoded = thumbnail_data.split(",", 1)
+                content_type = header[5:].split(";", 1)[0]
+                body = base64.b64decode(encoded, validate=True)
+            else:
+                if not image_data or not image_data.startswith("data:image/"):
+                    self.send_json(HTTPStatus.NOT_FOUND, {"error": "Фотография не найдена."})
+                    return
+                header, encoded = image_data.split(",", 1)
+                content_type = header[5:].split(";", 1)[0]
+                body = base64.b64decode(encoded, validate=True)
+                # Legacy fallback for photos uploaded before thumbnail storage.
+                if is_thumbnail:
+                    try:
+                        with Image.open(io.BytesIO(body)) as source:
+                            source.thumbnail((640, 640), Image.Resampling.LANCZOS)
+                            has_alpha = "A" in source.getbands()
+                            thumbnail = source.convert("RGBA" if has_alpha else "RGB")
                             output = io.BytesIO()
-                            thumbnail.convert("RGB").save(output, format="JPEG", quality=80, optimize=True)
-                            content_type = "image/jpeg"
-                        body = output.getvalue()
-                except (UnidentifiedImageError, OSError, ValueError):
-                    # Older uploads may contain non-decodable image bytes; keep the original usable.
-                    pass
+                            try:
+                                thumbnail.save(output, format="WEBP", quality=78, method=4)
+                                content_type = "image/webp"
+                            except (OSError, ValueError):
+                                output = io.BytesIO()
+                                thumbnail.convert("RGB").save(output, format="JPEG", quality=80, optimize=True)
+                                content_type = "image/jpeg"
+                            body = output.getvalue()
+                    except (UnidentifiedImageError, OSError, ValueError):
+                        pass
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))

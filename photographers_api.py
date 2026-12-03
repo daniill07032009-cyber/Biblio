@@ -1,6 +1,25 @@
 """Persistent photographer community endpoints for Biblio."""
-import base64, json, re
+import base64, io, json, re
 from http import HTTPStatus
+from PIL import Image, UnidentifiedImageError
+
+def make_photo_thumbnail(image_bytes):
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            source.thumbnail((640, 640), Image.Resampling.LANCZOS)
+            has_alpha = "A" in source.getbands()
+            thumbnail = source.convert("RGBA" if has_alpha else "RGB")
+            output = io.BytesIO()
+            try:
+                thumbnail.save(output, format="WEBP", quality=78, method=4)
+                mime = "image/webp"
+            except (OSError, ValueError):
+                output = io.BytesIO()
+                thumbnail.convert("RGB").save(output, format="JPEG", quality=80, optimize=True)
+                mime = "image/jpeg"
+            return "data:"+mime+";base64,"+base64.b64encode(output.getvalue()).decode("ascii")
+    except (UnidentifiedImageError, OSError, ValueError):
+        return ""
 
 def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id, now):
     root="/api/photographers"
@@ -25,7 +44,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
     def photos(uid, images=True):
         if mongo:
             rows=list(db.photographer_photos.find(
-                {"user_id":uid,"status":"published"}, {"image_data":0}
+                {"user_id":uid,"status":"published"}, {"image_data":0,"thumbnail_data":0}
             ).sort("created_at",-1).limit(60))
             for x in rows:
                 x.pop("_id",None)
@@ -66,12 +85,12 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             ]
         if mongo:
             total=db.photographer_photos.count_documents(selector)
-            photo_query=db.photographer_photos.find(selector, {"image_data":0})
+            photo_query=db.photographer_photos.find(selector, {"image_data":0,"thumbnail_data":0})
             if (query.get("random") or ["0"])[0]=="1":
                 rows=list(db.photographer_photos.aggregate([
                     {"$match":selector},
                     {"$sample":{"size":limit}},
-                    {"$project":{"image_data":0}}
+                    {"$project":{"image_data":0,"thumbnail_data":0}}
                 ]))
             else:
                 rows=list(photo_query.sort("created_at",-1).limit(limit))
@@ -229,7 +248,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             else: db.execute("INSERT INTO photographer_profiles(user_id,bio,specialty,location,website,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(u["id"],"","","","",p["created_at"],p["updated_at"]))
         t=now(); pid=next_id(db,"photographer_photos") if mongo else None
         if mongo:
-            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"album_id":None,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None); item.pop("image_data",None); item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"; item["thumbnail_url"]=item["image_url"]+"?size=thumb"
+            thumbnail_data=make_photo_thumbnail(raw)
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"thumbnail_data":thumbnail_data,"album_id":None,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None); item.pop("image_data",None); item.pop("thumbnail_data",None); item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"; item["thumbnail_url"]=item["image_url"]+"?size=thumb"
         else:
             pid=db.execute("INSERT INTO photographer_photos(user_id,title,description,category,tags_json,image_data,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'published',?,?)",(u["id"],title,desc,cat,json.dumps(tags,ensure_ascii=False),image,t,t)).lastrowid
             item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"created_at":t,"image_url":"/api/photographers/photos/"+str(pid)+"/image","thumbnail_url":"/api/photographers/photos/"+str(pid)+"/image?size=thumb"}
