@@ -24,6 +24,7 @@
 .chess-home__online-dot, .chess-live-indicator { display:inline-block; width:7px; height:7px; border-radius:50%; background:#a78bfa; box-shadow:0 0 9px #a78bfa; }
 .chess-home__workspace { min-width:0; background:var(--chess-bg); }
 .chess-home__topbar, .chess-arena__topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:58px; padding:10px 22px; border-bottom:1px solid var(--chess-line); background:#15131d; color:var(--chess-muted); }
+@media (max-width: 600px) {
 .chess-home__content { max-width:1180px; margin:auto; padding:clamp(18px,3vw,34px); }
 .chess-home__welcome { display:flex; align-items:center; justify-content:space-between; gap:22px; padding:clamp(22px,4vw,42px); border:1px solid #514566; border-radius:15px; background:radial-gradient(ellipse at 82% 10%,#44365b 0,transparent 42%),linear-gradient(135deg,#211b2d,#15131d); }
 .chess-home__welcome h1, .chess-home__section-heading h2 { color:var(--chess-text); font-family:"Playfair Display",Georgia,serif; }
@@ -130,6 +131,8 @@
   .chess-square { font-size:clamp(18px,8vw,38px); }
   .chess-board-tools { gap:5px; }
   .chess-control, .chess-tool-button { padding:8px 9px; font-size:10px; }
+}
+
 
 .chess-square.is-premove { box-shadow:inset 0 0 0 4px #c7b1ff; background-image:linear-gradient(#c7b1ff55,#c7b1ff55); }
 .chess-square.is-check { background-image:radial-gradient(circle,#e36c8b99 0,transparent 72%); }
