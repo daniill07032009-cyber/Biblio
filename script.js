@@ -5128,12 +5128,12 @@ async function initialize() {
     if (adminNavLink) {
       adminNavLink.hidden = true;
       if (currentUser) {
-        try {
-          await api("/api/admin/me");
+        // Permission lookup must not block initial page content.
+        api("/api/admin/me").then(() => {
           adminNavLink.hidden = false;
-        } catch (adminError) {
+        }).catch(() => {
           adminNavLink.hidden = true;
-        }
+        });
       }
     }
     if (pagePath === "/admin") {
@@ -5149,10 +5149,16 @@ async function initialize() {
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
-    if (pagePath === "/") await refreshPhotographerFeed();
-    if (pageNeedsBooks) await refreshPublishedBooks();
-    if (pagePath === "/" || pagePath === "/authors") {
-      await refreshPublishedAuthors();
+    if (pagePath === "/") {
+      // These homepage sections are independent; fetch them concurrently.
+      await Promise.all([
+        refreshPhotographerFeed(),
+        refreshPublishedBooks(),
+        refreshPublishedAuthors(),
+      ]);
+    } else {
+      if (pageNeedsBooks) await refreshPublishedBooks();
+      if (pagePath === "/authors") await refreshPublishedAuthors();
     }
     if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
