@@ -1419,6 +1419,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
                 if result.upserted_id is not None:
                     newly_unlocked.append(achievement["id"])
+                    metrics["unlocked_count"] += 1
             unlocked_docs = list(db.user_achievements.find({"user_id": user_id}))
             unlocked = {int(item["achievement_id"]): item.get("unlocked_at") for item in unlocked_docs}
             metrics["unlocked_count"] = len(unlocked)
@@ -2906,6 +2907,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
                 if cursor.rowcount:
                     newly_unlocked.append(achievement["id"])
+                    metrics["unlocked_count"] += 1
             unlocked_rows = db.execute("SELECT achievement_id, unlocked_at FROM user_achievements WHERE user_id = ?", (user_id,)).fetchall()
             unlocked = {int(item["achievement_id"]): item["unlocked_at"] for item in unlocked_rows}
             metrics["unlocked_count"] = len(unlocked)
