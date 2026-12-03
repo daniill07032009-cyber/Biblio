@@ -3764,15 +3764,47 @@ document.querySelector("#achievement-unlock-dismiss")?.addEventListener("click",
 document.querySelector("#achievement-unlock-dialog")?.addEventListener("close",()=>{
  window.setTimeout(showNextAchievementUnlock,140);
 });
+function achievementIconSvg(category,tier){
+ const icons={
+  "Чтение":'<rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="7" height="16" rx="1.5"/><path d="M7 8h1.5M7 11h1.5M16 8h1.5M16 11h1.5M11 6v13M13 6v13"/>',
+  "Сообщество":'<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M17 4.5a3.5 3.5 0 0 1 0 6.8M17 15h1a3 3 0 0 1 3 3v2"/>',
+  "Фотография":'<path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/><path d="M18 10h.01"/>',
+  "Игры":'<path d="M7 9h10a4 4 0 0 1 3.8 5.2l-1 3a2 2 0 0 1-3.2.9L14 16h-4l-2.6 2.1a2 2 0 0 1-3.2-.9l-1-3A4 4 0 0 1 7 9z"/><path d="M7 12v4M5 14h4M16.5 13.5h.01M18.5 15.5h.01"/>',
+  "Активность":'<path d="M12 22c4.2-2.1 6.5-5.1 6.5-8.6 0-2.4-1.2-4.4-3.5-6.4-.1 2-1.1 3.2-2.1 3.8C13 7.2 11.2 4.5 8.5 2 9 6.5 5.5 8.7 5.5 13.4 5.5 17.4 8.2 20.5 12 22z"/><path d="M12 22c-1.7-1.1-2.6-2.5-2.6-4.2 0-1.4.7-2.5 2.1-3.8.1 1.3.8 2 1.7 2.6"/>',
+  "Коллекция":'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 12v5M8 21h8M10 17h4v4h-4z"/>'
+ };
+ const fallback='<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.4l6.3-.9z"/>';
+ const shape=icons[category]||fallback;
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">'+shape+'</svg>';
+}
+function achievementMetaSvg(type,category){
+ const paths={
+  tier:'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 12v5M8 21h8M10 17h4v4h-4z"/>',
+  points:'<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.4l6.3-.9z"/>',
+  date:'<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17M8 14h2M14 14h2M8 17h2"/>',
+  done:'<path d="M20 11.1V12a8 8 0 1 1-4.7-7.3"/><path d="m8.5 11.5 3 3L21 5"/>'
+ };
+ const path=type==='category'?null:paths[type]||paths.points;
+ return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(type==='category'?achievementIconSvg(category):path)+'</svg>';
+}
+function setAchievementMeta(element,type,label,category){
+ const icon=document.createElement("span");icon.className="achievement-card__meta-icon";icon.innerHTML=achievementMetaSvg(type,category);
+ const text=document.createElement("span");text.textContent=label;
+ element.replaceChildren(icon,text);
+}
 function renderAchievementCards(){
  const grid=document.querySelector("#achievements-grid");if(!grid)return;
  const search=(document.querySelector("#achievements-search")?.value||"").trim().toLocaleLowerCase("ru"),status=document.querySelector("#achievements-status")?.value||"all",category=document.querySelector("#achievements-category")?.value||"all";
  const items=achievementsData.filter(x=>(activeAchievementTier==="all"||Number(x.tier)===Number(activeAchievementTier))&&(category==="all"||x.category===category)&&(!search||(x.title+" "+x.description).toLocaleLowerCase("ru").includes(search))&&(status==="all"||(status==="locked"&&!x.unlocked)||(status==="unlocked"&&x.unlocked)||(status==="available"&&x.enabled&&!x.unlocked)));
  grid.replaceChildren();if(!items.length){grid.append(createElement("p","achievements-empty","По этому запросу достижений не найдено."));return;}
- const symbols=["✦","▣","◈","♛","✧"],names=["Новичок","Читатель","Знаток","Мастер","Легенда"],categoryIcons={"Чтение":"📚","Сообщество":"💬","Фотография":"📷","Игры":"🎮","Активность":"🔥","Коллекция":"🏆"};
- items.forEach(x=>{const card=createElement("article","achievement-card"+(x.unlocked?" is-unlocked":"")+(!x.enabled?" is-coming":""));card.dataset.tier=String(x.tier);const emblem=createElement("div","achievement-card__emblem",categoryIcons[x.category]||symbols[x.tier-1]);emblem.setAttribute("aria-hidden","true");
- const copy=createElement("div","achievement-card__copy");copy.append(createElement("h3","",x.title),createElement("p","",x.description));const meta=createElement("div","achievement-card__meta");meta.append(createElement("span","achievement-card__tier",names[x.tier-1]),createElement("span","achievement-card__category",x.category||"Biblio"),createElement("span","achievement-card__points","+"+x.points+" очков"));copy.append(meta);const state=createElement("div","achievement-card__state");
- if(x.unlocked){state.append(createElement("span","achievement-card__status is-done","Получено"));if(x.unlocked_at){const d=new Date(x.unlocked_at);state.append(createElement("small","",Number.isNaN(d.getTime())?"":d.toLocaleDateString("ru-RU")));}}
+ const names=["Новичок","Читатель","Знаток","Мастер","Легенда"];
+ items.forEach(x=>{const card=createElement("article","achievement-card"+(x.unlocked?" is-unlocked":"")+(!x.enabled?" is-coming":""));card.dataset.tier=String(x.tier);const emblem=createElement("div","achievement-card__emblem");emblem.innerHTML=achievementIconSvg(x.category,x.tier);emblem.setAttribute("aria-hidden","true");
+ const copy=createElement("div","achievement-card__copy");copy.append(createElement("h3","",x.title),createElement("p","",x.description));const meta=createElement("div","achievement-card__meta");const tierMeta=createElement("span","achievement-card__tier");setAchievementMeta(tierMeta,"tier",names[x.tier-1]||"Уровень");
+ const categoryMeta=createElement("span","achievement-card__category");setAchievementMeta(categoryMeta,"category",x.category||"Biblio",x.category);
+ const pointsMeta=createElement("span","achievement-card__points");setAchievementMeta(pointsMeta,"points","+"+x.points+" очков");
+ meta.append(tierMeta,categoryMeta,pointsMeta);copy.append(meta);const state=createElement("div","achievement-card__state");
+ if(x.unlocked){const done=createElement("span","achievement-card__status is-done");setAchievementMeta(done,"done","Получено");state.append(done);
+  if(x.unlocked_at){const d=new Date(x.unlocked_at),date=createElement("small","achievement-card__date");if(!Number.isNaN(d.getTime())){setAchievementMeta(date,"date",d.toLocaleDateString("ru-RU"));state.append(date);}}}
  else if(!x.enabled)state.append(createElement("span","achievement-card__status is-soon","Скоро"),createElement("small","","Функция ещё не подключена"));
  else{const cur=Math.max(0,Number(x.current||0)),target=Math.max(1,Number(x.target||1));state.append(createElement("span","achievement-card__count",cur.toLocaleString("ru-RU")+" / "+target.toLocaleString("ru-RU")));const bar=createElement("div","achievement-card__progress"),fill=createElement("span");fill.style.width=Math.max(0,Math.min(100,Number(x.progress||0)))+"%";bar.append(fill);state.append(bar);}card.append(emblem,copy,state);grid.append(card);});
 }
