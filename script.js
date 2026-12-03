@@ -4251,7 +4251,7 @@ async function refreshPhotographerFeed() {
       const imageLink=photographerNode("button","photographer-feed-card__image-link");
       imageLink.type="button";
       imageLink.setAttribute("aria-label","Открыть фотографию: "+(photo.title||"Фотография участника"));
-      const image=document.createElement("img");image.src=photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
+      const image=document.createElement("img");image.src=photo.thumbnail_url||photo.image_url;image.alt=photo.title||"Фотография участника";image.loading="lazy";image.decoding="async";
       imageLink.addEventListener("click",()=>openPhotographerPhotoViewer(photo));
       imageLink.append(image);card.append(imageLink);
       const body=photographerNode("div","photographer-feed-card__body");
