@@ -250,7 +250,14 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         uid=int((query.get("user_id") or [user["id"] if user else "0"])[0])
         if mongo:
             items=list(db.photographer_albums.find({"user_id":uid}).sort("updated_at",-1))
-            for a in items: a.pop("_id",None); a["photo_count"]=db.photographer_photos.count_documents({"album_id":a["id"],"status":"published"})
+            album_ids=[a["id"] for a in items]
+            counts={x["_id"]:int(x["count"]) for x in db.photographer_photos.aggregate([
+                {"$match":{"album_id":{"$in":album_ids},"status":"published"}},
+                {"$group":{"_id":"$album_id","count":{"$sum":1}}}
+            ])} if album_ids else {}
+            for a in items:
+                a.pop("_id",None)
+                a["photo_count"]=counts.get(a["id"],0)
         else: items=[dict(x) for x in db.execute("SELECT a.*,(SELECT COUNT(*) FROM photographer_photos p WHERE p.album_id=a.id) photo_count FROM photographer_albums a WHERE user_id=? ORDER BY updated_at DESC",(uid,)).fetchall()]
         return {"albums":items},HTTPStatus.OK,[]
     if path==root+"/albums" and method=="POST":
