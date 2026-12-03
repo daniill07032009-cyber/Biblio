@@ -2030,8 +2030,9 @@ class BiblioServerTests(unittest.TestCase):
         with self.client.open(self.base_url + "/photographers-theme.css?v=1") as response:
             self.assertEqual(response.status, 200)
             self.assertIn("text/css", response.headers.get("Content-Type", ""))
-            self.assertIn(".photographers-page", response.read().decode("utf-8"))
-            self.assertIn(".photographers-photo-dialog", response.read().decode("utf-8"))
+            photographer_styles = response.read().decode("utf-8")
+            self.assertIn(".photographers-page", photographer_styles)
+            self.assertIn(".photographers-photo-dialog", photographer_styles)
         for path in ("/server.py", "/data/biblio.sqlite3"):
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.client.open(self.base_url + path)
