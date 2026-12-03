@@ -2239,39 +2239,36 @@ async function rateCatalogGame(slug, rating) {
 }
 
 const GAME_CATALOG_PRESENCE_INTERVAL_MS = 15_000;
-window.setInterval(() => {
-  const catalogLayout = document.querySelector("#game-catalog-layout");
-  if (
-    document.body.dataset.page === "games" &&
-    !document.hidden &&
-    catalogLayout &&
-    !catalogLayout.hidden
-  ) {
-    refreshGameCatalog();
-  }
-}, GAME_CATALOG_PRESENCE_INTERVAL_MS);
-
-window.setInterval(async () => {
-  const panel = document.querySelector("#game-detail-panel");
-  if (!activeGameRoomId || document.hidden || !panel || panel.hidden || gameRoomSyncPending) return;
-  const focused = panel.querySelector(":focus");
-  if (focused && focused.matches("input, textarea, select, [contenteditable='true']")) return;
-  gameRoomSyncPending = true;
-  try {
-    const result = await api("/api/games/" + encodeURIComponent(activeGameRoomId));
-    if (String(result.game?.id) !== activeGameRoomId) return;
-    const snapshot = JSON.stringify(result.game);
-    if (snapshot !== activeGameRoomSnapshot) {
-      const scrollPosition = window.scrollY;
-      renderGameDetail(result.game);
-      window.scrollTo(0, scrollPosition);
+if (document.body.dataset.page === "games") {
+  window.setInterval(() => {
+    const catalogLayout = document.querySelector("#game-catalog-layout");
+    if (!document.hidden && catalogLayout && !catalogLayout.hidden) {
+      refreshGameCatalog();
     }
-  } catch {
-    // A temporary network interruption must not interrupt the game.
-  } finally {
-    gameRoomSyncPending = false;
-  }
-}, 3000);
+  }, GAME_CATALOG_PRESENCE_INTERVAL_MS);
+
+  window.setInterval(async () => {
+    const panel = document.querySelector("#game-detail-panel");
+    if (!activeGameRoomId || document.hidden || !panel || panel.hidden || gameRoomSyncPending) return;
+    const focused = panel.querySelector(":focus");
+    if (focused && focused.matches("input, textarea, select, [contenteditable='true']")) return;
+    gameRoomSyncPending = true;
+    try {
+      const result = await api("/api/games/" + encodeURIComponent(activeGameRoomId));
+      if (String(result.game?.id) !== activeGameRoomId) return;
+      const snapshot = JSON.stringify(result.game);
+      if (snapshot !== activeGameRoomSnapshot) {
+        const scrollPosition = window.scrollY;
+        renderGameDetail(result.game);
+        window.scrollTo(0, scrollPosition);
+      }
+    } catch {
+      // A temporary network interruption must not interrupt the game.
+    } finally {
+      gameRoomSyncPending = false;
+    }
+  }, 3000);
+}
 
 window.addEventListener("pagehide", () => {
   activeGameRoomId = "";
