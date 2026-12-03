@@ -1897,7 +1897,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
               "reading_books":{"$sum":{"$cond":[{"$eq":["$status","reading"]},1,0]}},
               "completed_books":{"$sum":{"$cond":[{"$eq":["$status","completed"]},1,0]}},
               "chapters_read":{"$sum":{"$cond":[{"$in":["$status",["reading","completed"]]},
-               {"$add":[{"$max":[0,{"$ifNull":["$chapter",0]}]},1]},0]}},
+               {"$add":[{"$max":[0,{"$convert":{"input":"$chapter","to":"int","onError":0,"onNull":0}}]},1]},0]}},
               "book_ids":{"$addToSet":{"$cond":[{"$in":["$status",["reading","completed"]]},"$book_id","$$REMOVE"]}}}}
             ])),{})
             ids=[int(x) for x in library_summary.get("book_ids",[]) if x is not None]; genres=set()
@@ -1929,7 +1929,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
              "comments":db.photographer_comments.count_documents({"user_id":uid}),"photo_likes_given":db.photographer_likes.count_documents({"user_id":uid}),"photos":len(photos),
              "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
              "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
-             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":int(next(iter(db.game_characters.aggregate([{"$match":{"user_id":uid}},{"$group":{"_id":None,"max_level":{"$max":"$level"}}}])),{}).get("max_level") or 1),
+             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":int(next(iter(db.game_characters.aggregate([{"$match":{"user_id":uid}},{"$project":{"level_number":{"$convert":{"input":"$level","to":"int","onError":1,"onNull":1}}}},{"$group":{"_id":None,"max_level":{"$max":"$level_number"}}}])),{}).get("max_level") or 1),
              "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":int(library_summary.get("completed_books",0)),"genres_read":len(genres),
              "chess_games":int(chess_summary.get("chess_games",0)),"chess_games_finished":int(chess_summary.get("chess_games_finished",0)),"chess_wins":int(chess_summary.get("chess_wins",0)),"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
             metrics["all_game_modes"]=int(metrics["chess_games"]>0)+int(metrics["dnd_sessions"]>0)+int(metrics["bunker_games"]>0)
