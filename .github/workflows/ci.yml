@@ -45,6 +45,7 @@ jobs:
           node --check search.js
           node --check chess.js
           node --check games/bunker-online.js
+          node --check google_apps_script/Code.gs
 
       - name: Build Docker image
         run: docker build --tag biblio:ci .
