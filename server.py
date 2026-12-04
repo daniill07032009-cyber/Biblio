@@ -9,7 +9,9 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
+import ssl
 import threading
 import time
 import urllib.request
@@ -40,6 +42,8 @@ GMAIL_SCRIPT_URL = os.environ.get("GMAIL_SCRIPT_URL", "").strip()
 GMAIL_SCRIPT_SECRET = os.environ.get("GMAIL_SCRIPT_SECRET", "").strip()
 EMAIL_CODE_TTL = 600
 EMAIL_CODE_MAX_ATTEMPTS = 5
+_RATE_LIMITS = {}
+_RATE_LIMIT_LOCK = threading.Lock()
 GAME_CATALOG_SEED = (
     {
         "slug": "dnd",
@@ -563,11 +567,12 @@ def verify_password(password, encoded):
 
 
 def email_code_hash(email, code):
-    secret = (
-        os.environ.get("EMAIL_CODE_SECRET")
-        or GMAIL_SCRIPT_SECRET
-        or "biblio-email-verification-local-only"
-    )
+    secret = os.environ.get("EMAIL_CODE_SECRET", "").strip()
+    if len(secret) < 32:
+        raise APIError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "Подтверждение почты не настроено: задай отдельный EMAIL_CODE_SECRET длиной не менее 32 символов.",
+        )
     message = (email.lower() + ":" + code).encode("utf-8")
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
@@ -635,13 +640,22 @@ def send_verification_email(email, display_name, code):
             "Не удалось отправить письмо через Gmail. Проверь настройки почтового сервиса и попробуй позже.",
         )
 
+def avatar_public_url(user_id, value):
+    if not isinstance(value, str) or not value:
+        return ""
+    if value.startswith("data:image/"):
+        return f"/api/users/{int(user_id)}/avatar"
+    return value
+
+
 def public_user(row):
+    avatar = row.get("avatar_url", "") if isinstance(row, dict) else (row["avatar_url"] if "avatar_url" in row.keys() else "")
     return {
         "id": row["id"],
         "email": row["email"],
         "display_name": row["display_name"],
         "bio": row.get("bio", "") if isinstance(row, dict) else (row["bio"] if "bio" in row.keys() else ""),
-        "avatar_url": row.get("avatar_url", "") if isinstance(row, dict) else (row["avatar_url"] if "avatar_url" in row.keys() else ""),
+        "avatar_url": avatar_public_url(row["id"], avatar),
     }
 
 
@@ -1083,12 +1097,21 @@ class APIError(Exception):
 class BiblioHandler(BaseHTTPRequestHandler):
     server_version = "Biblio/1.0"
 
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+
     def log_message(self, format_string, *args):
         print(f"{self.address_string()} - {format_string % args}")
 
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; media-src 'self' https: blob:")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if self.headers.get("X-Forwarded-Proto", "").lower() == "https" or isinstance(self.connection, ssl.SSLSocket):
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         super().end_headers()
 
     def send_json(self, status, payload, extra_headers=None, cache_control="no-store"):
@@ -1101,7 +1124,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             for name, value in extra_headers:
                 self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_request", False):
+            self.wfile.write(body)
 
     def read_json(self):
         try:
@@ -1113,7 +1137,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if length == 0:
             raise APIError(HTTPStatus.BAD_REQUEST, "Пустой запрос.")
         try:
-            data = json.loads(self.rfile.read(length))
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Запрос передан не полностью.")
+            data = json.loads(raw)
+        except socket.timeout as exc:
+            raise APIError(HTTPStatus.REQUEST_TIMEOUT, "Время ожидания тела запроса истекло.") from exc
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный JSON.") from exc
         if not isinstance(data, dict):
@@ -1139,9 +1168,25 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def cookie_headers(self, token, max_age):
         value = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"
-        if self.headers.get("X-Forwarded-Proto") == "https":
+        if self.headers.get("X-Forwarded-Proto", "").lower() == "https" or isinstance(self.connection, ssl.SSLSocket):
             value += "; Secure"
         return [("Set-Cookie", value)]
+
+    def enforce_rate_limit(self, scope, limit, window_seconds, message):
+        client_ip = self.client_address[0] if self.client_address else "unknown"
+        key = f"{scope}:{client_ip}"
+        now = time.monotonic()
+        with _RATE_LIMIT_LOCK:
+            recent = [stamp for stamp in _RATE_LIMITS.get(key, []) if now - stamp < window_seconds]
+            if len(recent) >= limit:
+                _RATE_LIMITS[key] = recent
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, message)
+            recent.append(now)
+            _RATE_LIMITS[key] = recent
+            if len(_RATE_LIMITS) > 10000:
+                for old_key, stamps in list(_RATE_LIMITS.items()):
+                    if not stamps or now - stamps[-1] >= 3600:
+                        _RATE_LIMITS.pop(old_key, None)
 
     def current_user(self, db, required=False):
         cookie = SimpleCookie()
@@ -1191,6 +1236,41 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return None
         return user
 
+    def serve_user_avatar(self, user_id):
+        try:
+            if MONGODB_URI:
+                user = get_mongo_database().users.find_one({"id": user_id}, {"avatar_url": 1})
+                image_data = user.get("avatar_url", "") if user else ""
+            else:
+                with connect_db() as db:
+                    user = db.execute("SELECT avatar_url FROM users WHERE id = ?", (user_id,)).fetchone()
+                    image_data = user["avatar_url"] if user else ""
+            if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0].lower()
+            if content_type not in {"image/png", "image/jpeg", "image/webp"}:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            body = base64.b64decode(encoded, validate=True)
+            if not body or len(body) > 600_000:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not getattr(self, "_head_request", False):
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"Avatar error for user {user_id}: {exc}")
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить аватар."})
+
     def serve_photographer_image(self, photo_id):
         try:
             if MONGODB_URI:
@@ -1225,8 +1305,16 @@ class BiblioHandler(BaseHTTPRequestHandler):
             print(f"Photographer image error for {photo_id}: {exc}")
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
 
+    def do_HEAD(self):
+        self._head_request = True
+        self.do_GET()
+
     def do_GET(self):
         path = urlsplit(self.path).path
+        avatar_match = re.fullmatch(r"/api/users/(\d+)/avatar", path)
+        if avatar_match:
+            self.serve_user_avatar(int(avatar_match.group(1)))
+            return
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
             self.serve_photographer_image(int(image_match.group(1)))
@@ -1257,6 +1345,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
         try:
             if method in ("POST", "PUT", "PATCH", "DELETE"):
                 self.check_origin()
+            limits = {
+                ("POST", "/api/login"): (10, 900, "Слишком много попыток входа. Подожди 15 минут."),
+                ("POST", "/api/register"): (5, 3600, "Слишком много регистраций с этого подключения. Попробуй позже."),
+                ("POST", "/api/verify-email"): (12, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
+            }
+            limit = limits.get((method, path))
+            if limit:
+                self.enforce_rate_limit(path, limit[0], limit[1], limit[2])
             if MONGODB_URI:
                 db = get_mongo_database()
                 result, status, headers = self.dispatch_mongo_api(db, method, path, parsed_query)
@@ -1937,6 +2033,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/register":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
             if db.users.find_one({"email": email}, {"_id": 1}):
@@ -1983,12 +2080,22 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.pending_email_verifications.delete_one({"email": email})
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
             if not hmac.compare_digest(pending["code_hash"], email_code_hash(email, code)):
-                db.pending_email_verifications.update_one({"email": email}, {"$inc": {"attempts": 1}})
+                changed = db.pending_email_verifications.update_one(
+                    {"email": email, "expires_at": {"$gt": int(time.time())}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS}},
+                    {"$inc": {"attempts": 1}},
+                )
+                if changed.matched_count == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
-            user = {"id": next_mongo_id(db, "users"), "email": email, "display_name": pending["display_name"],
-                    "password_hash": pending["password_hash"], "created_at": utc_timestamp()}
+            claimed = db.pending_email_verifications.find_one_and_delete({
+                "email": email, "code_hash": pending["code_hash"],
+                "expires_at": {"$gt": int(time.time())}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS},
+            })
+            if not claimed:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Начни регистрацию заново.")
+            user = {"id": next_mongo_id(db, "users"), "email": email, "display_name": claimed["display_name"],
+                    "password_hash": claimed["password_hash"], "created_at": utc_timestamp()}
             db.users.insert_one(user)
-            db.pending_email_verifications.delete_one({"email": email})
             headers = self.create_mongo_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.CREATED, headers
 
@@ -1999,7 +2106,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
             user = db.users.find_one({"email": email})
-            if user is None or not verify_password(password, user["password_hash"]):
+            password_ok = verify_password(password, user["password_hash"]) if user else False
+            if user is None:
+                hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), b"biblio-login-dummy-salt", PASSWORD_ITERATIONS)
+            if not password_ok:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
             headers = self.create_mongo_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
@@ -2073,6 +2183,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Поддерживаются только PNG, JPG и WebP.")
             current_password = data.get("current_password", "")
             email_changed = email != user["email"].lower()
+            if email_changed:
+                raise APIError(
+                    HTTPStatus.CONFLICT,
+                    "Смена email требует отдельного подтверждения нового адреса и пока недоступна через настройки профиля.",
+                )
             if email_changed and (
                 not isinstance(current_password, str)
                 or not verify_password(current_password, user["password_hash"])
@@ -2094,18 +2209,41 @@ class BiblioHandler(BaseHTTPRequestHandler):
             current_password = data.get("current_password")
             if not isinstance(current_password, str) or not verify_password(current_password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Текущий пароль введён неверно.")
-            owned_book_ids = [book["id"] for book in db.books.find({"owner_id": user["id"]}, {"id": 1})]
+            user_id = user["id"]
+            email = user.get("email", "")
+            owned_book_ids = [book["id"] for book in db.books.find({"owner_id": user_id}, {"id": 1})]
+            owned_game_ids = [game["id"] for game in db.games.find({"owner_id": user_id}, {"id": 1})]
+            owned_photo_ids = [photo["id"] for photo in db.photographer_photos.find({"user_id": user_id}, {"id": 1})]
             if owned_book_ids:
-                db.book_ratings.delete_many({"book_id": {"$in": owned_book_ids}})
-            db.book_ratings.delete_many({"user_id": user["id"]})
-            db.books.delete_many({"owner_id": user["id"]})
-            db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
-            db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
-            db.user_book_library.delete_many({"user_id": user["id"]})
-            db.bookmarks.delete_many({"user_id": user["id"]})
-            db.book_reviews.delete_many({"user_id": user["id"]})
-            db.sessions.delete_many({"user_id": user["id"]})
-            db.users.delete_one({"id": user["id"]})
+                book_selector = {"book_id": {"$in": owned_book_ids}}
+                db.book_ratings.delete_many(book_selector)
+                db.bookmarks.delete_many(book_selector)
+                db.book_reviews.delete_many(book_selector)
+                db.user_book_library.delete_many(book_selector)
+            db.book_ratings.delete_many({"user_id": user_id})
+            db.books.delete_many({"owner_id": user_id})
+            db.follows.delete_many({"$or": [{"follower_id": user_id}, {"followed_id": user_id}]})
+            db.notifications.delete_many({"$or": [{"recipient_id": user_id}, {"actor_id": user_id}]})
+            db.user_book_library.delete_many({"user_id": user_id})
+            db.bookmarks.delete_many({"user_id": user_id})
+            db.book_reviews.delete_many({"user_id": user_id})
+            game_selector = {"$or": [{"user_id": user_id}, {"game_id": {"$in": owned_game_ids}}]}
+            db.game_participants.delete_many(game_selector)
+            for collection in ("game_characters", "game_sessions", "xp_history"):
+                db[collection].delete_many(game_selector)
+            db.games.delete_many({"owner_id": user_id})
+            db.game_catalog_ratings.delete_many({"user_id": user_id})
+            photo_selector = {"photo_id": {"$in": owned_photo_ids}}
+            for collection in ("photographer_likes", "photographer_favorites", "photographer_comments"):
+                db[collection].delete_many({"$or": [{"user_id": user_id}, photo_selector]})
+            db.photographer_photos.delete_many({"user_id": user_id})
+            db.photographer_profiles.delete_many({"user_id": user_id})
+            db.photographer_albums.delete_many({"user_id": user_id})
+            db.photographer_follows.delete_many({"$or": [{"user_id": user_id}, {"target_user_id": user_id}]})
+            db.pending_email_verifications.delete_many({"email": email})
+            db.newsletter_subscribers.delete_many({"email": email})
+            db.sessions.delete_many({"user_id": user_id})
+            db.users.delete_one({"id": user_id})
             expired_cookie = self.cookie_headers("", 0)
             return {"ok": True}, HTTPStatus.OK, expired_cookie
 
@@ -2493,7 +2631,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ) is None:
                     raise APIError(HTTPStatus.BAD_REQUEST, "Игра не найдена в каталоге.")
             if access in {"private", "invite_only"} and not join_code:
-                join_code = f"{secrets.token_hex(4).upper()}"
+                join_code = secrets.token_hex(16).upper()
+            if access in {"private", "invite_only"} and not re.fullmatch(r"[A-Z0-9-]{8,32}", join_code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
             game_id = next_mongo_id(db, "games")
             game = {
                 "id": game_id,
@@ -2630,7 +2770,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(4).upper()}-{game_id}"
+                    new_code = f"{secrets.token_hex(16).upper()}-{game_id}"
                 db.games.update_one({"id": game_id}, {"$set": {"join_code": new_code, "updated_at": utc_timestamp()}})
                 refreshed = db.games.find_one({"id": game_id})
                 return {"game": game_record_row(refreshed, user_id=user["id"])}, HTTPStatus.OK, []
@@ -2643,7 +2783,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     owner_name = self.valid_text(payload.get("owner_name"), "Ник владельца", 1, 60)
                     owner = db.users.find_one({"id": game["owner_id"]}, {"display_name": 1})
                     if (
-                        code != str(game.get("join_code", "")).strip().upper()
+                        not hmac.compare_digest(code, str(game.get("join_code", "")).strip().upper())
                         or owner is None
                         or normalize_game_owner_name(owner.get("display_name"))
                         != normalize_game_owner_name(owner_name)
@@ -3374,6 +3514,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/register":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
             if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
@@ -3413,14 +3554,26 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
             if not hmac.compare_digest(pending["code_hash"], email_code_hash(email, code)):
-                db.execute("UPDATE pending_email_verifications SET attempts = attempts + 1 WHERE email = ?", (email,))
+                changed = db.execute(
+                    "UPDATE pending_email_verifications SET attempts = attempts + 1 "
+                    "WHERE email = ? AND attempts < ? AND expires_at > ?",
+                    (email, EMAIL_CODE_MAX_ATTEMPTS, int(time.time())),
+                )
+                db.commit()
+                if changed.rowcount == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
+            claimed = db.execute(
+                "DELETE FROM pending_email_verifications WHERE email = ? AND code_hash = ? AND attempts < ? AND expires_at > ?",
+                (email, pending["code_hash"], EMAIL_CODE_MAX_ATTEMPTS, int(time.time())),
+            )
+            if claimed.rowcount != 1:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Начни регистрацию заново.")
             cursor = db.execute(
                 "INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)",
                 (email, pending["display_name"], pending["password_hash"]),
             )
             user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
-            db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
             headers = self.create_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.CREATED, headers
 
@@ -3431,7 +3584,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
             user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-            if user is None or not verify_password(password, user["password_hash"]):
+            password_ok = verify_password(password, user["password_hash"]) if user else False
+            if user is None:
+                hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), b"biblio-login-dummy-salt", PASSWORD_ITERATIONS)
+            if not password_ok:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
             headers = self.create_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
@@ -3534,6 +3690,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Поддерживаются только PNG, JPG и WebP.")
             current_password = data.get("current_password", "")
             email_changed = email != user["email"].lower()
+            if email_changed:
+                raise APIError(
+                    HTTPStatus.CONFLICT,
+                    "Смена email требует отдельного подтверждения нового адреса и пока недоступна через настройки профиля.",
+                )
             if email_changed and (
                 not isinstance(current_password, str)
                 or not verify_password(current_password, user["password_hash"])
@@ -3957,7 +4118,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ).fetchone() is None:
                     raise APIError(HTTPStatus.BAD_REQUEST, "Игра не найдена в каталоге.")
             if access in {"private", "invite_only"} and not join_code:
-                join_code = secrets.token_hex(4).upper()
+                join_code = secrets.token_hex(16).upper()
+            if access in {"private", "invite_only"} and not re.fullmatch(r"[A-Z0-9-]{8,32}", join_code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
             cursor = db.execute(
                 "INSERT INTO games (owner_id, name, title, room_name, description, access, join_code, catalog_game_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (user["id"], name, name, name, description, access, join_code, catalog_game_slug),
@@ -4066,7 +4229,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(4).upper()}-{game_id}"
+                    new_code = f"{secrets.token_hex(16).upper()}-{game_id}"
                 db.execute(
                     "UPDATE games SET join_code = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
                     (new_code, game_id),
@@ -4106,7 +4269,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     ).fetchone()
                     if (
                         not required
-                        or supplied != required
+                        or not hmac.compare_digest(supplied, required)
                         or owner is None
                         or normalize_game_owner_name(owner["display_name"])
                         != normalize_game_owner_name(owner_name)
@@ -4415,7 +4578,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "public, max-age=31536000, immutable" if is_versioned_asset else "no-cache",
         )
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_request", False):
+            self.wfile.write(body)
 
 
 def main():
