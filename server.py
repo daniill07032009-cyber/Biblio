@@ -1846,6 +1846,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
             print(f"Photographer image error for {photo_id}: {exc}")
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
 
+    def send_error(self, code, message=None, explain=None):
+        if getattr(self, "_head_request", False):
+            self.send_response(code, message)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        super().send_error(code, message, explain)
+
     def do_HEAD(self):
         self._head_request = True
         try:
@@ -5273,7 +5281,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "public, max-age=31536000, immutable" if is_versioned_asset else "no-cache",
         )
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_request", False):
+            self.wfile.write(body)
 
 
 def main():
