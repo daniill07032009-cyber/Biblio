@@ -2865,8 +2865,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     code = str(payload.get("join_code") or "").strip().upper()
                     owner_name = self.valid_text(payload.get("owner_name"), "Ник владельца", 1, 60)
                     owner = db.users.find_one({"id": game["owner_id"]}, {"display_name": 1})
+                    required_code = str(game.get("join_code", "")).strip().upper()
                     if (
-                        not hmac.compare_digest(code, str(game.get("join_code", "")).strip().upper())
+                        len(code) > 32
+                        or not hmac.compare_digest(code.encode("utf-8"), required_code.encode("utf-8"))
                         or owner is None
                         or normalize_game_owner_name(owner.get("display_name"))
                         != normalize_game_owner_name(owner_name)
