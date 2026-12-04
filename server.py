@@ -1922,8 +1922,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if method == "POST" and (
                 path == "/api/games/enter"
                 or re.fullmatch(r"/api/games/\d+/join", path)
-                or re.fullmatch(r"/api/chess/rooms/[A-Z0-9]{6,16}/join", path)
-                or re.fullmatch(r"/api/bunker/rooms/[A-Z0-9]{6,16}/join", path)
+                or re.fullmatch(r"/api/chess/rooms/[A-Za-z0-9]{6,16}/join", path)
+                or re.fullmatch(r"/api/bunker/rooms/[A-Za-z0-9]{6,16}/join", path)
             ):
                 self.enforce_rate_limit("game-join", 30, 600, "Слишком много попыток входа в игровые комнаты. Попробуй позже.")
             if MONGODB_URI:
