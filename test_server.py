@@ -2042,5 +2042,101 @@ class BiblioServerTests(unittest.TestCase):
 
 
 
+    def test_mongodb_account_deletion_removes_game_and_photographer_records(self):
+        uri = "mongodb://biblio-account-delete-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            user = self.register("mongo-delete@example.com")
+            status, room = self.request(
+                "POST", "/api/games",
+                {"name": "Удаляемая комната", "access": "private"},
+            )
+            self.assertEqual(status, 201)
+            game_id = room["game"]["id"]
+            status, photo = self.request(
+                "POST", "/api/photographers/photos",
+                {
+                    "title": "Удаляемое фото",
+                    "description": "",
+                    "category": "Тест",
+                    "tags": [],
+                    "image_data": "data:image/png;base64,YWJj",
+                },
+            )
+            self.assertEqual(status, 201)
+            photo_id = photo["photo"]["id"]
+            db = server.get_mongo_database()
+            for collection in ("game_characters", "game_sessions", "xp_history"):
+                db[collection].insert_one({"id": 900, "game_id": game_id, "user_id": user["id"]})
+            db.game_catalog_ratings.insert_one({"user_id": user["id"], "game_slug": "dnd"})
+            db.photographer_likes.insert_one({"user_id": user["id"], "photo_id": photo_id})
+            db.photographer_favorites.insert_one({"user_id": user["id"], "photo_id": photo_id})
+            db.photographer_comments.insert_one({"user_id": user["id"], "photo_id": photo_id, "body": "test"})
+            db.newsletter_subscribers.insert_one({"email": user["email"]})
+
+            status, result = self.request(
+                "DELETE", "/api/account",
+                {"current_password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(db.users.count_documents({"id": user["id"]}), 0)
+            self.assertEqual(db.games.count_documents({"id": game_id}), 0)
+            for collection in (
+                "game_participants", "game_characters", "game_sessions", "xp_history",
+                "game_catalog_ratings", "photographer_profiles", "photographer_photos",
+                "photographer_likes", "photographer_favorites", "photographer_comments",
+                "sessions", "newsletter_subscribers",
+            ):
+                self.assertEqual(db[collection].count_documents({}), 0, collection)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_mongodb_email_change_requires_and_consumes_confirmation_code(self):
+        uri = "mongodb://biblio-email-change-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        sent = {}
+        try:
+            server.initialize_db()
+            with patch.dict(os.environ, {"BIBLIO_EMAIL_VERIFICATION": ""}, clear=False):
+                user = self.register("mongo-old-email@example.com")
+            with patch.dict(os.environ, {
+                "BIBLIO_EMAIL_VERIFICATION": "1",
+                "EMAIL_CODE_SECRET": "m" * 64,
+            }, clear=False), patch.object(
+                server, "send_verification_email",
+                side_effect=lambda email, name, code: sent.update({"email": email, "code": code}),
+            ):
+                status, result = self.request(
+                    "POST", "/api/account/email-change",
+                    {"email": "mongo-new-email@example.com", "current_password": "secure-pass-123"},
+                )
+                self.assertEqual(status, 202)
+                status, result = self.request(
+                    "POST", "/api/account/email-change/verify",
+                    {"code": sent["code"]},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(result["user"]["email"], "mongo-new-email@example.com")
+                self.assertEqual(server.get_mongo_database().sessions.count_documents({"user_id": user["id"]}), 1)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_docker_image_includes_games_directory(self):
+        dockerfile = Path(__file__).with_name("Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY --chown=app:app games ./games", dockerfile)
+
+
+
 if __name__ == "__main__":
     unittest.main()
