@@ -1113,3 +1113,20 @@ html[data-reader-theme="dark"] .reader-dialog { color-scheme: dark; }
     padding: 0 7px !important;
   }
 }
+
+/* Chapter navigation: disabled controls keep the same visual treatment.
+   Native disabled state still prevents invalid chapter navigation. */
+#reader-dialog > .reader-navigation > #previous-chapter:disabled,
+#reader-dialog > .reader-navigation > #next-chapter:disabled {
+  opacity: 1 !important;
+  filter: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+  cursor: not-allowed !important;
+}
+#reader-dialog > .reader-navigation > #previous-chapter:disabled:hover,
+#reader-dialog > .reader-navigation > #next-chapter:disabled:hover {
+  border-color: var(--reader-line) !important;
+  background: var(--reader-paper) !important;
+  color: var(--reader-ink) !important;
+}
