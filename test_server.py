@@ -2383,5 +2383,27 @@ class BiblioServerTests(unittest.TestCase):
 
 
 
+    def test_sqlite_account_deletion_cleans_chess_opponent_identity(self):
+        self.register("chess-white@example.com")
+        status, result = self.request("POST", "/api/chess/rooms", {"name": "Партия"})
+        self.assertEqual(status, 201)
+        code = result["room"]["code"]
+        self.request("POST", "/api/logout", {})
+        self.register("chess-black@example.com")
+        status, result = self.request("POST", f"/api/chess/rooms/{code}/join", {})
+        self.assertEqual(status, 200)
+        status, result = self.request(
+            "DELETE", "/api/account",
+            {"current_password": "secure-pass-123"},
+        )
+        self.assertEqual(status, 200)
+        with server.connect_db() as db:
+            room = db.execute("SELECT black_id, black_name, status FROM chess_rooms WHERE code = ?", (code,)).fetchone()
+        self.assertIsNone(room["black_id"])
+        self.assertEqual(room["black_name"], "")
+        self.assertEqual(room["status"], "finished")
+
+
+
 if __name__ == "__main__":
     unittest.main()
