@@ -3787,7 +3787,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Подожди минуту перед повторной отправкой кода.")
             code = f"{secrets.randbelow(1_000_000):06d}"
             db.execute(
-                "INSERT OR REPLACE INTO pending_email_changes (user_id,email,code_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?)",
+                "INSERT INTO pending_email_changes (user_id,email,code_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET email=excluded.email, code_hash=excluded.code_hash, "
+                "expires_at=excluded.expires_at, attempts=0, created_at=excluded.created_at",
                 (user["id"], new_email, email_code_hash(new_email, code), int(time.time()) + EMAIL_CODE_TTL, int(time.time())),
             )
             send_verification_email(new_email, user["display_name"], code)
