@@ -292,3 +292,19 @@ html[data-reader-theme="dark"] .reader-settings-button { background: #202720; co
 @media (prefers-reduced-motion: reduce) {
   .reader-dialog *, .reader-dialog *::before, .reader-dialog *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+/* Respect hidden states and the reader preferences configured in Settings. */
+.reader-dialog [hidden] { display: none !important; }
+.reader-chapter {
+  width: 100%;
+  max-width: var(--reader-column-width, 760px);
+}
+html[data-reader-font="serif"] .reader-chapter p {
+  font-family: var(--serif, Georgia, serif);
+}
+html[data-reader-font="sans"] .reader-chapter p {
+  font-family: var(--sans, Arial, sans-serif);
+}
+@media (max-width: 820px) {
+  .reader-chapter { max-width: 100%; }
+}
