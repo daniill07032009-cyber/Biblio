@@ -3,7 +3,7 @@
  *
  * Setup:
  * 1. Create this project at https://script.google.com while signed in as
- *    bibliomail2026@gmail.com.
+ *    the authorized Google account.
  * 2. In Project Settings > Script properties, add BIBLIO_RELAY_SECRET with
  *    the same high-entropy value configured as GMAIL_SCRIPT_SECRET in Render.
  * 3. Deploy > New deployment > Web app:
@@ -24,7 +24,7 @@ function doPost(e) {
       .getProperty('BIBLIO_RELAY_SECRET') || '';
     const bodyText = e && e.postData && e.postData.contents
       ? e.postData.contents : '';
-    if (!expectedSecret || bodyText.length > 12000) {
+    if (expectedSecret.length < 32 || bodyText.length > 12000) {
       return jsonResponse({ accepted: false, error: 'not_configured' });
     }
 
@@ -45,14 +45,32 @@ function doPost(e) {
       return jsonResponse({ accepted: false, error: 'invalid_request' });
     }
 
-    MailApp.sendEmail({
-      to: recipient,
-      subject: subject,
-      body: textBody,
-      htmlBody: htmlBody,
-      name: 'Biblio'
-    });
-    return jsonResponse({ accepted: true });
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(5000)) {
+      return jsonResponse({ accepted: false, error: 'busy' });
+    }
+    try {
+      const properties = PropertiesService.getScriptProperties();
+      const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      const counterKey = 'BIBLIO_MAIL_COUNT_' + day;
+      const sentToday = Number(properties.getProperty(counterKey) || '0');
+      const remainingQuota = MailApp.getRemainingDailyQuota();
+      // Keep a reserve for account notifications and other Apps Script mail.
+      if (sentToday >= 40 || remainingQuota < 10) {
+        return jsonResponse({ accepted: false, error: 'daily_limit' });
+      }
+      properties.setProperty(counterKey, String(sentToday + 1));
+      MailApp.sendEmail({
+        to: recipient,
+        subject: subject,
+        body: textBody,
+        htmlBody: htmlBody,
+        name: 'Biblio'
+      });
+      return jsonResponse({ accepted: true });
+    } finally {
+      lock.releaseLock();
+    }
   } catch (error) {
     console.error('Biblio mail relay failed: ' + error.name);
     return jsonResponse({ accepted: false, error: 'send_failed' });
@@ -60,10 +78,10 @@ function doPost(e) {
 }
 
 function constantTimeEquals_(left, right) {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) {
-    difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  const maxLength = Math.max(left.length, right.length);
+  let difference = left.length ^ right.length;
+  for (let i = 0; i < maxLength; i++) {
+    difference |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
   }
   return difference === 0;
 }

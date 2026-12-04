@@ -1,4 +1,5 @@
 name: Biblio CI
+# Security and account-deletion regression coverage
 
 on:
   push:
@@ -31,6 +32,9 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements-dev.txt
 
+      - name: Compile Python modules
+        run: python -m py_compile server.py photographers_api.py chess_online_api.py bunker_online_api.py test_server.py
+
       - name: Run Python tests
         run: python -m unittest -q
 
@@ -41,6 +45,7 @@ jobs:
           node --check search.js
           node --check chess.js
           node --check games/bunker-online.js
+          node --check < google_apps_script/Code.gs
 
       - name: Build Docker image
         run: docker build --tag biblio:ci .
@@ -48,4 +53,4 @@ jobs:
       - name: Verify page-specific assets in Docker image
         run: >-
           docker run --rm --entrypoint python biblio:ci -c
-          "from pathlib import Path; files=['admin.js','search.js','photographers-theme.css','chess-theme.css']; missing=[name for name in files if not (Path('/app')/name).is_file()]; assert not missing, f'Missing page assets in image: {missing}'"
+          "from pathlib import Path; files=['admin.js','search.js','photographers-theme.css','chess-theme.css','games/bunker-online.html']; missing=[name for name in files if not (Path('/app')/name).is_file()]; assert not missing, f'Missing page assets in image: {missing}'"

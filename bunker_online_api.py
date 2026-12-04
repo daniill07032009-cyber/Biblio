@@ -65,6 +65,10 @@ def human_voting(voting, human_ids):
     return safe
 
 
+def public_avatar_url(user_id, value):
+    return f"/api/users/{int(user_id)}/avatar" if isinstance(value, str) and value.startswith("data:image/") else (value or "")
+
+
 def bunker_public_room(room, user_id):
     members = human_members(room.get("members", []))
     human_ids = {member["user_id"] for member in members}
@@ -79,6 +83,7 @@ def bunker_public_room(room, user_id):
             clean = dict(item)
             clean.pop("is_bot", None)
             clean.pop("bot_style", None)
+            clean["avatar_url"] = public_avatar_url(clean["user_id"], clean.get("avatar_url", ""))
             players.append(clean)
     revealed_cards = []
     for item in room.get("revealed_cards", []):
@@ -100,18 +105,20 @@ def bunker_public_room(room, user_id):
             matching_members = [member for member in members if member.get("name") == clean.get("name")]
             chat_member = matching_members[0] if len(matching_members) == 1 else None
         if chat_member and not clean.get("system"):
-            clean["avatar_url"] = chat_member.get("avatar_url", "")
+            clean["avatar_url"] = public_avatar_url(chat_member["user_id"], chat_member.get("avatar_url", ""))
             clean["name"] = clean.get("name") or chat_member.get("name", "Игрок")
         else:
             clean.setdefault("avatar_url", "")
         chat.append(clean)
     survivors = [dict(item) for item in room.get("survivors", []) if belongs_to_human(item)]
+    for survivor in survivors:
+        survivor["avatar_url"] = public_avatar_url(survivor["user_id"], survivor.get("avatar_url", ""))
     return {
         "code": room["code"], "status": room.get("status", "lobby"),
         "host_id": room["host_id"], "max_players": room.get("max_players", 10),
         "members": [{
             "user_id": m["user_id"], "name": m.get("name", "Игрок"),
-            "avatar_url": m.get("avatar_url", ""), "role": m.get("role", "player"),
+            "avatar_url": public_avatar_url(m["user_id"], m.get("avatar_url", "")), "role": m.get("role", "player"),
             "ready": bool(m.get("ready")),
             "online": int(time.time()) - int(m.get("last_seen", 0)) < 35,
             
@@ -180,6 +187,8 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     user_id = int(user["id"])
     name = str(user.get("display_name") or "Игрок")[:60]
     avatar = str(user.get("avatar_url") or "")[:500]
+    if avatar.startswith("data:image/"):
+        avatar = f"/api/users/{user_id}/avatar"
     now = int(time.time())
     parts = path.strip("/").split("/")
     if method == "POST" and path == "/api/bunker/rooms":
@@ -190,7 +199,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             raise api_error(HTTPStatus.BAD_REQUEST, "Некорректное количество игроков.")
         if not 2 <= max_players <= 16:
             raise api_error(HTTPStatus.BAD_REQUEST, "В комнате может быть от 2 до 16 участников.")
-        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(16))
         members = [{"user_id": user_id, "name": name, "avatar_url": avatar, "role": "host",
                     "ready": True, "joined_at": now, "last_seen": now}]
         room = {"code": code, "host_id": user_id, "status": "lobby", "max_players": max_players,
@@ -202,6 +211,8 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     if len(parts) < 4 or parts[:2] != ["api", "bunker"] or parts[2] != "rooms":
         raise api_error(HTTPStatus.NOT_FOUND, "Маршрут игры не найден.")
     code = parts[3].upper()
+    if not 6 <= len(code) <= 16 or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" for character in code):
+        raise api_error(HTTPStatus.BAD_REQUEST, "Некорректный код комнаты.")
     room = db.bunker_rooms.find_one({"code": code})
     if room is None:
         raise api_error(HTTPStatus.NOT_FOUND, "Комната не найдена. Проверь код приглашения.")
