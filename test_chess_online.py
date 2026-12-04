@@ -63,6 +63,8 @@ class ChessTwoPlayerIntegrationTests(unittest.TestCase):
             return response.status, json.loads(response.read())
 
     def register(self, client, email, display_name):
+        with server._RATE_LIMIT_LOCK:
+            server._RATE_LIMITS.clear()
         status, result = self.request(
             client,
             "POST",
