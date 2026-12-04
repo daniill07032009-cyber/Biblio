@@ -2197,5 +2197,177 @@ class BiblioServerTests(unittest.TestCase):
         ))
 
 
+    def test_email_change_requires_confirmation_and_resets_sessions(self):
+        with patch.dict(os.environ, {"BIBLIO_EMAIL_VERIFICATION": ""}, clear=False):
+            user = self.register("email-old@example.com")
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "e" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"email": email, "code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/account/email-change",
+                {"email": "email-new@example.com", "current_password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(sent["email"], "email-new@example.com")
+            status, result = self.request(
+                "POST", "/api/account/email-change/verify",
+                {"code": sent["code"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "email-new@example.com")
+            status, result = self.request("GET", "/api/me")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "email-new@example.com")
+            with server.connect_db() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (user["id"],)).fetchone()[0], 1)
+
+    def test_email_verification_attempts_cannot_exceed_five(self):
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "v" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/register",
+                {"email": "attempt-limit@example.com", "display_name": "Проверка", "password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            for _ in range(server.EMAIL_CODE_MAX_ATTEMPTS):
+                status, _ = self.request(
+                    "POST", "/api/verify-email",
+                    {"email": "attempt-limit@example.com", "code": "000000" if sent["code"] != "000000" else "000001"},
+                )
+                self.assertEqual(status, 401)
+            status, _ = self.request(
+                "POST", "/api/verify-email",
+                {"email": "attempt-limit@example.com", "code": sent["code"]},
+            )
+            self.assertEqual(status, 429)
+
+    def test_login_is_rate_limited_per_client(self):
+        for _ in range(10):
+            status, _ = self.request(
+                "POST", "/api/login",
+                {"email": "missing-user@example.com", "password": "wrong-password"},
+            )
+            self.assertEqual(status, 401)
+        status, _ = self.request(
+            "POST", "/api/login",
+            {"email": "missing-user@example.com", "password": "wrong-password"},
+        )
+        self.assertEqual(status, 429)
+
+    def test_head_returns_get_status_without_a_body(self):
+        for path in ("/", "/health"):
+            request = Request(self.base_url + path, method="HEAD")
+            with self.subTest(path=path), self.client.open(request) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"")
+                self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+                self.assertTrue(response.headers.get("Content-Security-Policy"))
+
+    def test_chess_room_uses_long_invitation_code(self):
+        self.register("chess-owner@example.com")
+        status, result = self.request(
+            "POST", "/api/chess/rooms",
+            {"name": "Проверка длинного кода", "time_control": "10+0"},
+        )
+        self.assertEqual(status, 201)
+        code = result["room"]["code"]
+        self.assertEqual(len(code), 16)
+        self.request("POST", "/api/logout", {})
+        self.register("chess-guest@example.com")
+        status, result = self.request("POST", f"/api/chess/rooms/{code}/join", {})
+        self.assertEqual(status, 200)
+
+    def test_bunker_room_uses_long_invitation_code(self):
+        uri = "mongodb://biblio-bunker-code-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            self.register("bunker-owner@example.com")
+            status, result = self.request(
+                "POST", "/api/bunker/rooms",
+                {"max_players": 6},
+            )
+            self.assertEqual(status, 201)
+            code = result["room"]["code"]
+            self.assertEqual(len(code), 16)
+            self.request("POST", "/api/logout", {})
+            self.register("bunker-guest@example.com")
+            status, result = self.request("POST", f"/api/bunker/rooms/{code}/join", {})
+            self.assertEqual(status, 200)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_mongodb_account_deletion_cleans_game_and_photographer_data(self):
+        uri = "mongodb://biblio-account-cleanup-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            user = self.register("mongo-cleanup@example.com")
+            status, game = self.request(
+                "POST", "/api/games",
+                {"name": "Удаляемая кампания", "access": "private", "catalog_game_slug": "dnd"},
+            )
+            self.assertEqual(status, 201)
+            game_id = game["game"]["id"]
+            status, chess = self.request("POST", "/api/chess/rooms", {"name": "Удаляемая партия"})
+            self.assertEqual(status, 201)
+            status, bunker = self.request("POST", "/api/bunker/rooms", {"max_players": 6})
+            self.assertEqual(status, 201)
+            status, photo = self.request(
+                "POST", "/api/photographers/photos",
+                {"title": "Удаляемое фото", "description": "", "category": "Тест", "tags": [], "image_data": "data:image/png;base64,YWJj"},
+            )
+            self.assertEqual(status, 201)
+            photo_id = photo["photo"]["id"]
+            db = server.get_mongo_database()
+            for collection in ("game_participants", "game_characters", "game_sessions", "xp_history"):
+                db[collection].insert_one({"id": 900, "game_id": game_id, "user_id": user["id"]})
+            db.game_catalog_ratings.insert_one({"user_id": user["id"], "game_slug": "dnd"})
+            for collection in ("photographer_likes", "photographer_favorites", "photographer_comments"):
+                db[collection].insert_one({"user_id": user["id"], "photo_id": photo_id})
+            db.newsletter_subscribers.insert_one({"email": user["email"]})
+            status, result = self.request("DELETE", "/api/account", {"current_password": "secure-pass-123"})
+            self.assertEqual(status, 200)
+            self.assertEqual(db.users.count_documents({"id": user["id"]}), 0)
+            self.assertEqual(db.games.count_documents({"id": game_id}), 0)
+            self.assertEqual(db.chess_rooms.count_documents({"code": chess["room"]["code"]}), 0)
+            self.assertEqual(db.bunker_rooms.count_documents({"code": bunker["room"]["code"]}), 0)
+            for collection in (
+                "game_participants", "game_characters", "game_sessions", "xp_history",
+                "game_catalog_ratings", "photographer_profiles", "photographer_photos",
+                "photographer_likes", "photographer_favorites", "photographer_comments",
+                "sessions", "newsletter_subscribers",
+            ):
+                self.assertEqual(db[collection].count_documents({}), 0, collection)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_docker_image_copies_game_pages(self):
+        dockerfile = Path(__file__).with_name("Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY --chown=app:app games ./games", dockerfile)
+
+
+
 if __name__ == "__main__":
     unittest.main()
