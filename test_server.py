@@ -2379,7 +2379,7 @@ class BiblioServerTests(unittest.TestCase):
 
     def test_docker_image_copies_game_pages(self):
         dockerfile = Path(__file__).with_name("Dockerfile").read_text(encoding="utf-8")
-        self.assertIn("COPY --chown=app:app games ./games", dockerfile)
+        self.assertIn("COPY --chown=app:app games/ ./games/", dockerfile)
 
 
 
