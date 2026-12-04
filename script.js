@@ -2879,7 +2879,12 @@ function renderGameDetail(game) {
       const release = beginButtonAction(joinButton);
       if (!release) return;
       try {
-        const payload = game.access === "public" ? {} : { join_code: window.prompt("Введи код доступа к комнате", "") || "" };
+        let payload = {};
+        if (game.access !== "public") {
+          const code = window.prompt("Введи код доступа к комнате", "");
+          if (code === null) return;
+          payload = { join_code: code.trim() };
+        }
         await api(`/api/games/${game.id}/join`, { method: "POST", body: JSON.stringify(payload) });
         const refreshedGame = await api(`/api/games/${game.id}`);
         renderGameDetail(refreshedGame.game);
@@ -4259,6 +4264,8 @@ document.querySelectorAll(".rating-stars [data-rating]").forEach((button) => {
       if (!currentUser) openDialog(authDialog, button);
       return;
     }
+    const release = beginButtonAction(button);
+    if (!release) return;
     try {
       await api(`/api/books/${activeDetailsBook.id}/rating`, {
         method: "POST",
@@ -4269,6 +4276,8 @@ document.querySelectorAll(".rating-stars [data-rating]").forEach((button) => {
       showToast("Твоя оценка сохранена");
     } catch (error) {
       showToast(error.message);
+    } finally {
+      release();
     }
   });
 });
@@ -4916,7 +4925,7 @@ function renderPhotographerPhoto(photo, owner) {
   if(currentUser) {
     [["like","♡ Нравится"],["favorite","☆ В избранное"]].forEach(([kind,label])=>{
       const b=photographerNode("button","button button--secondary",label); b.type="button";
-      b.addEventListener("click",async()=>{try{const r=await api("/api/photographers/photos/"+photo.id+"/"+kind,{method:"POST",body:"{}"});b.textContent=(r.active?(kind==="like"?"♥ Нравится":"★ В избранном"):(kind==="like"?"♡ Нравится":"☆ В избранное"))+(kind==="like"?" · "+r.count:"");}catch(e){showToast(e.message);}});
+      b.addEventListener("click",async()=>{const release=beginButtonAction(b);if(!release)return;try{const r=await api("/api/photographers/photos/"+photo.id+"/"+kind,{method:"POST",body:"{}"});b.textContent=(r.active?(kind==="like"?"♥ Нравится":"★ В избранном"):(kind==="like"?"♡ Нравится":"☆ В избранное"))+(kind==="like"?" · "+r.count:"");}catch(e){showToast(e.message);}finally{release();}});
       actions.append(b);
     });
     const comments=photographerNode("button","button button--secondary","Комментарии"); comments.type="button";
@@ -5076,10 +5085,10 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   if(details.childElementCount)mediaContent.append(details);
   visual.append(mediaContent);
   const like=photographerNode("button","button button--primary",(photo.is_liked?"♥":"♡")+" Нравится · "+(photo.like_count||0));like.type="button";
-  like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}like.disabled=true;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{like.disabled=false;}});
+  like.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}const release=beginButtonAction(like);if(!release)return;try{const r=await api("/api/photographers/photos/"+photo.id+"/like",{method:"POST",body:"{}"});photo.is_liked=r.active;photo.like_count=r.count;like.textContent=(r.active?"♥":"♡")+" Нравится · "+r.count;}catch(e){showToast(e.message);}finally{release();}});
   actions.append(like);
   const favorite=photographerNode("button","button button--secondary",photo.is_favorite?"★ В избранном":"☆ В избранное");favorite.type="button";
-  favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}});
+  favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}const release=beginButtonAction(favorite);if(!release)return;try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}finally{release();}});
   actions.append(favorite);
 
   const commentsCard=photographerNode("div","photographers-photo-view__comments");
