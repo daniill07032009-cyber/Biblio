@@ -1010,6 +1010,20 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
         self.assertEqual(result["user"]["avatar_url"], "/api/users/" + str(user["id"]) + "/avatar")
+        with self.client.open(self.base_url + result["user"]["avatar_url"]) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), b"hello")
+        status, result = self.request(
+            "PATCH", "/api/account",
+            {
+                "display_name": "Читатель профиля",
+                "email": "reader@example.com",
+                "bio": "Сохраняю существующий аватар",
+                "avatar_url": result["user"]["avatar_url"],
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["avatar_url"], "/api/users/" + str(user["id"]) + "/avatar")
 
         status, result = self.request(
             "PATCH",
