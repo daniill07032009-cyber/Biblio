@@ -2959,7 +2959,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 {"$pull": {
                     "members": {"user_id": user_id}, "players": {"user_id": user_id},
                     "revealed_cards": {"user_id": user_id}, "survivors": {"user_id": user_id},
-                    "chat": {"user_id": user_id},
+                    "chat": {"user_id": user_id}, "voting.tied_targets": user_id,
                 }, "$unset": {
                     f"private_cards.{user_id}": "", f"voting.votes.{user_id}": "",
                 }},
@@ -4597,6 +4597,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
             current_password = data.get("current_password")
             if not isinstance(current_password, str) or not verify_password(current_password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Текущий пароль введён неверно.")
+            db.execute(
+                "UPDATE chess_rooms SET black_id = NULL, black_name = '', status = 'finished', "
+                "result = 'Участник удалил аккаунт.', "
+                "draw_offer_by = CASE WHEN draw_offer_by = ? THEN NULL ELSE draw_offer_by END "
+                "WHERE black_id = ?",
+                (user["id"], user["id"]),
+            )
             db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
             expired_cookie = self.cookie_headers("", 0)
             return {"ok": True}, HTTPStatus.OK, expired_cookie
