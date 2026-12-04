@@ -1,3 +1,17 @@
+async function withAdminButton(button, action) {
+  if (!button || button.disabled || button.dataset.actionPending === "true") return;
+  button.dataset.actionPending = "true";
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try { return await action(); }
+  finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      delete button.dataset.actionPending;
+    }
+  }
+}
 function showAdminAccessDenied(message) {
   const stats = document.querySelector("#admin-stats");
   const search = document.querySelector("#admin-search-results");
@@ -44,6 +58,7 @@ function renderAdminSearch(results) {
     remove.addEventListener("click",async()=>{
       const label=item.type==="user"?"аккаунт пользователя":item.type==="book"?"книгу":"фотографию";
       if(!await askForConfirmation("Удалить "+label+" «"+(item.title||"")+"»? Это действие нельзя отменить.","Подтверждение удаления","Удалить"))return;
+      await withAdminButton(remove,async()=>{
       try{
         await api("/api/admin/"+(item.type==="user"?"users":item.type==="book"?"books":"photos")+"/"+item.id,{method:"DELETE"});
         showToast("Объект удалён.");
@@ -51,6 +66,7 @@ function renderAdminSearch(results) {
         const q=document.querySelector("#admin-search-input").value.trim();
         if(q.length>=2){const data=await api("/api/admin/search?q="+encodeURIComponent(q));renderAdminSearch(data.results);}
       }catch(error){showToast(error.message);}
+      });
     });
     row.append(remove);target.append(row);
   });
@@ -91,12 +107,12 @@ function renderAdminReports() {
     controls.append(locate);
     if(report.status!=="reviewed"){
       const reviewed=createElement("button","button button--secondary","Рассмотрено");reviewed.type="button";
-      reviewed.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"reviewed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      reviewed.addEventListener("click",()=>withAdminButton(reviewed,async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"reviewed"})});await loadAdminPage();}catch(error){showToast(error.message);}}));
       controls.append(reviewed);
     }
     if(report.status!=="dismissed"){
       const dismiss=createElement("button","button button--secondary","Отклонить");dismiss.type="button";
-      dismiss.addEventListener("click",async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"dismissed"})});await loadAdminPage();}catch(error){showToast(error.message);}});
+      dismiss.addEventListener("click",()=>withAdminButton(dismiss,async()=>{try{await api("/api/admin/reports/"+report.id,{method:"PATCH",body:JSON.stringify({status:"dismissed"})});await loadAdminPage();}catch(error){showToast(error.message);}}));
       controls.append(dismiss);
     }
     if(["user","book","photo"].includes(report.target_type)){
@@ -104,8 +120,10 @@ function renderAdminReports() {
       remove.addEventListener("click",async()=>{
         const route={user:"users",book:"books",photo:"photos"}[report.target_type];
         if(!await askForConfirmation("Удалить объект, на который поступила жалоба? Это действие нельзя отменить.","Удаление по жалобе","Удалить"))return;
-        try{await api("/api/admin/"+route+"/"+report.target_id,{method:"DELETE"});await loadAdminPage();showToast("Объект удалён.");}
-        catch(error){showToast(error.message);}
+        await withAdminButton(remove,async()=>{
+          try{await api("/api/admin/"+route+"/"+report.target_id,{method:"DELETE"});await loadAdminPage();showToast("Объект удалён.");}
+          catch(error){showToast(error.message);}
+        });
       });
       controls.append(remove);
     }
