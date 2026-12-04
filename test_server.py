@@ -4,6 +4,7 @@ import io
 import gzip
 import http.cookiejar
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -24,6 +25,7 @@ from PIL import Image
 
 class BiblioServerTests(unittest.TestCase):
     def setUp(self):
+        server._RATE_LIMITS.clear()
         self.temp_dir = tempfile.TemporaryDirectory()
         server.DATABASE_PATH = Path(self.temp_dir.name) / "test.sqlite3"
         server.initialize_db()
@@ -493,7 +495,7 @@ class BiblioServerTests(unittest.TestCase):
                 "name": "Кампания «Закат»",
                 "description": "Мрачная экспедиция по заброшенному городу.",
                 "access": "private",
-                "join_code": "RAID-42",
+                "join_code": "RAID-2026",
                 "catalog_game_slug": "dnd",
             },
         )
@@ -839,7 +841,7 @@ class BiblioServerTests(unittest.TestCase):
                 {
                     "name": "Mongo room",
                     "access": "private",
-                    "join_code": "MONGO-1",
+                    "join_code": "MONGO-2026",
                     "catalog_game_slug": "dnd",
                 },
             )
