@@ -1922,8 +1922,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ("POST", "/api/verify-email"): (12, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
                 ("POST", "/api/account/email-change"): (5, 3600, "Слишком много запросов на смену email. Попробуй позже."),
                 ("POST", "/api/account/email-change/verify"): (10, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
-                ("POST", "/api/account/email-change"): (5, 3600, "Слишком много запросов на смену email. Попробуй позже."),
-                ("POST", "/api/account/email-change/verify"): (10, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
             }
             limit = limits.get((method, path))
             if limit:
@@ -2955,7 +2953,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.user_book_library.delete_many({"user_id": user_id})
             db.bookmarks.delete_many({"user_id": user_id})
             db.book_reviews.delete_many({"user_id": user_id})
-            game_selector = {"$or": [{"user_id": user_id}, {"game_id": {"$in": owned_game_ids}}]}
+            game_selector = {"$or": [{"user_id": user_id}, {"host_user_id": user_id}, {"game_id": {"$in": owned_game_ids}}]}
             db.game_participants.delete_many(game_selector)
             for collection in ("game_characters", "game_sessions", "xp_history"):
                 db[collection].delete_many(game_selector)
@@ -2980,6 +2978,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.photographer_profiles.delete_many({"user_id": user_id})
             db.photographer_albums.delete_many({"user_id": user_id})
             db.photographer_follows.delete_many({"$or": [{"user_id": user_id}, {"target_user_id": user_id}]})
+            db.moderation_reports.update_many({"reporter_id": user_id}, {"$set": {"reporter_id": None}})
             db.pending_email_verifications.delete_many({"email": email})
             db.pending_email_changes.delete_many({"user_id": user_id})
             db.newsletter_subscribers.delete_many({"email": email})
