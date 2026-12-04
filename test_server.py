@@ -973,33 +973,21 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.DATABASE_PATH = original_path
 
-    def test_changing_email_requires_password_and_updates_profile(self):
-        self.register()
-        status, _ = self.request(
-            "PATCH",
-            "/api/account",
-            {
-                "display_name": "Новое имя",
-                "email": "new@example.com",
-                "current_password": "",
-            },
-        )
-        self.assertEqual(status, 401)
+    def test_changing_email_cannot_bypass_new_address_verification(self):
+        user = self.register()
+        for password in ("", "secure-pass-123"):
+            status, _ = self.request(
+                "PATCH", "/api/account",
+                {"display_name": "Новое имя", "email": "new@example.com", "current_password": password},
+            )
+            self.assertEqual(status, 409)
         status, result = self.request(
-            "PATCH",
-            "/api/account",
-            {
-                "display_name": "Новое имя",
-                "email": "new@example.com",
-                "current_password": "secure-pass-123",
-            },
+            "PATCH", "/api/account",
+            {"display_name": "Новое имя", "email": user["email"], "current_password": ""},
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["display_name"], "Новое имя")
-        self.assertEqual(result["user"]["email"], "new@example.com")
-        status, result = self.request("GET", "/api/me")
-        self.assertEqual(status, 200)
-        self.assertEqual(result["user"]["email"], "new@example.com")
+        self.assertEqual(result["user"]["email"], user["email"])
 
     def test_profile_bio_and_avatar_round_trip(self):
         self.register()
