@@ -1130,3 +1130,25 @@ html[data-reader-theme="dark"] .reader-dialog { color-scheme: dark; }
   background: var(--reader-paper) !important;
   color: var(--reader-ink) !important;
 }
+
+/* Lock both chapter controls to one shared Biblio reader button style. */
+#reader-dialog > .reader-navigation > #previous-chapter,
+#reader-dialog > .reader-navigation > #next-chapter,
+#reader-dialog > .reader-navigation > #previous-chapter:hover,
+#reader-dialog > .reader-navigation > #next-chapter:hover,
+#reader-dialog > .reader-navigation > #previous-chapter:disabled,
+#reader-dialog > .reader-navigation > #next-chapter:disabled,
+#reader-dialog > .reader-navigation > #previous-chapter:disabled:hover,
+#reader-dialog > .reader-navigation > #next-chapter:disabled:hover {
+  border: 1px solid var(--reader-line) !important;
+  background: var(--reader-paper-soft) !important;
+  color: var(--reader-ink) !important;
+}
+#reader-dialog > .reader-navigation > #previous-chapter:disabled,
+#reader-dialog > .reader-navigation > #next-chapter:disabled {
+  opacity: 1 !important;
+  filter: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+  cursor: not-allowed !important;
+}
