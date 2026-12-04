@@ -1185,6 +1185,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def enforce_rate_limit(self, scope, limit, window_seconds, message):
         client_ip = self.client_address[0] if self.client_address else "unknown"
+        if os.environ.get("BIBLIO_TRUST_PROXY_HEADERS", "").strip().lower() in {"1", "true", "yes"}:
+            forwarded = self.headers.get("X-Forwarded-For", "")
+            if forwarded:
+                client_ip = forwarded.split(",")[-1].strip()[:64] or client_ip
         key = f"{scope}:{client_ip}"
         now = time.monotonic()
         with _RATE_LIMIT_LOCK:
@@ -3768,6 +3772,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 raise APIError(HTTPStatus.SERVICE_UNAVAILABLE, "Для смены email сначала включи подтверждение почты.")
             self.enforce_rate_limit("email-change:" + new_email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             if db.execute("SELECT 1 FROM users WHERE email = ?", (new_email,)).fetchone():
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось изменить адрес. Проверь его и попробуй снова.")
+            pending_owner = db.execute("SELECT user_id FROM pending_email_changes WHERE email = ?", (new_email,)).fetchone()
+            if pending_owner and pending_owner["user_id"] != user["id"]:
                 raise APIError(HTTPStatus.CONFLICT, "Не удалось изменить адрес. Проверь его и попробуй снова.")
             pending = db.execute("SELECT created_at FROM pending_email_changes WHERE user_id = ?", (user["id"],)).fetchone()
             if pending and int(time.time()) - pending["created_at"] < 60:
