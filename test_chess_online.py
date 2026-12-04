@@ -119,6 +119,8 @@ class ChessTwoPlayerIntegrationTests(unittest.TestCase):
         with server.connect_db() as db:
             db.execute("UPDATE users SET avatar_url=? WHERE email=?", (white_avatar, "chess-white@example.com"))
             db.execute("UPDATE users SET avatar_url=? WHERE email=?", (black_avatar, "chess-black@example.com"))
+            white_id = db.execute("SELECT id FROM users WHERE email = ?", ("chess-white@example.com",)).fetchone()["id"]
+            black_id = db.execute("SELECT id FROM users WHERE email = ?", ("chess-black@example.com",)).fetchone()["id"]
 
         status, created = self.request(
             self.white, "POST", "/api/chess/rooms",
@@ -131,10 +133,10 @@ class ChessTwoPlayerIntegrationTests(unittest.TestCase):
 
         white_view = self.get_room(self.white, code)
         black_view = self.get_room(self.black, code)
-        self.assertEqual(white_view["white"]["avatar_url"], white_avatar)
-        self.assertEqual(white_view["black"]["avatar_url"], black_avatar)
-        self.assertEqual(black_view["white"]["avatar_url"], white_avatar)
-        self.assertEqual(black_view["black"]["avatar_url"], black_avatar)
+        self.assertEqual(white_view["white"]["avatar_url"], f"/api/users/{white_id}/avatar")
+        self.assertEqual(white_view["black"]["avatar_url"], f"/api/users/{black_id}/avatar")
+        self.assertEqual(black_view["white"]["avatar_url"], f"/api/users/{white_id}/avatar")
+        self.assertEqual(black_view["black"]["avatar_url"], f"/api/users/{black_id}/avatar")
         self.assertIn("e7e5", black_view["premove_moves"])
         self.assertEqual(white_view["premove_moves"], [])
 
