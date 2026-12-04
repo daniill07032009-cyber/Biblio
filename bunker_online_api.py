@@ -180,6 +180,8 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     user_id = int(user["id"])
     name = str(user.get("display_name") or "Игрок")[:60]
     avatar = str(user.get("avatar_url") or "")[:500]
+    if avatar.startswith("data:image/"):
+        avatar = f"/api/users/{user_id}/avatar"
     now = int(time.time())
     parts = path.strip("/").split("/")
     if method == "POST" and path == "/api/bunker/rooms":
@@ -190,7 +192,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
             raise api_error(HTTPStatus.BAD_REQUEST, "Некорректное количество игроков.")
         if not 2 <= max_players <= 16:
             raise api_error(HTTPStatus.BAD_REQUEST, "В комнате может быть от 2 до 16 участников.")
-        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(16))
         members = [{"user_id": user_id, "name": name, "avatar_url": avatar, "role": "host",
                     "ready": True, "joined_at": now, "last_seen": now}]
         room = {"code": code, "host_id": user_id, "status": "lobby", "max_players": max_players,
@@ -202,6 +204,8 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     if len(parts) < 4 or parts[:2] != ["api", "bunker"] or parts[2] != "rooms":
         raise api_error(HTTPStatus.NOT_FOUND, "Маршрут игры не найден.")
     code = parts[3].upper()
+    if not 6 <= len(code) <= 16 or any(character not in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" for character in code):
+        raise api_error(HTTPStatus.BAD_REQUEST, "Некорректный код комнаты.")
     room = db.bunker_rooms.find_one({"code": code})
     if room is None:
         raise api_error(HTTPStatus.NOT_FOUND, "Комната не найдена. Проверь код приглашения.")
