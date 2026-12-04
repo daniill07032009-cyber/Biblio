@@ -150,7 +150,8 @@ def _user_avatar(db, user_id, mongodb_enabled):
     ).fetchone()
     if not user:
         return ""
-    return (user.get("avatar_url") if mongodb_enabled else user["avatar_url"]) or ""
+    value = (user.get("avatar_url") if mongodb_enabled else user["avatar_url"]) or ""
+    return f"/api/users/{int(user_id)}/avatar" if isinstance(value, str) and value.startswith("data:image/") else value
 
 
 def _public_room(room, user_id, db, mongodb_enabled):
@@ -216,7 +217,7 @@ def dispatch_chess_api(handler, db, method, path, api_error, mongodb_enabled):
         time_control = str(payload.get("time_control") or "10+0")
         if time_control not in TIME_CONTROLS:
             _error(api_error, HTTPStatus.BAD_REQUEST, "Выберите доступный контроль времени.")
-        code = secrets.token_hex(3).upper()
+        code = secrets.token_hex(8).upper()
         now = _now()
         room = {
             "code": code, "name": name,
@@ -238,7 +239,7 @@ def dispatch_chess_api(handler, db, method, path, api_error, mongodb_enabled):
         _notify_room_changed(code, now)
         return {"room": _public_room(room, user["id"], db, mongodb_enabled)}, HTTPStatus.CREATED, []
 
-    match = re.fullmatch(r"/api/chess/rooms/([A-Z0-9]{6})(?:/(join|move|resign|draw|leave|updates))?", path)
+    match = re.fullmatch(r"/api/chess/rooms/([A-Z0-9]{6,16})(?:/(join|move|resign|draw|leave|updates))?", path)
     if not match:
         _error(api_error, HTTPStatus.NOT_FOUND, "Шахматная комната не найдена.")
     code, action = match.groups()
