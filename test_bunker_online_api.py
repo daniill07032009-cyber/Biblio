@@ -28,6 +28,7 @@ class FakeHandler:
 
 class BunkerOnlineAPITests(unittest.TestCase):
     def setUp(self):
+        server._RATE_LIMITS.clear()
         self.db = mongomock.MongoClient().biblio
         self.host = {"id": 101, "display_name": "Ведущий", "avatar_url": ""}
         self.player = {"id": 202, "display_name": "Игрок", "avatar_url": ""}
