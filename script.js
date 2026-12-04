@@ -1103,15 +1103,24 @@ async function refreshReaderBookmarks() {
       remove.type = "button";
       remove.setAttribute("aria-label", `Удалить закладку на главу ${bookmark.chapter + 1}`);
       remove.addEventListener("click", async () => {
-        remove.disabled = true;
+        const bookId = activeReaderBook?.id;
+        if (!bookId) return;
+        const release = beginButtonAction(remove);
+        if (!release) return;
         try {
-          await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+          await api(`/api/books/${bookId}/bookmarks`, {
             method: "DELETE",
             body: JSON.stringify({ chapter: bookmark.chapter }),
           });
-          await refreshReaderBookmarks();
-          showToast("Закладка удалена");
-        } catch (error) { showToast(error.message); remove.disabled = false; }
+          if (String(activeReaderBook?.id) === String(bookId)) {
+            await refreshReaderBookmarks();
+            showToast("Закладка удалена");
+          }
+        } catch (error) {
+          showToast(error.message);
+        } finally {
+          release();
+        }
       });
       row.append(remove);
       list.append(row);
@@ -4300,18 +4309,23 @@ document.querySelector("#reader-add-bookmark").addEventListener("click", async (
     return;
   }
   const button = document.querySelector("#reader-add-bookmark");
-  button.disabled = true;
+  const bookId = activeReaderBook.id;
+  const chapter = activeReaderChapter;
+  const release = beginButtonAction(button);
+  if (!release) return;
   try {
-    await api(`/api/books/${activeReaderBook.id}/bookmarks`, {
+    await api(`/api/books/${bookId}/bookmarks`, {
       method: "POST",
-      body: JSON.stringify({ chapter: activeReaderChapter, note: "" }),
+      body: JSON.stringify({ chapter, note: "" }),
     });
-    await refreshReaderBookmarks();
-    showToast(`Закладка сохранена: глава ${activeReaderChapter + 1}`);
+    if (String(activeReaderBook?.id) === String(bookId)) {
+      await refreshReaderBookmarks();
+      showToast(`Закладка сохранена: глава ${chapter + 1}`);
+    }
   } catch (error) {
     showToast(error.message);
   } finally {
-    button.disabled = false;
+    release();
   }
 });
 document.querySelector("#reader-mark-read").addEventListener("click", () => {
@@ -4362,6 +4376,7 @@ document.querySelector("#reset-reading-settings").addEventListener("click", () =
     width: DEFAULT_READING_SETTINGS.width,
   })) form.elements[name].value = String(value);
   applyReadingPreview(DEFAULT_READING_SETTINGS);
+  showToast("Настройки по умолчанию применены к предпросмотру. Нажми «Сохранить настройки», чтобы сохранить их.");
 });
 document.querySelector("#site-settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
