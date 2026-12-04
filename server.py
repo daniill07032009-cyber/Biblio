@@ -4343,6 +4343,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/register":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
             password_hash = password_digest(password)
