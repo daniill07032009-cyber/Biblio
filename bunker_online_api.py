@@ -65,6 +65,10 @@ def human_voting(voting, human_ids):
     return safe
 
 
+def public_avatar_url(user_id, value):
+    return f"/api/users/{int(user_id)}/avatar" if isinstance(value, str) and value.startswith("data:image/") else (value or "")
+
+
 def bunker_public_room(room, user_id):
     members = human_members(room.get("members", []))
     human_ids = {member["user_id"] for member in members}
@@ -79,6 +83,7 @@ def bunker_public_room(room, user_id):
             clean = dict(item)
             clean.pop("is_bot", None)
             clean.pop("bot_style", None)
+            clean["avatar_url"] = public_avatar_url(clean["user_id"], clean.get("avatar_url", ""))
             players.append(clean)
     revealed_cards = []
     for item in room.get("revealed_cards", []):
@@ -100,18 +105,20 @@ def bunker_public_room(room, user_id):
             matching_members = [member for member in members if member.get("name") == clean.get("name")]
             chat_member = matching_members[0] if len(matching_members) == 1 else None
         if chat_member and not clean.get("system"):
-            clean["avatar_url"] = chat_member.get("avatar_url", "")
+            clean["avatar_url"] = public_avatar_url(chat_member["user_id"], chat_member.get("avatar_url", ""))
             clean["name"] = clean.get("name") or chat_member.get("name", "Игрок")
         else:
             clean.setdefault("avatar_url", "")
         chat.append(clean)
     survivors = [dict(item) for item in room.get("survivors", []) if belongs_to_human(item)]
+    for survivor in survivors:
+        survivor["avatar_url"] = public_avatar_url(survivor["user_id"], survivor.get("avatar_url", ""))
     return {
         "code": room["code"], "status": room.get("status", "lobby"),
         "host_id": room["host_id"], "max_players": room.get("max_players", 10),
         "members": [{
             "user_id": m["user_id"], "name": m.get("name", "Игрок"),
-            "avatar_url": m.get("avatar_url", ""), "role": m.get("role", "player"),
+            "avatar_url": public_avatar_url(m["user_id"], m.get("avatar_url", "")), "role": m.get("role", "player"),
             "ready": bool(m.get("ready")),
             "online": int(time.time()) - int(m.get("last_seen", 0)) < 35,
             
