@@ -1781,10 +1781,19 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not body or len(body) > 600_000:
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
                 return
+            etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            cache_control = "public, max-age=0, must-revalidate"
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache_control)
+                self.end_headers()
+                return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if not getattr(self, "_head_request", False):
