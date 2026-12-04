@@ -1913,6 +1913,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ("POST", "/api/verify-email"): (12, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
                 ("POST", "/api/account/email-change"): (5, 3600, "Слишком много запросов на смену email. Попробуй позже."),
                 ("POST", "/api/account/email-change/verify"): (10, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
+                ("POST", "/api/account/email-change"): (5, 3600, "Слишком много запросов на смену email. Попробуй позже."),
+                ("POST", "/api/account/email-change/verify"): (10, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
             }
             limit = limits.get((method, path))
             if limit:
@@ -2832,27 +2834,86 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "book": mongo_book_record(db, updated, include_chapters=True)
             }, HTTPStatus.OK, []
 
+        if method == "POST" and path == "/api/account/email-change":
+            user = self.current_user_mongo(db, required=True)
+            data = self.read_json()
+            new_email = self.valid_email(data.get("email"))
+            current_password = data.get("current_password")
+            if not isinstance(current_password, str) or not verify_password(current_password, user["password_hash"]):
+                raise APIError(HTTPStatus.UNAUTHORIZED, "Текущий пароль введён неверно.")
+            if new_email == user["email"].lower():
+                return {"ok": True, "unchanged": True}, HTTPStatus.OK, []
+            if not email_verification_enabled():
+                raise APIError(HTTPStatus.SERVICE_UNAVAILABLE, "Для смены email сначала включи подтверждение почты.")
+            self.enforce_rate_limit("email-change:" + new_email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
+            if db.users.find_one({"email": new_email}, {"_id": 1}):
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось изменить адрес. Проверь его и попробуй снова.")
+            pending = db.pending_email_changes.find_one({"user_id": user["id"]})
+            if pending and int(time.time()) - pending.get("created_at", 0) < 60:
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Подожди минуту перед повторной отправкой кода.")
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            code_hash = email_code_hash(new_email, code)
+            db.pending_email_changes.replace_one({"user_id": user["id"]}, {
+                "user_id": user["id"], "email": new_email, "code_hash": code_hash,
+                "expires_at": int(time.time()) + EMAIL_CODE_TTL, "attempts": 0, "created_at": int(time.time()),
+            }, upsert=True)
+            try:
+                send_verification_email(new_email, user.get("display_name", ""), code)
+            except Exception:
+                db.pending_email_changes.delete_one({"user_id": user["id"], "code_hash": code_hash})
+                raise
+            return {"verification_required": True, "email": new_email}, HTTPStatus.ACCEPTED, []
+
+        if method == "POST" and path == "/api/account/email-change/verify":
+            user = self.current_user_mongo(db, required=True)
+            data = self.read_json()
+            code = data.get("code")
+            if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Введи шестизначный код из письма.")
+            pending = db.pending_email_changes.find_one({"user_id": user["id"]})
+            now = int(time.time())
+            if not pending or pending.get("expires_at", 0) < now:
+                db.pending_email_changes.delete_one({"user_id": user["id"]})
+                raise APIError(HTTPStatus.GONE, "Код истёк. Запроси смену email заново.")
+            if not hmac.compare_digest(pending["code_hash"], email_code_hash(pending["email"], code)):
+                changed = db.pending_email_changes.update_one(
+                    {"user_id": user["id"], "expires_at": {"$gt": now}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS}},
+                    {"$inc": {"attempts": 1}},
+                )
+                if changed.matched_count == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Запроси смену email заново.")
+                raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
+            claimed = db.pending_email_changes.find_one_and_delete({
+                "user_id": user["id"], "code_hash": pending["code_hash"],
+                "expires_at": {"$gt": now}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS},
+            })
+            if not claimed:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Запроси смену email заново.")
+            if db.users.find_one({"email": claimed["email"], "id": {"$ne": user["id"]}}, {"_id": 1}):
+                raise APIError(HTTPStatus.CONFLICT, "Этот адрес уже занят.")
+            db.users.update_one({"id": user["id"]}, {"$set": {"email": claimed["email"]}})
+            db.sessions.delete_many({"user_id": user["id"]})
+            headers = self.create_mongo_session(db, user["id"])
+            updated = db.users.find_one({"id": user["id"]})
+            return {"user": public_user(updated)}, HTTPStatus.OK, headers
+
         if method == "PATCH" and path == "/api/account":
             user = self.current_user_mongo(db, required=True)
             data = self.read_json()
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             email = self.valid_email(data.get("email"))
             bio = self.valid_text(data.get("bio", ""), "О себе", 0, 300)
-            avatar_url = data.get("avatar_url", user.get("avatar_url", ""))
+            stored_avatar = user.get("avatar_url", "")
+            submitted_avatar = data.get("avatar_url", avatar_public_url(user["id"], stored_avatar))
+            avatar_url = stored_avatar if submitted_avatar == avatar_public_url(user["id"], stored_avatar) else submitted_avatar
             if not isinstance(avatar_url, str) or len(avatar_url) > 800000:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Изображение слишком большое. Максимум 550 КБ.")
             if avatar_url and not re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}", avatar_url):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Поддерживаются только PNG, JPG и WebP.")
             current_password = data.get("current_password", "")
             email_changed = email != user["email"].lower()
-            if email_changed and (
-                not isinstance(current_password, str)
-                or not verify_password(current_password, user["password_hash"])
-            ):
-                raise APIError(
-                    HTTPStatus.UNAUTHORIZED,
-                    "Для смены email введи текущий пароль.",
-                )
+            if email_changed:
+                raise APIError(HTTPStatus.CONFLICT, "Для смены адреса запроси код подтверждения через отдельную форму смены email.")
             db.users.update_one(
                 {"id": user["id"]},
                 {"$set": {"display_name": display_name, "email": email, "bio": bio, "avatar_url": avatar_url}},
@@ -4439,27 +4500,84 @@ class BiblioHandler(BaseHTTPRequestHandler):
             updated = db.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
             return {"book": book_record(db, updated, include_chapters=True)}, HTTPStatus.OK, []
 
+        if method == "POST" and path == "/api/account/email-change":
+            user = self.current_user(db, required=True)
+            data = self.read_json()
+            new_email = self.valid_email(data.get("email"))
+            current_password = data.get("current_password")
+            if not isinstance(current_password, str) or not verify_password(current_password, user["password_hash"]):
+                raise APIError(HTTPStatus.UNAUTHORIZED, "Текущий пароль введён неверно.")
+            if new_email == user["email"].lower():
+                return {"ok": True, "unchanged": True}, HTTPStatus.OK, []
+            if not email_verification_enabled():
+                raise APIError(HTTPStatus.SERVICE_UNAVAILABLE, "Для смены email сначала включи подтверждение почты.")
+            self.enforce_rate_limit("email-change:" + new_email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
+            if db.execute("SELECT 1 FROM users WHERE email = ?", (new_email,)).fetchone():
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось изменить адрес. Проверь его и попробуй снова.")
+            pending_owner = db.execute("SELECT user_id FROM pending_email_changes WHERE email = ?", (new_email,)).fetchone()
+            if pending_owner and pending_owner["user_id"] != user["id"]:
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось изменить адрес. Проверь его и попробуй снова.")
+            pending = db.execute("SELECT created_at FROM pending_email_changes WHERE user_id = ?", (user["id"],)).fetchone()
+            if pending and int(time.time()) - pending["created_at"] < 60:
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Подожди минуту перед повторной отправкой кода.")
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            db.execute(
+                "INSERT OR REPLACE INTO pending_email_changes (user_id,email,code_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?)",
+                (user["id"], new_email, email_code_hash(new_email, code), int(time.time()) + EMAIL_CODE_TTL, int(time.time())),
+            )
+            send_verification_email(new_email, user["display_name"], code)
+            return {"verification_required": True, "email": new_email}, HTTPStatus.ACCEPTED, []
+
+        if method == "POST" and path == "/api/account/email-change/verify":
+            user = self.current_user(db, required=True)
+            data = self.read_json()
+            code = data.get("code")
+            if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Введи шестизначный код из письма.")
+            pending = db.execute("SELECT * FROM pending_email_changes WHERE user_id = ?", (user["id"],)).fetchone()
+            now = int(time.time())
+            if not pending or pending["expires_at"] < now:
+                db.execute("DELETE FROM pending_email_changes WHERE user_id = ?", (user["id"],))
+                db.commit()
+                raise APIError(HTTPStatus.GONE, "Код истёк. Запроси смену email заново.")
+            if not hmac.compare_digest(pending["code_hash"], email_code_hash(pending["email"], code)):
+                changed = db.execute(
+                    "UPDATE pending_email_changes SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?",
+                    (user["id"], EMAIL_CODE_MAX_ATTEMPTS, now),
+                )
+                db.commit()
+                if changed.rowcount == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Запроси смену email заново.")
+                raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
+            claimed = db.execute(
+                "DELETE FROM pending_email_changes WHERE user_id = ? AND code_hash = ? AND attempts < ? AND expires_at > ?",
+                (user["id"], pending["code_hash"], EMAIL_CODE_MAX_ATTEMPTS, now),
+            )
+            if claimed.rowcount != 1:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Запроси смену email заново.")
+            db.execute("UPDATE users SET email = ? WHERE id = ?", (pending["email"], user["id"]))
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+            headers = self.create_session(db, user["id"])
+            updated = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+            return {"user": public_user(updated)}, HTTPStatus.OK, headers
+
         if method == "PATCH" and path == "/api/account":
             user = self.current_user(db, required=True)
             data = self.read_json()
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             email = self.valid_email(data.get("email"))
             bio = self.valid_text(data.get("bio", ""), "О себе", 0, 300)
-            avatar_url = data.get("avatar_url", user["avatar_url"] if "avatar_url" in user.keys() else "")
+            stored_avatar = user["avatar_url"] if "avatar_url" in user.keys() else ""
+            submitted_avatar = data.get("avatar_url", avatar_public_url(user["id"], stored_avatar))
+            avatar_url = stored_avatar if submitted_avatar == avatar_public_url(user["id"], stored_avatar) else submitted_avatar
             if not isinstance(avatar_url, str) or len(avatar_url) > 800000:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Изображение слишком большое. Максимум 550 КБ.")
             if avatar_url and not re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}", avatar_url):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Поддерживаются только PNG, JPG и WebP.")
             current_password = data.get("current_password", "")
             email_changed = email != user["email"].lower()
-            if email_changed and (
-                not isinstance(current_password, str)
-                or not verify_password(current_password, user["password_hash"])
-            ):
-                raise APIError(
-                    HTTPStatus.UNAUTHORIZED,
-                    "Для смены email введи текущий пароль.",
-                )
+            if email_changed:
+                raise APIError(HTTPStatus.CONFLICT, "Для смены адреса запроси код подтверждения через отдельную форму смены email.")
             db.execute(
                 "UPDATE users SET display_name = ?, email = ?, bio = ?, avatar_url = ? WHERE id = ?",
                 (display_name, email, bio, avatar_url, user["id"]),
