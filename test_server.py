@@ -1705,8 +1705,10 @@ class BiblioServerTests(unittest.TestCase):
     def test_registration_requires_six_digit_email_verification(self):
         original_script_url = server.GMAIL_SCRIPT_URL
         original_script_secret = server.GMAIL_SCRIPT_SECRET
+        original_email_code_secret = os.environ.get("EMAIL_CODE_SECRET")
         original_sender = server.send_verification_email
         sent = {}
+        os.environ["EMAIL_CODE_SECRET"] = "registration-test-secret-" + ("x" * 40)
         server.GMAIL_SCRIPT_URL = "https://script.google.com/macros/s/test/exec"
         server.GMAIL_SCRIPT_SECRET = "test-shared-secret"
         server.send_verification_email = lambda email, name, code: sent.update(
@@ -1753,6 +1755,10 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.GMAIL_SCRIPT_URL = original_script_url
             server.GMAIL_SCRIPT_SECRET = original_script_secret
+            if original_email_code_secret is None:
+                os.environ.pop("EMAIL_CODE_SECRET", None)
+            else:
+                os.environ["EMAIL_CODE_SECRET"] = original_email_code_secret
             server.send_verification_email = original_sender
 
     def test_mongodb_registration_requires_six_digit_email_verification(self):
@@ -1761,8 +1767,10 @@ class BiblioServerTests(unittest.TestCase):
         original_uri = server.MONGODB_URI
         original_script_url = server.GMAIL_SCRIPT_URL
         original_script_secret = server.GMAIL_SCRIPT_SECRET
+        original_email_code_secret = os.environ.get("EMAIL_CODE_SECRET")
         original_sender = server.send_verification_email
         sent = {}
+        os.environ["EMAIL_CODE_SECRET"] = "mongo-registration-test-secret-" + ("x" * 40)
         server.MONGODB_URI = uri
         server._MONGO_CLIENTS[uri] = client
         server.GMAIL_SCRIPT_URL = "https://script.google.com/macros/s/test/exec"
@@ -1801,6 +1809,10 @@ class BiblioServerTests(unittest.TestCase):
             server.MONGODB_URI = original_uri
             server.GMAIL_SCRIPT_URL = original_script_url
             server.GMAIL_SCRIPT_SECRET = original_script_secret
+            if original_email_code_secret is None:
+                os.environ.pop("EMAIL_CODE_SECRET", None)
+            else:
+                os.environ["EMAIL_CODE_SECRET"] = original_email_code_secret
             server.send_verification_email = original_sender
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
