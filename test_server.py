@@ -990,7 +990,7 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["user"]["email"], user["email"])
 
     def test_profile_bio_and_avatar_round_trip(self):
-        self.register()
+        user = self.register()
         avatar = "data:image/webp;base64,aGVsbG8="
         status, result = self.request(
             "PATCH",
@@ -1004,12 +1004,12 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], "/api/users/" + str(user["id"]) + "/avatar")
 
         status, result = self.request("GET", "/api/me")
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], "/api/users/" + str(user["id"]) + "/avatar")
 
         status, result = self.request(
             "PATCH",
