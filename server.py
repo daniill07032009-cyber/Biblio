@@ -193,6 +193,9 @@ def initialize_db():
         db.sessions.create_index([("expires_at", ASCENDING)])
         db.pending_email_verifications.create_index([("email", ASCENDING)], unique=True)
         db.pending_email_verifications.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
+        db.pending_email_changes.create_index([("user_id", ASCENDING)], unique=True)
+        db.pending_email_changes.create_index([("email", ASCENDING)], unique=True)
+        db.pending_email_changes.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
         db.newsletter_subscribers.create_index([("email", ASCENDING)], unique=True)
         db.games.create_index([("id", ASCENDING)], unique=True)
         db.games.create_index([("access", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
@@ -283,6 +286,14 @@ def initialize_db():
                 email TEXT PRIMARY KEY COLLATE NOCASE,
                 display_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS pending_email_changes (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 code_hash TEXT NOT NULL,
                 expires_at INTEGER NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0,
@@ -2683,16 +2694,18 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/register":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
+            password_hash = password_digest(password)
             if db.users.find_one({"email": email}, {"_id": 1}):
-                raise APIError(HTTPStatus.CONFLICT, "Аккаунт с такой почтой уже существует.")
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось завершить регистрацию. Проверь данные или попробуй войти.")
             if not email_verification_enabled():
                 user = {
                     "id": next_mongo_id(db, "users"),
                     "email": email,
                     "display_name": display_name,
-                    "password_hash": password_digest(password),
+                    "password_hash": password_hash,
                     "created_at": utc_timestamp(),
                 }
                 db.users.insert_one(user)
@@ -2704,7 +2717,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             code = f"{secrets.randbelow(1_000_000):06d}"
             code_hash = email_code_hash(email, code)
             db.pending_email_verifications.replace_one({"email": email}, {
-                "email": email, "display_name": display_name, "password_hash": password_digest(password),
+                "email": email, "display_name": display_name, "password_hash": password_hash,
                 "code_hash": code_hash, "expires_at": int(time.time()) + EMAIL_CODE_TTL,
                 "attempts": 0, "created_at": int(time.time()),
             }, upsert=True)
@@ -2729,12 +2742,22 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.pending_email_verifications.delete_one({"email": email})
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
             if not hmac.compare_digest(pending["code_hash"], email_code_hash(email, code)):
-                db.pending_email_verifications.update_one({"email": email}, {"$inc": {"attempts": 1}})
+                changed = db.pending_email_verifications.update_one(
+                    {"email": email, "expires_at": {"$gt": int(time.time())}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS}},
+                    {"$inc": {"attempts": 1}},
+                )
+                if changed.matched_count == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
-            user = {"id": next_mongo_id(db, "users"), "email": email, "display_name": pending["display_name"],
-                    "password_hash": pending["password_hash"], "created_at": utc_timestamp()}
+            claimed = db.pending_email_verifications.find_one_and_delete({
+                "email": email, "code_hash": pending["code_hash"],
+                "expires_at": {"$gt": int(time.time())}, "attempts": {"$lt": EMAIL_CODE_MAX_ATTEMPTS},
+            })
+            if not claimed:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Начни регистрацию заново.")
+            user = {"id": next_mongo_id(db, "users"), "email": email, "display_name": claimed["display_name"],
+                    "password_hash": claimed["password_hash"], "created_at": utc_timestamp()}
             db.users.insert_one(user)
-            db.pending_email_verifications.delete_one({"email": email})
             headers = self.create_mongo_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.CREATED, headers
 
@@ -2745,7 +2768,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
             user = db.users.find_one({"email": email})
-            if user is None or not verify_password(password, user["password_hash"]):
+            password_ok = verify_password(password, user["password_hash"]) if user else False
+            if user is None:
+                hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), b"biblio-login-dummy-salt", PASSWORD_ITERATIONS)
+            if not password_ok:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
             headers = self.create_mongo_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
@@ -2840,18 +2866,52 @@ class BiblioHandler(BaseHTTPRequestHandler):
             current_password = data.get("current_password")
             if not isinstance(current_password, str) or not verify_password(current_password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Текущий пароль введён неверно.")
-            owned_book_ids = [book["id"] for book in db.books.find({"owner_id": user["id"]}, {"id": 1})]
+            user_id = user["id"]
+            email = user.get("email", "")
+            owned_book_ids = [book["id"] for book in db.books.find({"owner_id": user_id}, {"id": 1})]
+            owned_game_ids = [game["id"] for game in db.games.find({"owner_id": user_id}, {"id": 1})]
+            owned_photo_ids = [photo["id"] for photo in db.photographer_photos.find({"user_id": user_id}, {"id": 1})]
             if owned_book_ids:
-                db.book_ratings.delete_many({"book_id": {"$in": owned_book_ids}})
-            db.book_ratings.delete_many({"user_id": user["id"]})
-            db.books.delete_many({"owner_id": user["id"]})
-            db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
-            db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
-            db.user_book_library.delete_many({"user_id": user["id"]})
-            db.bookmarks.delete_many({"user_id": user["id"]})
-            db.book_reviews.delete_many({"user_id": user["id"]})
-            db.sessions.delete_many({"user_id": user["id"]})
-            db.users.delete_one({"id": user["id"]})
+                book_selector = {"book_id": {"$in": owned_book_ids}}
+                for collection in ("book_ratings", "bookmarks", "book_reviews", "user_book_library"):
+                    db[collection].delete_many(book_selector)
+            db.book_ratings.delete_many({"user_id": user_id})
+            db.books.delete_many({"owner_id": user_id})
+            db.follows.delete_many({"$or": [{"follower_id": user_id}, {"followed_id": user_id}]})
+            db.notifications.delete_many({"$or": [{"recipient_id": user_id}, {"actor_id": user_id}]})
+            db.user_book_library.delete_many({"user_id": user_id})
+            db.bookmarks.delete_many({"user_id": user_id})
+            db.book_reviews.delete_many({"user_id": user_id})
+            game_selector = {"$or": [{"user_id": user_id}, {"game_id": {"$in": owned_game_ids}}]}
+            db.game_participants.delete_many(game_selector)
+            for collection in ("game_characters", "game_sessions", "xp_history"):
+                db[collection].delete_many(game_selector)
+            db.games.delete_many({"owner_id": user_id})
+            db.game_catalog_ratings.delete_many({"user_id": user_id})
+            db.chess_rooms.delete_many({"$or": [{"white_id": user_id}, {"black_id": user_id}]})
+            db.bunker_rooms.delete_many({"host_id": user_id})
+            db.bunker_rooms.update_many(
+                {"members.user_id": user_id},
+                {"$pull": {
+                    "members": {"user_id": user_id}, "players": {"user_id": user_id},
+                    "revealed_cards": {"user_id": user_id}, "survivors": {"user_id": user_id},
+                    "chat": {"user_id": user_id},
+                }, "$unset": {
+                    f"private_cards.{user_id}": "", f"voting.votes.{user_id}": "",
+                }},
+            )
+            photo_selector = {"photo_id": {"$in": owned_photo_ids}}
+            for collection in ("photographer_likes", "photographer_favorites", "photographer_comments"):
+                db[collection].delete_many({"$or": [{"user_id": user_id}, photo_selector]})
+            db.photographer_photos.delete_many({"user_id": user_id})
+            db.photographer_profiles.delete_many({"user_id": user_id})
+            db.photographer_albums.delete_many({"user_id": user_id})
+            db.photographer_follows.delete_many({"$or": [{"user_id": user_id}, {"target_user_id": user_id}]})
+            db.pending_email_verifications.delete_many({"email": email})
+            db.pending_email_changes.delete_many({"user_id": user_id})
+            db.newsletter_subscribers.delete_many({"email": email})
+            db.sessions.delete_many({"user_id": user_id})
+            db.users.delete_one({"id": user_id})
             expired_cookie = self.cookie_headers("", 0)
             return {"ok": True}, HTTPStatus.OK, expired_cookie
 
@@ -4218,12 +4278,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
             email = self.valid_email(data.get("email"))
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
+            password_hash = password_digest(password)
             if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
-                raise APIError(HTTPStatus.CONFLICT, "Аккаунт с такой почтой уже существует.")
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось завершить регистрацию. Проверь данные или попробуй войти.")
             if not email_verification_enabled():
                 cursor = db.execute(
                     "INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)",
-                    (email, display_name, password_digest(password)),
+                    (email, display_name, password_hash),
                 )
                 user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
                 headers = self.create_session(db, user["id"])
@@ -4235,7 +4296,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.execute(
                 "INSERT OR REPLACE INTO pending_email_verifications "
                 "(email, display_name, password_hash, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
-                (email, display_name, password_digest(password), email_code_hash(email, code),
+                (email, display_name, password_hash, email_code_hash(email, code),
                  int(time.time()) + EMAIL_CODE_TTL, int(time.time())),
             )
             send_verification_email(email, display_name, code)
@@ -4255,14 +4316,26 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
             if not hmac.compare_digest(pending["code_hash"], email_code_hash(email, code)):
-                db.execute("UPDATE pending_email_verifications SET attempts = attempts + 1 WHERE email = ?", (email,))
+                changed = db.execute(
+                    "UPDATE pending_email_verifications SET attempts = attempts + 1 "
+                    "WHERE email = ? AND attempts < ? AND expires_at > ?",
+                    (email, EMAIL_CODE_MAX_ATTEMPTS, int(time.time())),
+                )
+                db.commit()
+                if changed.rowcount == 0:
+                    raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный код подтверждения.")
+            claimed = db.execute(
+                "DELETE FROM pending_email_verifications WHERE email = ? AND code_hash = ? AND attempts < ? AND expires_at > ?",
+                (email, pending["code_hash"], EMAIL_CODE_MAX_ATTEMPTS, int(time.time())),
+            )
+            if claimed.rowcount != 1:
+                raise APIError(HTTPStatus.GONE, "Код уже использован или истёк. Начни регистрацию заново.")
             cursor = db.execute(
                 "INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)",
                 (email, pending["display_name"], pending["password_hash"]),
             )
             user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
-            db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
             headers = self.create_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.CREATED, headers
 
@@ -4273,7 +4346,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
             user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-            if user is None or not verify_password(password, user["password_hash"]):
+            password_ok = verify_password(password, user["password_hash"]) if user else False
+            if user is None:
+                hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), b"biblio-login-dummy-salt", PASSWORD_ITERATIONS)
+            if not password_ok:
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
             headers = self.create_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
