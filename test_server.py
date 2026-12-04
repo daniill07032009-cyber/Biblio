@@ -996,12 +996,12 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
 
         status, result = self.request("GET", "/api/me")
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
 
         status, result = self.request(
             "PATCH",
