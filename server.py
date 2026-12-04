@@ -1318,7 +1318,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self._head_request = True
-        self.do_GET()
+        try:
+            self.do_GET()
+        finally:
+            self._head_request = False
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -2841,7 +2844,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     new_code = ""
                 elif requested:
                     if not re.fullmatch(r"[A-Z0-9-]{8,32}", requested):
-                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
                     new_code = secrets.token_hex(16).upper()
