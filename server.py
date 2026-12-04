@@ -1465,7 +1465,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 authors.append({
                     "id": person["id"],
                     "display_name": person.get("display_name", ""),
-                    "avatar_url": person.get("avatar_url", ""),
+                    "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                     "bio": person.get("bio", ""),
                     "book_count": item["book_count"],
                     "author_names": sorted({
@@ -1562,7 +1562,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "id": user_id,
                     "display_name": person["display_name"],
                     "bio": person.get("bio", ""),
-                    "avatar_url": person.get("avatar_url", ""),
+                    "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                     "followers_count": db.follows.count_documents({"followed_id": user_id}),
                     "following_count": db.follows.count_documents({"follower_id": user_id}),
                     "is_following": user_id in followed_ids,
@@ -1627,7 +1627,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                             "id": person["id"],
                             "display_name": person["display_name"],
                             "bio": person.get("bio", ""),
-                            "avatar_url": person.get("avatar_url", ""),
+                            "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                             "followed_at": edge.get("created_at", ""),
                         })
                 return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
@@ -1645,7 +1645,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "id": target_id,
                 "display_name": target["display_name"],
                 "bio": target.get("bio", ""),
-                "avatar_url": target.get("avatar_url", ""),
+                "avatar_url": avatar_public_url(target["id"], target.get("avatar_url", "")),
                 "created_at": target.get("created_at", ""),
                 "followers_count": followers_count,
                 "following_count": following_count,
@@ -1694,7 +1694,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "user": {
                         "id": author["id"],
                         "display_name": author["display_name"],
-                        "avatar_url": author.get("avatar_url", ""),
+                        "avatar_url": avatar_public_url(author["id"], author.get("avatar_url", "")),
                     },
                 })
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
@@ -1733,7 +1733,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "actor": {
                             "id": actor["id"],
                             "display_name": actor["display_name"],
-                            "avatar_url": actor.get("avatar_url", ""),
+                            "avatar_url": avatar_public_url(actor["id"], actor.get("avatar_url", "")),
                         },
                     })
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
@@ -1954,7 +1954,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "author": {
                         "id": item["user_id"],
                         "display_name": users.get(item["user_id"], {}).get("display_name", "Читатель"),
-                        "avatar_url": users.get(item["user_id"], {}).get("avatar_url", ""),
+                        "avatar_url": avatar_public_url(item["user_id"], users.get(item["user_id"], {}).get("avatar_url", "")),
                     },
                 } for item in reviews]
                 mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
@@ -2907,7 +2907,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return {
                 "authors": [
                     {
-                        **{key: row[key] for key in ("id", "display_name", "avatar_url", "bio", "book_count")},
+                        "id": row["id"], "display_name": row["display_name"], "avatar_url": avatar_public_url(row["id"], row["avatar_url"]), "bio": row["bio"], "book_count": row["book_count"],
                         "author_names": sorted({
                             name.strip() for name in (row["author_names"] or "").split(",")
                             if name.strip()
@@ -3017,7 +3017,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "id": person["id"],
                 "display_name": person["display_name"],
                 "bio": person["bio"] if "bio" in person.keys() else "",
-                "avatar_url": person["avatar_url"] if "avatar_url" in person.keys() else "",
+                "avatar_url": avatar_public_url(person["id"], person["avatar_url"] if "avatar_url" in person.keys() else ""),
                 "followers_count": person["followers_count"],
                 "following_count": person["following_count"],
                 "is_following": bool(person["is_following"]),
@@ -3101,7 +3101,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "id": target_id,
                 "display_name": target["display_name"],
                 "bio": target["bio"] if "bio" in target.keys() else "",
-                "avatar_url": target["avatar_url"] if "avatar_url" in target.keys() else "",
+                "avatar_url": avatar_public_url(target["id"], target["avatar_url"] if "avatar_url" in target.keys() else ""),
                 "created_at": target["created_at"],
                 "followers_count": followers_count,
                 "following_count": following_count,
@@ -3154,7 +3154,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "user": {
                     "id": row["user_id"],
                     "display_name": row["display_name"],
-                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                    "avatar_url": avatar_public_url(row["id"], row["avatar_url"] if "avatar_url" in row.keys() else ""),
                 },
             } for row in rows]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
@@ -3194,7 +3194,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "actor": {
                     "id": row["actor_id"],
                     "display_name": row["display_name"],
-                    "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else "",
+                    "avatar_url": avatar_public_url(row["id"], row["avatar_url"] if "avatar_url" in row.keys() else ""),
                 },
             } for row in rows]
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
