@@ -1920,7 +1920,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if limit:
                 self.enforce_rate_limit(path, limit[0], limit[1], limit[2])
             if method == "POST" and (
-                path == "/api/games/enter" or re.fullmatch(r"/api/games/\d+/join", path)
+                path == "/api/games/enter"
+                or re.fullmatch(r"/api/games/\d+/join", path)
+                or re.fullmatch(r"/api/chess/rooms/[A-Z0-9]{6,16}/join", path)
+                or re.fullmatch(r"/api/bunker/rooms/[A-Z0-9]{6,16}/join", path)
             ):
                 self.enforce_rate_limit("game-join", 30, 600, "Слишком много попыток входа в игровые комнаты. Попробуй позже.")
             if MONGODB_URI:
@@ -3371,7 +3374,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ) is None:
                     raise APIError(HTTPStatus.BAD_REQUEST, "Игра не найдена в каталоге.")
             if access in {"private", "invite_only"} and not join_code:
-                join_code = f"{secrets.token_hex(4).upper()}"
+                join_code = secrets.token_hex(16).upper()
+            if access in {"private", "invite_only"} and not re.fullmatch(r"[A-Z0-9-]{8,32}", join_code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
             game_id = next_mongo_id(db, "games")
             game = {
                 "id": game_id,
@@ -3507,11 +3512,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if access == "public":
                     new_code = ""
                 elif requested:
-                    if not re.fullmatch(r"[A-Z0-9-]{4,32}", requested):
-                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
+                    if not re.fullmatch(r"[A-Z0-9-]{8,32}", requested):
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(4).upper()}-{game_id}"
+                    new_code = secrets.token_hex(16).upper()
                 db.games.update_one({"id": game_id}, {"$set": {"join_code": new_code, "updated_at": utc_timestamp()}})
                 refreshed = db.games.find_one({"id": game_id})
                 return {"game": game_record_row(refreshed, user_id=user["id"])}, HTTPStatus.OK, []
@@ -3524,7 +3529,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     owner_name = self.valid_text(payload.get("owner_name"), "Ник владельца", 1, 60)
                     owner = db.users.find_one({"id": game["owner_id"]}, {"display_name": 1})
                     if (
-                        code != str(game.get("join_code", "")).strip().upper()
+                        len(code) > 32
+                        or not hmac.compare_digest(code.encode("utf-8"), str(game.get("join_code", "")).strip().upper().encode("utf-8"))
                         or owner is None
                         or normalize_game_owner_name(owner.get("display_name"))
                         != normalize_game_owner_name(owner_name)
@@ -5003,7 +5009,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ).fetchone() is None:
                     raise APIError(HTTPStatus.BAD_REQUEST, "Игра не найдена в каталоге.")
             if access in {"private", "invite_only"} and not join_code:
-                join_code = secrets.token_hex(4).upper()
+                join_code = secrets.token_hex(16).upper()
+            if access in {"private", "invite_only"} and not re.fullmatch(r"[A-Z0-9-]{8,32}", join_code):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
             cursor = db.execute(
                 "INSERT INTO games (owner_id, name, title, room_name, description, access, join_code, catalog_game_slug, game_mode, scenario_id, story_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (user["id"], name, name, name, description, access, join_code, catalog_game_slug, game_mode, scenario_id, json.dumps(story_state, ensure_ascii=False)),
@@ -5111,11 +5119,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if access == "public":
                     new_code = ""
                 elif requested:
-                    if not re.fullmatch(r"[A-Z0-9-]{4,32}", requested):
-                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
+                    if not re.fullmatch(r"[A-Z0-9-]{8,32}", requested):
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 8–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(4).upper()}-{game_id}"
+                    new_code = secrets.token_hex(16).upper()
                 db.execute(
                     "UPDATE games SET join_code = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
                     (new_code, game_id),
@@ -5155,7 +5163,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     ).fetchone()
                     if (
                         not required
-                        or supplied != required
+                        or len(supplied) > 32
+                        or not hmac.compare_digest(supplied.encode("utf-8"), required.encode("utf-8"))
                         or owner is None
                         or normalize_game_owner_name(owner["display_name"])
                         != normalize_game_owner_name(owner_name)
