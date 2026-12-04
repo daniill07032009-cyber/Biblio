@@ -11,7 +11,9 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
+import ssl
 import threading
 import time
 import urllib.request
@@ -47,6 +49,8 @@ GMAIL_SCRIPT_URL = os.environ.get("GMAIL_SCRIPT_URL", "").strip()
 GMAIL_SCRIPT_SECRET = os.environ.get("GMAIL_SCRIPT_SECRET", "").strip()
 EMAIL_CODE_TTL = 600
 EMAIL_CODE_MAX_ATTEMPTS = 5
+_RATE_LIMITS = {}
+_RATE_LIMIT_LOCK = threading.Lock()
 GAME_CATALOG_SEED = (
     {
         "slug": "dnd",
@@ -680,11 +684,12 @@ def verify_password(password, encoded):
 
 
 def email_code_hash(email, code):
-    secret = (
-        os.environ.get("EMAIL_CODE_SECRET")
-        or GMAIL_SCRIPT_SECRET
-        or "biblio-email-verification-local-only"
-    )
+    secret = os.environ.get("EMAIL_CODE_SECRET", "").strip()
+    if len(secret) < 32:
+        raise APIError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "Подтверждение почты не настроено: задай отдельный EMAIL_CODE_SECRET длиной не менее 32 символов.",
+        )
     message = (email.lower() + ":" + code).encode("utf-8")
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
@@ -752,13 +757,22 @@ def send_verification_email(email, display_name, code):
             "Не удалось отправить письмо через Gmail. Проверь настройки почтового сервиса и попробуй позже.",
         )
 
+def avatar_public_url(user_id, value):
+    if not isinstance(value, str) or not value:
+        return ""
+    if value.startswith("data:image/"):
+        return f"/api/users/{int(user_id)}/avatar"
+    return value
+
+
 def public_user(row):
+    avatar = row.get("avatar_url", "") if isinstance(row, dict) else (row["avatar_url"] if "avatar_url" in row.keys() else "")
     return {
         "id": row["id"],
         "email": row["email"],
         "display_name": row["display_name"],
         "bio": row.get("bio", "") if isinstance(row, dict) else (row["bio"] if "bio" in row.keys() else ""),
-        "avatar_url": row.get("avatar_url", "") if isinstance(row, dict) else (row["avatar_url"] if "avatar_url" in row.keys() else ""),
+        "avatar_url": avatar_public_url(row["id"], avatar),
     }
 
 
@@ -1572,12 +1586,21 @@ class BiblioHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "Biblio/1.0"
 
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+
     def log_message(self, format_string, *args):
         print(f"{self.address_string()} - {format_string % args}")
 
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; media-src 'self' https: blob:")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if self.headers.get("X-Forwarded-Proto", "").lower() == "https" or isinstance(self.connection, ssl.SSLSocket):
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         super().end_headers()
 
     def encode_response_body(self, body):
@@ -1605,7 +1628,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             for name, value in extra_headers:
                 self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_request", False):
+            self.wfile.write(body)
 
     def read_json(self):
         try:
@@ -1617,7 +1641,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if length == 0:
             raise APIError(HTTPStatus.BAD_REQUEST, "Пустой запрос.")
         try:
-            data = json.loads(self.rfile.read(length))
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Запрос передан не полностью.")
+            data = json.loads(raw)
+        except socket.timeout as exc:
+            raise APIError(HTTPStatus.REQUEST_TIMEOUT, "Время ожидания тела запроса истекло.") from exc
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный JSON.") from exc
         if not isinstance(data, dict):
@@ -1643,9 +1672,29 @@ class BiblioHandler(BaseHTTPRequestHandler):
 
     def cookie_headers(self, token, max_age):
         value = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"
-        if self.headers.get("X-Forwarded-Proto") == "https":
+        if self.headers.get("X-Forwarded-Proto", "").lower() == "https" or isinstance(self.connection, ssl.SSLSocket):
             value += "; Secure"
         return [("Set-Cookie", value)]
+
+    def enforce_rate_limit(self, scope, limit, window_seconds, message):
+        client_ip = self.client_address[0] if self.client_address else "unknown"
+        if os.environ.get("BIBLIO_TRUST_PROXY_HEADERS", "").strip().lower() in {"1", "true", "yes"}:
+            forwarded = self.headers.get("X-Forwarded-For", "")
+            if forwarded:
+                client_ip = forwarded.split(",")[-1].strip()[:64] or client_ip
+        key = f"{scope}:{client_ip}"
+        now = time.monotonic()
+        with _RATE_LIMIT_LOCK:
+            recent = [stamp for stamp in _RATE_LIMITS.get(key, []) if now - stamp < window_seconds]
+            if len(recent) >= limit:
+                _RATE_LIMITS[key] = recent
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, message)
+            recent.append(now)
+            _RATE_LIMITS[key] = recent
+            if len(_RATE_LIMITS) > 10000:
+                for old_key, stamps in list(_RATE_LIMITS.items()):
+                    if not stamps or now - stamps[-1] >= 3600:
+                        _RATE_LIMITS.pop(old_key, None)
 
     def current_user(self, db, required=False):
         cookie = SimpleCookie()
@@ -1699,6 +1748,41 @@ class BiblioHandler(BaseHTTPRequestHandler):
             activity_date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
             db.user_activity_days.update_one({"user_id": user["id"], "activity_date": activity_date}, {"$setOnInsert": {"user_id": user["id"], "activity_date": activity_date}}, upsert=True)
         return user
+
+    def serve_user_avatar(self, user_id):
+        try:
+            if MONGODB_URI:
+                user = get_mongo_database().users.find_one({"id": user_id}, {"avatar_url": 1})
+                image_data = user.get("avatar_url", "") if user else ""
+            else:
+                with connect_db() as db:
+                    user = db.execute("SELECT avatar_url FROM users WHERE id = ?", (user_id,)).fetchone()
+                    image_data = user["avatar_url"] if user else ""
+            if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0].lower()
+            if content_type not in {"image/png", "image/jpeg", "image/webp"}:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            body = base64.b64decode(encoded, validate=True)
+            if not body or len(body) > 600_000:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Аватар не найден."})
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not getattr(self, "_head_request", False):
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"Avatar error for user {user_id}: {exc}")
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить аватар."})
 
     def serve_photographer_image(self, photo_id):
         try:
@@ -1763,21 +1847,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить фотографию."})
 
     def do_HEAD(self):
-        path = urlsplit(self.path).path
-        if path == "/health":
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._head_request = True
+        try:
+            self.do_GET()
+        finally:
+            self._head_request = False
     def do_GET(self):
         path = urlsplit(self.path).path
+        avatar_match = re.fullmatch(r"/api/users/(\d+)/avatar", path)
+        if avatar_match:
+            self.serve_user_avatar(int(avatar_match.group(1)))
+            return
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
             self.serve_photographer_image(int(image_match.group(1)))
@@ -1808,6 +1888,20 @@ class BiblioHandler(BaseHTTPRequestHandler):
         try:
             if method in ("POST", "PUT", "PATCH", "DELETE"):
                 self.check_origin()
+            limits = {
+                ("POST", "/api/login"): (10, 900, "Слишком много попыток входа. Подожди 15 минут."),
+                ("POST", "/api/register"): (5, 3600, "Слишком много регистраций с этого подключения. Попробуй позже."),
+                ("POST", "/api/verify-email"): (12, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
+                ("POST", "/api/account/email-change"): (5, 3600, "Слишком много запросов на смену email. Попробуй позже."),
+                ("POST", "/api/account/email-change/verify"): (10, 600, "Слишком много попыток подтверждения. Подожди 10 минут."),
+            }
+            limit = limits.get((method, path))
+            if limit:
+                self.enforce_rate_limit(path, limit[0], limit[1], limit[2])
+            if method == "POST" and (
+                path == "/api/games/enter" or re.fullmatch(r"/api/games/\d+/join", path)
+            ):
+                self.enforce_rate_limit("game-join", 30, 600, "Слишком много попыток входа в игровые комнаты. Попробуй позже.")
             if MONGODB_URI:
                 db = get_mongo_database()
                 result, status, headers = self.dispatch_mongo_api(db, method, path, parsed_query)
