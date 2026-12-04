@@ -308,3 +308,175 @@ html[data-reader-font="sans"] .reader-chapter p {
 @media (max-width: 820px) {
   .reader-chapter { max-width: 100%; }
 }
+
+
+/* Biblio Reader — align with the live NOOK visual system */
+.reader-dialog {
+  --reader-paper: #15131d;
+  --reader-paper-deep: #1b1824;
+  --reader-ink: #f0ecf5;
+  --reader-muted: #aaa2b7;
+  --reader-green: #a78bfa;
+  --reader-green-2: #8d6cda;
+  --reader-gold: #b69aff;
+  --reader-line: #302c3b;
+  background: #15131d;
+  color: #f0ecf5;
+  border: 1px solid #383244;
+  box-shadow: 0 28px 100px #08070dcc;
+}
+.reader-head {
+  background: linear-gradient(115deg, #1b1824 0%, #17141f 100%);
+  border-bottom-color: #302c3b;
+}
+.reader-head .eyebrow { color: #c4b2f4; }
+.reader-head .eyebrow::before {
+  background: #a78bfa;
+  box-shadow: 0 0 0 4px #a78bfa22;
+}
+.reader-head h2 { color: #f4f0f7; }
+.reader-author { color: #aaa2b7; }
+.reader-settings-button {
+  color: #e8ddff;
+  background: #252033;
+  border-color: #514566;
+}
+.reader-settings-button:hover {
+  color: #fff;
+  background: #302740;
+  border-color: #a78bfa;
+}
+.reader-dialog > .dialog-close {
+  color: #f4f0f7;
+  background: #292437;
+  border-color: #514566;
+}
+.reader-dialog > .dialog-close:hover { background: #403453; }
+.reader-description {
+  color: #b7afc3;
+  border-bottom-color: #302c3b;
+}
+.reader-progress { color: #aaa2b7; }
+.reader-progress progress {
+  background: #302c3b;
+  accent-color: #a78bfa;
+}
+.reader-progress progress::-webkit-progress-bar { background: #302c3b; }
+.reader-progress progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #8d6cda, #b69aff);
+}
+.reader-progress progress::-moz-progress-bar { background: #a78bfa; }
+.reader-chapter-list {
+  background: #15131d;
+  scrollbar-color: #514566 transparent;
+  padding: 34px clamp(30px, 6vw, 84px) 48px;
+}
+.reader-chapter { max-width: 68ch; }
+.reader-chapter h3 {
+  color: #f4f0f7;
+  border-bottom-color: #393345;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+}
+.reader-chapter p {
+  max-width: 66ch;
+  color: #e7e1ed;
+  font-family: "Literata", "Georgia", serif;
+  font-size: clamp(18px, 1.45vw, 20px);
+  line-height: 1.95;
+  letter-spacing: .008em;
+  text-wrap: pretty;
+}
+.reader-bookmarks {
+  background: linear-gradient(165deg, #1d1a28, #17141f);
+  border-left-color: #302c3b;
+  color: #f4f0f7;
+}
+.reader-bookmarks__heading strong { color: #f4f0f7; }
+.reader-bookmarks__heading .button {
+  color: #17121f;
+  background: #b69aff;
+  border-color: #b69aff;
+}
+.reader-bookmarks__heading .button:hover { background: #c8b5ff; }
+.reader-bookmark-row {
+  background: #242031;
+  border-color: #3b334b;
+}
+.reader-bookmark-open { color: #eee8f8; }
+.reader-bookmark-note { color: #aaa2b7; }
+.reader-bookmark-remove { color: #c4b2f4; }
+.reader-bookmarks-empty { color: #aaa2b7; }
+.reader-completion-actions {
+  background: #191622;
+  border-top-color: #302c3b;
+}
+.reader-completion-actions .button {
+  color: #d9cafa;
+  background: #211d2c;
+  border-color: #514566;
+}
+.reader-completion-actions .button:hover {
+  color: #fff;
+  background: #302740;
+  border-color: #a78bfa;
+}
+.reader-navigation {
+  background: #1b1824;
+  border-top-color: #393345;
+}
+.reader-navigation .button {
+  color: #e8ddff;
+  background: #252033;
+  border-color: #514566;
+}
+.reader-navigation .button--primary {
+  color: #17121f;
+  background: #b69aff;
+  border-color: #b69aff;
+}
+.reader-navigation .button:hover {
+  color: #fff;
+  background: #403453;
+}
+.reader-navigation .button--primary:hover {
+  color: #17121f;
+  background: #c8b5ff;
+}
+.reader-navigation > span { color: #c4b9d4; }
+.reader-dialog :focus-visible {
+  outline-color: #b69aff;
+}
+html[data-reader-theme="sepia"] .reader-dialog {
+  --reader-paper: #f7f2e8;
+  --reader-ink: #302d35;
+  --reader-muted: #746d7c;
+  --reader-line: #e3dbea;
+  background: #f7f2e8;
+  color: #302d35;
+  border-color: #ded4e8;
+}
+html[data-reader-theme="sepia"] .reader-head,
+html[data-reader-theme="sepia"] .reader-bookmarks,
+html[data-reader-theme="sepia"] .reader-navigation {
+  background: #eee7f5;
+}
+html[data-reader-theme="sepia"] .reader-head h2,
+html[data-reader-theme="sepia"] .reader-chapter h3 { color: #302d35; }
+html[data-reader-theme="sepia"] .reader-chapter-list { background: #f7f2e8; }
+html[data-reader-theme="sepia"] .reader-chapter p { color: #393541; }
+html[data-reader-theme="sepia"] .reader-bookmarks__heading strong,
+html[data-reader-theme="sepia"] .reader-bookmark-open { color: #302d35; }
+html[data-reader-theme="sepia"] .reader-bookmark-row { background: #e7deef; }
+html[data-reader-theme="sepia"] .reader-navigation > span { color: #5d536b; }
+@media (max-width: 820px) {
+  .reader-chapter-list { padding: 25px 30px 35px; }
+  .reader-chapter p { max-width: 68ch; }
+}
+@media (max-width: 560px) {
+  .reader-chapter-list { padding: 20px 21px 30px; }
+  .reader-chapter p {
+    font-size: clamp(17px, 4.5vw, 19px);
+    line-height: 1.85;
+  }
+}
