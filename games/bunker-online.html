@@ -72,6 +72,61 @@ header { border-color:var(--line); background:#15131df0; }
  main { padding:24px 13px 50px; }
  .panel { border-radius:12px; }
 }
+
+/* BIBLIO NEO — bunker game component finish */
+:root { --bg:#f5f2fa; --surface:#fff; --surface2:#f8f5fd; --surface3:#f1ecfa; --line:#e7e1f1; --muted:#77718b; --text:#28233b; --acid:#7956d8; --amber:#6240bd; --red:#b94f70; --blue:#8c79bd; }
+body { color:var(--text)!important; background:radial-gradient(ellipse at 85% 0%,#eee8fb 0,transparent 36%),#f5f2fa!important; font-family:"DM Sans",Arial,sans-serif!important; }
+body:before { display:none; }
+header { height:72px; border:1px solid #e7e1f1!important; border-width:0 0 1px!important; padding:0 max(20px,calc((100% - 1320px)/2))!important; background:rgba(255,255,255,.88)!important; box-shadow:0 8px 28px rgba(52,38,91,.055); }
+.brand { color:#28233b!important; font:700 22px "Playfair Display",Georgia,serif!important; letter-spacing:.08em!important; }
+main { max-width:1240px!important; padding:34px 22px 70px!important; }
+.panel,.panel[style] { border:1px solid #e7e1f1!important; border-radius:22px!important; background:rgba(255,255,255,.92)!important; color:#28233b!important; box-shadow:0 14px 38px rgba(52,38,91,.07)!important; }
+.panel:before { display:none; }
+.panel h2,.panel h3,.game-title { color:#28233b!important; font-family:"Playfair Display",Georgia,serif!important; letter-spacing:0!important; }
+.eyebrow,.code,.brand b { color:#7956d8!important; }
+.hero h1 { color:#28233b!important; font-family:"Playfair Display",Georgia,serif!important; letter-spacing:-.04em!important; text-transform:none!important; }
+.hero h1 span { color:#7956d8!important; }
+.hero p,.sub { color:#77718b!important; }
+.field label { color:#655d79!important; font:600 11px "DM Sans",Arial,sans-serif!important; letter-spacing:.02em!important; }
+.field input,.field select,.chat-input,.field input[style],#joinCode {
+ border:1px solid #e7e1f1!important; border-radius:12px!important; background:#fff!important; color:#28233b!important; font:14px "DM Sans",Arial,sans-serif!important; padding:12px 14px!important;
+}
+.btn { border-radius:12px!important; font:700 12px "DM Sans",Arial,sans-serif!important; letter-spacing:.02em!important; text-transform:none!important; padding:12px 17px!important; }
+.primary { border:0!important; background:linear-gradient(135deg,#8e6ce5,#6e4dcc)!important; color:#fff!important; box-shadow:0 8px 20px rgba(111,77,204,.18); }
+.secondary { border:1px solid #e7e1f1!important; background:#f8f5fd!important; color:#4d4268!important; }
+.danger { border:1px solid #f0d6df!important; background:#fff2f5!important; color:#a43e60!important; }
+.rule,.mode,.metric,.alert,.pill,.player,.event-box,.timer-face,.chat-log,.vote,.vote-option,.card,.side-stack>* {
+ border:1px solid #e7e1f1!important; border-radius:14px!important; background:#fff!important; color:#28233b!important;
+}
+.mode { padding:10px 14px!important; }
+.mode.active,.vote.selected { border-color:#cbbcf0!important; background:#eee8fb!important; color:#6240bd!important; }
+.metric small,.rule small,.player-meta,.footer { color:#77718b!important; }
+.metric strong { color:#28233b!important; }
+.alert { border-left:3px solid #7956d8!important; background:#f8f5fd!important; }
+.pill { border-radius:999px!important; background:#f8f5fd!important; }
+.timer-face { color:#7956d8!important; background:#f8f5fd!important; }
+.player { box-shadow:0 8px 22px rgba(52,38,91,.045); }
+.player:hover { border-color:#cbbcf0!important; transform:translateY(-3px); }
+.avatar { border-radius:11px!important; background:#eee8fb!important; color:#6240bd!important; }
+.chat-log { background:#faf9fd!important; }
+.msg { color:#4d4561!important; background:#f3effa!important; border-radius:9px; padding:6px 8px; }
+.msg b,.msg.system { color:#7956d8!important; }
+.toast { border:1px solid #d9ccef!important; border-radius:14px!important; background:#28233b!important; color:#fff!important; box-shadow:0 14px 38px rgba(35,24,66,.18); }
+.footer { border-color:#e7e1f1!important; }
+#home,#lobby .panel,#game .panel { padding:clamp(18px,3vw,30px)!important; }
+#home>div[style],#lobby .panel>div,#game .game-head { gap:14px; }
+#lobbyPlayers { gap:12px!important; }
+:where(button,input,select,textarea):focus-visible { outline:3px solid #7956d83b!important; outline-offset:2px; }
+@media(max-width:760px) {
+ header { height:62px; padding:0 14px!important; }
+ main { padding:22px 14px 48px!important; }
+ .panel,.panel[style] { border-radius:17px!important; }
+ .hud { gap:8px!important; }
+ .players { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+ .btn { min-height:42px; }
+}
+@media(max-width:420px) { .players { grid-template-columns:1fr!important; } .top-right { gap:8px; } }
+
 </style></head>
 <body>
 <header><a class="brand" href="/" style="color:inherit;text-decoration:none">BIBLIO <b>//</b> BUNKER</a><div class="top-right"><span>ОНЛАЙН-РЕЖИМ</span><a href="/games" style="color:var(--acid)">К играм</a></div></header>
