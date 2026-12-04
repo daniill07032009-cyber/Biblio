@@ -5059,7 +5059,7 @@ function loadPageSpecificAssets(page) {
   if (/^\/games\/dnd(?:\/play)?\/?$/.test(path)) {
     const theme = document.createElement("link");
     theme.rel = "stylesheet";
-    theme.href = "/dnd-theme.css?v=9";
+    theme.href = "/dnd-theme.css?v=10";
     document.head.append(theme);
   }
   if (/^\/games\/chess(?:\/play)?\/?$/.test(path)) {
