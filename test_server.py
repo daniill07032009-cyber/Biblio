@@ -1917,6 +1917,17 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
         self.assertNotIn("base64", result["user"]["avatar_url"])
+        status, result = self.request(
+            "PATCH", "/api/account",
+            {
+                "display_name": user["display_name"],
+                "email": user["email"],
+                "bio": "Обновлённое описание",
+                "avatar_url": result["user"]["avatar_url"],
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
         with self.client.open(self.base_url + result["user"]["avatar_url"]) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Content-Type"), "image/png")
