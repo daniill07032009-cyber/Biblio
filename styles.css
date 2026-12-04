@@ -318,3 +318,38 @@ button:not(:disabled), [role="button"], a.button { cursor:pointer; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+
+/* Neo detail pass: reader, photo viewer, library, settings and achievements */
+.reader-dialog { background:#fbfaff; border-color:#e7e1f1; box-shadow:0 30px 100px rgba(35,24,66,.22); }
+.reader-head { background:rgba(255,255,255,.96); border-color:#e7e1f1; }
+.reader-head h2,.library-shelf__heading h2,.my-books-heading,.library-book__copy h3,
+.settings-card h2,.settings-card h3,.admin-panel-section h2 { color:#28233b; }
+.reader-description { color:#38334b; font-family:"DM Sans",Arial,sans-serif; font-size:18px; line-height:1.95; letter-spacing:.005em; }
+.reader-progress { background:#f2eef9; border-color:#e7e1f1; color:#77718b; }
+.reader-chapter-list { background:#f8f5fd; border-color:#e7e1f1; }
+.reader-chapter-list button { border-radius:10px; color:#655d79; }
+.reader-chapter-list button[aria-current=true],.reader-chapter-list button:hover { background:#eee8fb; color:#6240bd; }
+.reader-navigation,.reader-completion-actions { background:#fff; border-color:#e7e1f1; }
+.reader-navigation button,.reader-completion-actions button,.library-book__actions button {
+ border:1px solid #e3dcf0; border-radius:12px; background:#f8f5fd; color:#6240bd;
+}
+.reader-navigation button:hover,.reader-completion-actions button:hover,.library-book__actions button:hover {
+ border-color:#cbbcf0; background:#eee8fb;
+}
+.photographers-photo-view__visual { background:linear-gradient(145deg,#f8f5fd,#eee8fb); border:1px solid #e7e1f1; }
+.photographers-photo-view__side,.photographers-workspace,.settings-card,.library-shelf,
+.achievements-overview,.achievements-category { border-color:#e7e1f1; border-radius:20px; background:#fff; box-shadow:0 12px 32px rgba(52,38,91,.06); }
+.profile-summary { border-color:#e7e1f1; border-radius:17px; background:linear-gradient(120deg,#f5f1fc,#fbfaff); }
+.achievements-overview__points { color:#7956d8; }
+.achievement-unlock-dialog { border-color:#e7e1f1; border-radius:24px; }
+.achievement-unlock-dialog__spark { border-color:#d9ccef; border-radius:24px; background:linear-gradient(145deg,#eee8fb,#faf8fe); color:#7956d8; }
+.achievement-unlock-dialog h2 { color:#28233b; }
+:where(.reader-dialog,.book-details-dialog,.auth-dialog,.email-verification-dialog,.confirm-dialog,
+.chapter-editor-dialog,.profile-dialog,.author-dialog,.report-dialog,.password-dialog,
+.achievement-unlock-dialog) :where(input,select,textarea) { min-height:42px; }
+@media(max-width:760px) {
+ .reader-description { font-size:17px; line-height:1.85; }
+ .photographers-photo-view__visual { min-height:32vh; }
+ .photographers-photo-view__side,.settings-card,.library-shelf,.achievements-category { border-radius:16px; }
+}
