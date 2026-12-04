@@ -1080,3 +1080,36 @@ html[data-reader-theme="dark"] .reader-dialog { color-scheme: dark; }
   }
   .reader-dialog .reader-navigation > span { min-width: 36px; }
 }
+
+
+/* Keep chapter navigation controls exactly symmetrical. */
+#reader-dialog > .reader-navigation > #previous-chapter,
+#reader-dialog > .reader-navigation > #next-chapter {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  justify-self: center !important;
+  width: 210px !important;
+  min-width: 210px !important;
+  max-width: 210px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  max-height: 48px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+}
+@media (max-width: 560px) {
+  #reader-dialog > .reader-navigation > #previous-chapter,
+  #reader-dialog > .reader-navigation > #next-chapter {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+    padding: 0 7px !important;
+  }
+}
