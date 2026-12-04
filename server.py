@@ -1353,6 +1353,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             limit = limits.get((method, path))
             if limit:
                 self.enforce_rate_limit(path, limit[0], limit[1], limit[2])
+            if method == "POST" and (
+                path == "/api/games/enter" or re.fullmatch(r"/api/games/\d+/join", path)
+            ):
+                self.enforce_rate_limit("game-join", 30, 600, "Слишком много попыток входа в игровые комнаты. Попробуй позже.")
             if MONGODB_URI:
                 db = get_mongo_database()
                 result, status, headers = self.dispatch_mongo_api(db, method, path, parsed_query)
@@ -2036,14 +2040,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
             self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
+            password_hash = password_digest(password)
             if db.users.find_one({"email": email}, {"_id": 1}):
-                raise APIError(HTTPStatus.CONFLICT, "Аккаунт с такой почтой уже существует.")
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось завершить регистрацию. Проверь данные или попробуй войти.")
             if not email_verification_enabled():
                 user = {
                     "id": next_mongo_id(db, "users"),
                     "email": email,
                     "display_name": display_name,
-                    "password_hash": password_digest(password),
+                    "password_hash": password_hash,
                     "created_at": utc_timestamp(),
                 }
                 db.users.insert_one(user)
@@ -2055,7 +2060,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             code = f"{secrets.randbelow(1_000_000):06d}"
             code_hash = email_code_hash(email, code)
             db.pending_email_verifications.replace_one({"email": email}, {
-                "email": email, "display_name": display_name, "password_hash": password_digest(password),
+                "email": email, "display_name": display_name, "password_hash": password_hash,
                 "code_hash": code_hash, "expires_at": int(time.time()) + EMAIL_CODE_TTL,
                 "attempts": 0, "created_at": int(time.time()),
             }, upsert=True)
@@ -2766,11 +2771,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if access == "public":
                     new_code = ""
                 elif requested:
-                    if not re.fullmatch(r"[A-Z0-9-]{4,32}", requested):
+                    if not re.fullmatch(r"[A-Z0-9-]{8,32}", requested):
                         raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(16).upper()}-{game_id}"
+                    new_code = secrets.token_hex(16).upper()
                 db.games.update_one({"id": game_id}, {"$set": {"join_code": new_code, "updated_at": utc_timestamp()}})
                 refreshed = db.games.find_one({"id": game_id})
                 return {"game": game_record_row(refreshed, user_id=user["id"])}, HTTPStatus.OK, []
@@ -3517,12 +3522,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
             self.enforce_rate_limit("register-email:" + email, 3, 3600, "Для этого адреса уже запрашивали слишком много кодов. Попробуй позже.")
             display_name = self.valid_text(data.get("display_name"), "Имя", 1, 60)
             password = self.valid_password(data.get("password"))
+            password_hash = password_digest(password)
             if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
-                raise APIError(HTTPStatus.CONFLICT, "Аккаунт с такой почтой уже существует.")
+                raise APIError(HTTPStatus.CONFLICT, "Не удалось завершить регистрацию. Проверь данные или попробуй войти.")
             if not email_verification_enabled():
                 cursor = db.execute(
                     "INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)",
-                    (email, display_name, password_digest(password)),
+                    (email, display_name, password_hash),
                 )
                 user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
                 headers = self.create_session(db, user["id"])
@@ -3534,7 +3540,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.execute(
                 "INSERT OR REPLACE INTO pending_email_verifications "
                 "(email, display_name, password_hash, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
-                (email, display_name, password_digest(password), email_code_hash(email, code),
+                (email, display_name, password_hash, email_code_hash(email, code),
                  int(time.time()) + EMAIL_CODE_TTL, int(time.time())),
             )
             send_verification_email(email, display_name, code)
@@ -4225,11 +4231,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if access == "public":
                     new_code = ""
                 elif requested:
-                    if not re.fullmatch(r"[A-Z0-9-]{4,32}", requested):
+                    if not re.fullmatch(r"[A-Z0-9-]{8,32}", requested):
                         raise APIError(HTTPStatus.BAD_REQUEST, "Код доступа должен содержать 4–32 символа из латиницы, цифр и тире.")
                     new_code = requested
                 else:
-                    new_code = f"{secrets.token_hex(16).upper()}-{game_id}"
+                    new_code = secrets.token_hex(16).upper()
                 db.execute(
                     "UPDATE games SET join_code = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
                     (new_code, game_id),
