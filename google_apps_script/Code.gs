@@ -45,14 +45,32 @@ function doPost(e) {
       return jsonResponse({ accepted: false, error: 'invalid_request' });
     }
 
-    MailApp.sendEmail({
-      to: recipient,
-      subject: subject,
-      body: textBody,
-      htmlBody: htmlBody,
-      name: 'Biblio'
-    });
-    return jsonResponse({ accepted: true });
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(5000)) {
+      return jsonResponse({ accepted: false, error: 'busy' });
+    }
+    try {
+      const properties = PropertiesService.getScriptProperties();
+      const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      const counterKey = 'BIBLIO_MAIL_COUNT_' + day;
+      const sentToday = Number(properties.getProperty(counterKey) || '0');
+      const remainingQuota = MailApp.getRemainingDailyQuota();
+      // Keep a reserve for account notifications and other Apps Script mail.
+      if (sentToday >= 40 || remainingQuota < 10) {
+        return jsonResponse({ accepted: false, error: 'daily_limit' });
+      }
+      properties.setProperty(counterKey, String(sentToday + 1));
+      MailApp.sendEmail({
+        to: recipient,
+        subject: subject,
+        body: textBody,
+        htmlBody: htmlBody,
+        name: 'Biblio'
+      });
+      return jsonResponse({ accepted: true });
+    } finally {
+      lock.releaseLock();
+    }
   } catch (error) {
     console.error('Biblio mail relay failed: ' + error.name);
     return jsonResponse({ accepted: false, error: 'send_failed' });
