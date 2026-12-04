@@ -15,7 +15,7 @@ import chess
 
 
 START_FEN = chess.STARTING_FEN
-ROOM_CODE_RE = re.compile(r"^[A-Z0-9]{6}$")
+ROOM_CODE_RE = re.compile(r"^[A-Z0-9]{6,16}$")
 TIME_CONTROLS = {"3+2": (180000, 2000), "5+0": (300000, 0), "10+0": (600000, 0), "15+10": (900000, 10000)}
 
 _ROOM_CONDITION = Condition()
