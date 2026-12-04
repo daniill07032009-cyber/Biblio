@@ -249,3 +249,22 @@ html[data-reader-theme="site"] .reader-chapter-list { background: var(--paper, #
 .reader-dialog .reader-chapter p { color: var(--reader-ink); }
 .reading-preview[data-reader-theme="site"] { background: var(--paper, #15131d); color: var(--ink, #f0ecf5); border-color: var(--line, #302c3b); }
 html[data-theme="dark"] .reading-preview[data-reader-theme="site"] { color-scheme: dark; }
+
+/* Keep both chapter-navigation labels typographically identical. */
+.reader-dialog .reader-navigation #previous-chapter,
+.reader-dialog .reader-navigation #next-chapter {
+  box-sizing: border-box;
+  font-family: var(--sans, Arial, sans-serif) !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 650 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+@media (max-width: 560px) {
+  .reader-dialog .reader-navigation #previous-chapter,
+  .reader-dialog .reader-navigation #next-chapter {
+    font-size: 10px !important;
+  }
+}
