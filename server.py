@@ -2102,7 +2102,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 authors.append({
                     "id": person["id"],
                     "display_name": person.get("display_name", ""),
-                    "avatar_url": person.get("avatar_url", ""),
+                    "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                     "bio": person.get("bio", ""),
                     "book_count": item["book_count"],
                     "author_names": sorted({
@@ -2229,7 +2229,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "id": user_id,
                     "display_name": person["display_name"],
                     "bio": person.get("bio", ""),
-                    "avatar_url": person.get("avatar_url", ""),
+                    "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                     "followers_count": followers_counts.get(user_id, 0),
                     "following_count": following_counts.get(user_id, 0),
                     "is_following": user_id in followed_ids,
@@ -2294,7 +2294,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                             "id": person["id"],
                             "display_name": person["display_name"],
                             "bio": person.get("bio", ""),
-                            "avatar_url": person.get("avatar_url", ""),
+                            "avatar_url": avatar_public_url(person["id"], person.get("avatar_url", "")),
                             "followed_at": edge.get("created_at", ""),
                         })
                 return {"users": users, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
