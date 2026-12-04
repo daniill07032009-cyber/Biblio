@@ -1,4 +1,5 @@
 name: Biblio CI
+# Security and account-deletion regression coverage
 
 on:
   push:
