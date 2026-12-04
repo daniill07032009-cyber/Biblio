@@ -1043,6 +1043,7 @@ function renderReaderChapter() {
   content.style.containIntrinsicSize = "auto 800px";
   section.append(title, content);
   chapterList.replaceChildren(section);
+  document.querySelector(".reader-chapter-list")?.scrollTo({ top: 0, behavior: "auto" });
 
   const chapterCount = chapters.length;
   document.querySelector("#reader-progress-label").textContent =
