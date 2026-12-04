@@ -2353,7 +2353,7 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 201)
             photo_id = photo["photo"]["id"]
             db = server.get_mongo_database()
-            for index, collection in enumerate(("game_participants", "game_characters", "game_sessions", "xp_history")):
+            for index, collection in enumerate(("game_characters", "game_sessions", "xp_history")):
                 db[collection].insert_one({"id": 999000000 + index, "game_id": game_id, "user_id": user["id"]})
             db.game_catalog_ratings.insert_one({"user_id": user["id"], "game_slug": "dnd"})
             for collection in ("photographer_likes", "photographer_favorites", "photographer_comments"):
