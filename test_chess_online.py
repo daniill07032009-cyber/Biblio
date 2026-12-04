@@ -18,6 +18,7 @@ class ChessTwoPlayerIntegrationTests(unittest.TestCase):
     """Exercise the real HTTP API with two isolated Biblio sessions."""
 
     def setUp(self):
+        server._RATE_LIMITS.clear()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.previous_db_path = server.DATABASE_PATH
         self.previous_mongo_uri = server.MONGODB_URI
