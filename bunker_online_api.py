@@ -211,7 +211,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     if len(parts) < 4 or parts[:2] != ["api", "bunker"] or parts[2] != "rooms":
         raise api_error(HTTPStatus.NOT_FOUND, "Маршрут игры не найден.")
     code = parts[3].upper()
-    if not 6 <= len(code) <= 16 or any(character not in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" for character in code):
+    if not 6 <= len(code) <= 16 or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" for character in code):
         raise api_error(HTTPStatus.BAD_REQUEST, "Некорректный код комнаты.")
     room = db.bunker_rooms.find_one({"code": code})
     if room is None:
