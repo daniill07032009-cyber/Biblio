@@ -1,5 +1,7 @@
+import base64
 import http.cookiejar
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -16,6 +18,7 @@ import mongomock
 
 class BiblioServerTests(unittest.TestCase):
     def setUp(self):
+        server._RATE_LIMITS.clear()
         self.temp_dir = tempfile.TemporaryDirectory()
         server.DATABASE_PATH = Path(self.temp_dir.name) / "test.sqlite3"
         server.initialize_db()
@@ -1880,6 +1883,142 @@ class BiblioServerTests(unittest.TestCase):
                 self.client.open(self.base_url + path)
             self.assertEqual(error.exception.code, 404)
             error.exception.close()
+
+
+    def test_private_game_rooms_use_strong_access_codes(self):
+        self.register()
+        status, result = self.request(
+            "POST", "/api/games",
+            {"name": "Закрытая комната", "access": "private", "join_code": "1234"},
+        )
+        self.assertEqual(status, 400)
+
+        status, result = self.request(
+            "POST", "/api/games",
+            {"name": "Закрытая комната", "access": "private"},
+        )
+        self.assertEqual(status, 201)
+        code = result["game"]["join_code"]
+        self.assertEqual(len(code), 32)
+        self.assertRegex(code, r"^[A-F0-9]{32}$")
+
+    def test_avatar_is_returned_as_image_endpoint_not_base64(self):
+        user = self.register()
+        avatar = "data:image/png;base64," + base64.b64encode(b"test-avatar").decode("ascii")
+        status, result = self.request(
+            "PATCH", "/api/account",
+            {
+                "display_name": user["display_name"],
+                "email": user["email"],
+                "bio": "",
+                "avatar_url": avatar,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
+        self.assertNotIn("base64", result["user"]["avatar_url"])
+        with self.client.open(self.base_url + result["user"]["avatar_url"]) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/png")
+            self.assertEqual(response.read(), b"test-avatar")
+
+    def test_account_deletion_removes_photographer_images(self):
+        self.register()
+        status, result = self.request(
+            "POST", "/api/photographers/photos",
+            {
+                "title": "Тестовый кадр",
+                "description": "Фото для проверки удаления аккаунта",
+                "category": "Тест",
+                "tags": [],
+                "image_data": "data:image/png;base64,YWJj",
+            },
+        )
+        self.assertEqual(status, 201)
+        photo_id = result["photo"]["id"]
+        status, result = self.request(
+            "DELETE", "/api/account",
+            {"current_password": "secure-pass-123"},
+        )
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/image")
+        self.assertEqual(status, 404)
+
+    def test_email_change_requires_code_sent_to_new_address(self):
+        with patch.dict(os.environ, {"BIBLIO_EMAIL_VERIFICATION": ""}, clear=False):
+            user = self.register("old-address@example.com")
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "s" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"email": email, "code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/account/email-change",
+                {"email": "new-address@example.com", "current_password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(sent["email"], "new-address@example.com")
+            status, result = self.request(
+                "POST", "/api/account/email-change/verify",
+                {"code": sent["code"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "new-address@example.com")
+            status, result = self.request("GET", "/api/me")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "new-address@example.com")
+
+    def test_email_verification_attempts_are_capped(self):
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "v" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/register",
+                {"email": "verify-limit@example.com", "display_name": "Проверка", "password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            for attempt in range(server.EMAIL_CODE_MAX_ATTEMPTS):
+                status, _ = self.request(
+                    "POST", "/api/verify-email",
+                    {"email": "verify-limit@example.com", "code": "000000"},
+                )
+                self.assertEqual(status, 401)
+            status, result = self.request(
+                "POST", "/api/verify-email",
+                {"email": "verify-limit@example.com", "code": sent["code"]},
+            )
+            self.assertEqual(status, 429)
+
+    def test_head_requests_return_headers_without_response_body(self):
+        for path in ("/", "/health"):
+            request = Request(self.base_url + path, method="HEAD")
+            with self.subTest(path=path), self.client.open(request) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"")
+                self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+                self.assertTrue(response.headers.get("Content-Security-Policy"))
+
+    def test_login_attempts_are_rate_limited(self):
+        for _ in range(10):
+            status, _ = self.request(
+                "POST", "/api/login",
+                {"email": "missing@example.com", "password": "wrong-password"},
+            )
+            self.assertEqual(status, 401)
+        status, result = self.request(
+            "POST", "/api/login",
+            {"email": "missing@example.com", "password": "wrong-password"},
+        )
+        self.assertEqual(status, 429)
+
 
 
 if __name__ == "__main__":
