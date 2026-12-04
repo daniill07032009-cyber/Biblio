@@ -41,6 +41,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         return one("photographer_profiles",{"user_id":uid},"SELECT * FROM photographer_profiles WHERE user_id=?",(uid,))
     def person(uid):
         return one("users",{"id":uid},"SELECT id,display_name,avatar_url FROM users WHERE id=?",(uid,))
+    def avatar_url_for(uid, value):
+        return f"/api/users/{int(uid)}/avatar" if isinstance(value, str) and value.startswith("data:image/") else (value or "")
     def photos(uid, images=True):
         if mongo:
             rows=list(db.photographer_photos.find(
@@ -65,7 +67,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
     def public(p,u):
         u = dict(u)
         pc,fc=counts(u["id"])
-        return {"user_id":u["id"],"display_name":u.get("display_name",""),"avatar_url":u.get("avatar_url",""),"bio":p.get("bio",""),"specialty":p.get("specialty",""),"location":p.get("location",""),"website":p.get("website",""),"photo_count":pc,"follower_count":fc,"is_following":following(u["id"])}
+        return {"user_id":u["id"],"display_name":u.get("display_name",""),"avatar_url":avatar_url_for(u["id"],u.get("avatar_url","")),"bio":p.get("bio",""),"specialty":p.get("specialty",""),"location":p.get("location",""),"website":p.get("website",""),"photo_count":pc,"follower_count":fc,"is_following":following(u["id"])}
     def clean(v,label,n,required=False):
         v=v.strip() if isinstance(v,str) else ""
         if required and not v: raise error(HTTPStatus.BAD_REQUEST,"Укажи "+label.lower()+".")
@@ -148,7 +150,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
                 author=authors.get(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
-                photo["avatar_url"]=author.get("avatar_url","")
+                photo["avatar_url"]=avatar_url_for(photo["user_id"],author.get("avatar_url",""))
                 photo["specialty"]=(profiles.get(photo["user_id"]) or {}).get("specialty","")
                 photo["like_count"]=like_counts.get(photo["id"],0)
                 photo["favorite_count"]=favorite_counts.get(photo["id"],0)
@@ -186,6 +188,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for row in rows:
                 photo=dict(row)
+                photo["avatar_url"]=avatar_url_for(photo["user_id"],photo.get("avatar_url",""))
                 photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
                 photo["is_liked"]=bool(photo["is_liked"])
@@ -228,7 +231,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 if not u: continue
                 result.append({
                     "user_id":u["id"],"display_name":u.get("display_name",""),
-                    "avatar_url":u.get("avatar_url",""),"bio":p.get("bio",""),
+                    "avatar_url":avatar_url_for(u["id"],u.get("avatar_url","")),"bio":p.get("bio",""),
                     "specialty":p.get("specialty",""),"location":p.get("location",""),
                     "website":p.get("website",""),"photo_count":photo_counts.get(u["id"],0),
                     "follower_count":follower_counts.get(u["id"],0),
@@ -247,7 +250,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             ).fetchall()
             result=[{
                 "user_id":x["user_id"],"display_name":x["display_name"] or "",
-                "avatar_url":x["avatar_url"] or "","bio":x["bio"] or "",
+                "avatar_url":avatar_url_for(x["user_id"],x["avatar_url"] or ""),"bio":x["bio"] or "",
                 "specialty":x["specialty"] or "","location":x["location"] or "",
                 "website":x["website"] or "","photo_count":x["photo_count"],
                 "follower_count":x["follower_count"],"is_following":bool(x["is_following"])
@@ -369,14 +372,16 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
         if action=="comments" and method=="GET":
             if mongo:
                 items=list(db.photographer_comments.find({"photo_id":pid}).sort("created_at",1).limit(100))
-                for x in items:x.pop("_id",None);u2=person(x["user_id"]) or {};x["display_name"]=u2.get("display_name","Участник");x["avatar_url"]=u2.get("avatar_url","")
-            else:items=[dict(x) for x in db.execute("SELECT c.*,u.display_name,u.avatar_url FROM photographer_comments c JOIN users u ON u.id=c.user_id WHERE photo_id=? ORDER BY created_at LIMIT 100",(pid,)).fetchall()]
+                for x in items:x.pop("_id",None);u2=person(x["user_id"]) or {};x["display_name"]=u2.get("display_name","Участник");x["avatar_url"]=avatar_url_for(x["user_id"],u2.get("avatar_url",""))
+            else:
+                items=[dict(x) for x in db.execute("SELECT c.*,u.display_name,u.avatar_url FROM photographer_comments c JOIN users u ON u.id=c.user_id WHERE photo_id=? ORDER BY created_at LIMIT 100",(pid,)).fetchall()]
+                for item in items: item["avatar_url"]=avatar_url_for(item["user_id"],item.get("avatar_url",""))
             return {"comments":items},HTTPStatus.OK,[]
         if action=="comments" and method=="POST":
             body=clean(h.read_json().get("body"),"Комментарий",1000,True); t=now(); cid=next_id(db,"photographer_comments") if mongo else None
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
-            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
+            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":avatar_url_for(u["id"],u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)/album",path)
     if m and method=="POST":
         u=auth(); pid=int(m.group(1)); d=h.read_json(); aid=d.get("album_id")
