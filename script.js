@@ -30,7 +30,7 @@ const chapterEditorDialog = document.querySelector("#chapter-editor-dialog");
 const chapterEditorForm = document.querySelector("#chapter-editor-form");
 
 const DEFAULT_READING_SETTINGS = {
-  theme: "light",
+  theme: "site",
   font: "serif",
   font_size: 19,
   line_height: 1.8,
@@ -1080,7 +1080,7 @@ async function refreshReaderBookmarks() {
       open.addEventListener("click", () => {
         activeReaderChapter = bookmark.chapter;
         renderReaderChapter();
-        document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+        document.querySelector("#reader-chapters").scrollTo({ top: 0, behavior: "smooth" });
       });
       row.append(open);
       if (bookmark.note) row.append(createElement("span", "reader-bookmark-note", bookmark.note));
@@ -1155,7 +1155,7 @@ function readAppearance() {
   const legacy = readStoredObject("biblio-appearance");
   const storedReading = readStoredObject("biblio-reading-settings");
   readingSettings = {
-    theme: ["light", "sepia", "dark"].includes(storedReading.theme || legacy.theme)
+    theme: ["site", "light", "sepia", "dark"].includes(storedReading.theme || legacy.theme)
       ? storedReading.theme || legacy.theme
       : DEFAULT_READING_SETTINGS.theme,
     font: ["serif", "sans"].includes(storedReading.font) ? storedReading.font : DEFAULT_READING_SETTINGS.font,
@@ -1211,6 +1211,7 @@ function applyReadingSettings() {
 function applyReadingPreview(settings) {
   const preview = document.querySelector("#reading-preview");
   preview.dataset.readerTheme = settings.theme;
+  preview.dataset.siteTheme = siteSettings.theme;
   preview.dataset.readerFont = settings.font;
   preview.dataset.readerWidth = settings.width;
   preview.style.setProperty("--preview-font-size", `${settings.font_size}px`);
@@ -4242,13 +4243,13 @@ document.querySelector("#previous-chapter").addEventListener("click", () => {
   if (activeReaderChapter === 0) return;
   activeReaderChapter -= 1;
   renderReaderChapter();
-  document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelector("#reader-chapters").scrollTo({ top: 0, behavior: "smooth" });
 });
 document.querySelector("#next-chapter").addEventListener("click", () => {
   if (!activeReaderBook || activeReaderChapter >= activeReaderBook.chapters.length - 1) return;
   activeReaderChapter += 1;
   renderReaderChapter();
-  document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelector("#reader-chapters").scrollTo({ top: 0, behavior: "smooth" });
 });
 document.querySelector("#reader-add-bookmark").addEventListener("click", async () => {
   if (!activeReaderBook) return;

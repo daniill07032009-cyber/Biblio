@@ -3905,3 +3905,10 @@ body:has(#book-details-dialog[open]) {
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
 }
+
+/* Reader settings preview follows the selected site palette. */
+.reading-preview[data-reader-theme="site"] {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
