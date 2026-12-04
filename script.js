@@ -4707,24 +4707,52 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
   event.preventDefault();
   const form = event.currentTarget;
   const formData = new FormData(form);
+  const requestedEmail = String(formData.get("email") || "").trim().toLowerCase();
+  const changingEmail = requestedEmail !== String(currentUser.email || "").toLowerCase();
   try {
     const result = await api("/api/account", {
       method: "PATCH",
       body: JSON.stringify({
         display_name: formData.get("display_name"),
-        email: formData.get("email"),
+        email: currentUser.email,
         bio: formData.get("bio"),
         avatar_url: pendingAvatarData === null ? (currentUser.avatar_url || "") : pendingAvatarData,
-        current_password: formData.get("current_password"),
       }),
     });
     currentUser = result.user;
     pendingAvatarData = null;
     form.elements.avatar_file.value = "";
+    updateAccountUI();
+
+    if (changingEmail) {
+      await api("/api/account/email-change", {
+        method: "POST",
+        body: JSON.stringify({
+          email: requestedEmail,
+          current_password: formData.get("current_password"),
+        }),
+      });
+      const code = window.prompt("Мы отправили код на новый адрес. Введи шестизначный код из письма:");
+      if (!code) {
+        form.elements.email.value = currentUser.email;
+        form.elements.current_password.value = "";
+        showToast("Профиль сохранён. Email не изменён: подтверждение отменено.");
+        return;
+      }
+      const verified = await api("/api/account/email-change/verify", {
+        method: "POST",
+        body: JSON.stringify({ code: String(code).trim() }),
+      });
+      currentUser = verified.user;
+    }
+
+    form.elements.email.value = currentUser.email;
     form.elements.current_password.value = "";
     updateAccountUI();
-    showToast("Настройки аккаунта сохранены");
+    showToast(changingEmail ? "Email подтверждён, настройки сохранены" : "Настройки аккаунта сохранены");
   } catch (error) {
+    form.elements.email.value = currentUser.email;
+    form.elements.current_password.value = "";
     showToast(error.message);
   }
 });
