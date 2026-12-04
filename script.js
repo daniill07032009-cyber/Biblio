@@ -2098,7 +2098,9 @@ function createGameRoomForm() {
   const codeInput = createElement("input");
   codeInput.name = "join_code";
   codeInput.maxLength = 32;
-  codeInput.placeholder = "Придумай свой или оставь пустым";
+  codeInput.minLength = 8;
+  codeInput.pattern = "[A-Za-z0-9-]{8,32}";
+  codeInput.placeholder = "8–32 символа или оставь пустым";
   codeInput.autocomplete = "off";
   codeLabel.append(codeInput);
 
