@@ -982,3 +982,101 @@ html[data-reader-theme="dark"] .reader-dialog { color-scheme: dark; }
   }
   #reader-dialog > .reader-navigation > #reader-chapter-count { min-width: 40px !important; font-size: 10px !important; }
 }
+
+/* Final control sizing: consistent, readable and comfortable hit areas. */
+.reader-dialog > .dialog-close,
+.reader-dialog .reader-settings-button {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+}
+.reader-dialog .reader-bookmarks__heading .button,
+.reader-dialog .reader-completion-actions .button,
+.reader-dialog .reader-navigation .button {
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 0 16px;
+  font-size: 13px !important;
+  line-height: 1.25 !important;
+}
+.reader-dialog .reader-bookmark-open,
+.reader-dialog .reader-bookmark-remove {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.reader-dialog .reader-bookmark-open {
+  justify-content: flex-start;
+  text-align: left;
+}
+.reader-dialog .reader-bookmark-remove {
+  min-width: 44px;
+  border-radius: 9px;
+}
+.reader-dialog .reader-completion-actions {
+  align-items: center;
+  gap: 10px;
+}
+.reader-dialog .reader-navigation {
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: 12px;
+}
+.reader-dialog .reader-navigation .button {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  white-space: normal;
+}
+.reader-dialog .reader-navigation > span {
+  min-width: 54px;
+  font-size: 12px;
+}
+@media (max-width: 820px) {
+  .reader-dialog .reader-bookmarks__heading .button,
+  .reader-dialog .reader-completion-actions .button,
+  .reader-dialog .reader-navigation .button {
+    min-height: 46px;
+  }
+}
+@media (max-width: 560px) {
+  .reader-dialog > .dialog-close,
+  .reader-dialog .reader-settings-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .reader-dialog .reader-bookmarks__heading .button,
+  .reader-dialog .reader-completion-actions .button {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 12px !important;
+  }
+  .reader-dialog .reader-bookmark-open,
+  .reader-dialog .reader-bookmark-remove {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .reader-dialog .reader-navigation {
+    gap: 7px;
+    padding-inline: 12px;
+  }
+  .reader-dialog .reader-navigation .button {
+    min-height: 48px;
+    padding: 7px 8px;
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+  }
+  .reader-dialog .reader-navigation > span {
+    min-width: 42px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .reader-dialog .reader-navigation { gap: 5px; }
+  .reader-dialog .reader-navigation .button {
+    padding-inline: 5px;
+    font-size: 10px !important;
+  }
+  .reader-dialog .reader-navigation > span { min-width: 36px; }
+}
