@@ -821,3 +821,164 @@ html[data-reader-theme="dark"] .reader-dialog { color-scheme: dark; }
   }
   #reader-dialog > .reader-navigation > #reader-chapter-count { min-width: 42px !important; font-size: 10px !important; }
 }
+
+
+/* Final reader layout: reset legacy dialog geometry and keep the reading column usable. */
+#reader-dialog {
+  position: fixed !important;
+  inset: 50% auto auto 50% !important;
+  display: none;
+  box-sizing: border-box !important;
+  width: min(1120px, calc(100vw - 40px)) !important;
+  height: min(900px, calc(100dvh - 40px)) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: translate(-50%, -50%) !important;
+  overflow: hidden !important;
+  grid-template-columns: minmax(0, 1fr) 260px !important;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto !important;
+  grid-template-areas: none !important;
+  gap: 0 !important;
+  background: var(--reader-paper, var(--paper)) !important;
+  color: var(--reader-ink, var(--ink)) !important;
+}
+#reader-dialog[open] { display: grid !important; }
+#reader-dialog > .reader-head {
+  grid-column: 1 / -1 !important; grid-row: 1 !important;
+  min-height: 104px !important; padding: 22px 78px 18px 34px !important;
+}
+#reader-dialog > .reader-description {
+  grid-column: 1 / -1 !important; grid-row: 2 !important;
+  max-height: 88px !important; overflow: auto !important;
+  margin: 0 !important; padding: 10px 34px !important;
+}
+#reader-dialog > .reader-progress {
+  grid-column: 1 / -1 !important; grid-row: 3 !important;
+  margin: 0 !important; padding: 10px 34px !important;
+}
+#reader-dialog > .reader-chapter-list {
+  grid-column: 1 !important; grid-row: 4 !important;
+  width: auto !important; min-width: 0 !important; min-height: 0 !important;
+  max-height: none !important; margin: 0 !important;
+  padding: 34px clamp(28px, 5vw, 68px) 48px !important;
+  overflow-x: hidden !important; overflow-y: auto !important;
+  background: var(--reader-paper, var(--paper)) !important;
+}
+#reader-dialog .reader-chapter {
+  width: 100% !important; max-width: min(100%, 760px) !important;
+  margin: 0 auto !important; padding: 0 0 28px !important;
+}
+#reader-dialog .reader-chapter h3 {
+  margin: 0 0 28px !important; padding: 0 0 18px !important;
+  font-size: clamp(25px, 2.5vw, 34px) !important;
+  line-height: 1.25 !important;
+}
+#reader-dialog .reader-chapter p {
+  width: 100% !important; max-width: 68ch !important;
+  margin: 0 auto !important; padding: 0 !important;
+  color: var(--reader-ink, var(--ink)) !important;
+  font-size: clamp(18px, var(--reader-font-size, 20px), 27px) !important;
+  line-height: clamp(1.65, var(--reader-line-height, 1.85), 2.05) !important;
+  letter-spacing: .005em !important; word-break: normal !important;
+  overflow-wrap: break-word !important; hyphens: auto !important;
+}
+#reader-dialog > .reader-bookmarks {
+  grid-column: 2 !important; grid-row: 4 / span 2 !important;
+  min-width: 0 !important; min-height: 0 !important; max-height: none !important;
+  margin: 0 !important; padding: 20px 15px !important;
+  overflow: hidden !important; border: 0 !important;
+  border-left: 1px solid var(--reader-line) !important;
+}
+#reader-dialog .reader-bookmarks__heading {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) !important;
+  align-items: start !important; gap: 12px !important;
+}
+#reader-dialog .reader-bookmarks__heading > .button {
+  width: 100% !important; min-height: 40px !important;
+}
+#reader-dialog > .reader-completion-actions {
+  grid-column: 1 !important; grid-row: 5 !important;
+  min-height: 58px !important; margin: 0 !important;
+  padding: 10px clamp(28px, 5vw, 68px) !important;
+}
+#reader-dialog > .reader-navigation {
+  grid-column: 1 / -1 !important; grid-row: 6 !important;
+  display: grid !important; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+  align-items: center !important; gap: 14px !important;
+  min-height: 66px !important; margin: 0 !important;
+  padding: 10px 24px !important;
+}
+#reader-dialog > .reader-navigation > #previous-chapter,
+#reader-dialog > .reader-navigation > #next-chapter {
+  width: 100% !important; max-width: 210px !important; min-width: 0 !important;
+  min-height: 42px !important; margin: 0 !important;
+  font: 650 12px/1.1 var(--sans, Arial, sans-serif) !important;
+  white-space: nowrap !important;
+}
+#reader-dialog > .reader-navigation > #previous-chapter { justify-self: start !important; }
+#reader-dialog > .reader-navigation > #next-chapter { justify-self: end !important; }
+#reader-dialog > .reader-navigation > #reader-chapter-count {
+  min-width: 60px !important; margin: 0 !important; text-align: center !important;
+  font-size: 12px !important;
+}
+#reader-dialog > .dialog-close {
+  position: absolute !important; inset: 14px 15px auto auto !important;
+  z-index: 20 !important; display: grid !important;
+  width: 40px !important; height: 40px !important; margin: 0 !important;
+}
+@media (max-width: 820px) {
+  #reader-dialog {
+    inset: 50% auto auto 50% !important;
+    width: min(760px, calc(100vw - 24px)) !important;
+    height: min(940px, calc(100dvh - 24px)) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto !important;
+    border-radius: 18px !important;
+  }
+  #reader-dialog > .reader-head { grid-column: 1 !important; grid-row: 1 !important; }
+  #reader-dialog > .reader-description { grid-column: 1 !important; grid-row: 2 !important; }
+  #reader-dialog > .reader-progress { grid-column: 1 !important; grid-row: 3 !important; }
+  #reader-dialog > .reader-chapter-list { grid-column: 1 !important; grid-row: 4 !important; }
+  #reader-dialog > .reader-bookmarks {
+    grid-column: 1 !important; grid-row: 5 !important;
+    max-height: 150px !important; padding: 10px 16px !important;
+    border-left: 0 !important; border-top: 1px solid var(--reader-line) !important;
+  }
+  #reader-dialog > .reader-completion-actions { grid-column: 1 !important; grid-row: 6 !important; }
+  #reader-dialog > .reader-navigation { grid-column: 1 !important; grid-row: 7 !important; }
+}
+@media (max-width: 560px) {
+  #reader-dialog {
+    inset: 0 !important; width: 100vw !important; height: 100dvh !important;
+    max-height: 100dvh !important; transform: none !important;
+    border: 0 !important; border-radius: 0 !important;
+  }
+  #reader-dialog > .reader-head { min-height: 82px !important; padding: 14px 58px 11px 16px !important; }
+  #reader-dialog > .reader-head h2 { font-size: 22px !important; }
+  #reader-dialog > .reader-description { max-height: 58px !important; padding: 7px 16px !important; }
+  #reader-dialog > .reader-progress { padding: 7px 16px !important; }
+  #reader-dialog > .reader-chapter-list { padding: 20px 18px 28px !important; }
+  #reader-dialog .reader-chapter p {
+    font-size: clamp(17px, var(--reader-font-size, 19px), 22px) !important;
+    line-height: clamp(1.65, var(--reader-line-height, 1.8), 1.95) !important;
+  }
+  #reader-dialog > .reader-bookmarks { max-height: 116px !important; padding: 8px 11px !important; }
+  #reader-dialog > .reader-completion-actions { min-height: 44px !important; gap: 6px !important; padding: 5px 9px !important; }
+  #reader-dialog > .reader-completion-actions > .button {
+    flex: 1 1 0 !important; min-width: 0 !important; min-height: 33px !important;
+    padding: 0 6px !important; font-size: 10px !important;
+  }
+  #reader-dialog > .reader-navigation {
+    min-height: 54px !important; gap: 6px !important;
+    padding: 6px 9px max(6px, env(safe-area-inset-bottom)) !important;
+  }
+  #reader-dialog > .reader-navigation > #previous-chapter,
+  #reader-dialog > .reader-navigation > #next-chapter {
+    min-height: 37px !important; padding: 0 5px !important; font-size: 10px !important;
+  }
+  #reader-dialog > .reader-navigation > #reader-chapter-count { min-width: 40px !important; font-size: 10px !important; }
+}
