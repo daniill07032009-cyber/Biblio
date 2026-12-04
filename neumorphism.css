@@ -1,0 +1,119 @@
+/* Biblio — unified neumorphic visual system */
+:root {
+  color-scheme: light;
+  --ink: #303a34;
+  --muted: #758078;
+  --paper: #e9eee9;
+  --cream: #e3e9e3;
+  --green: #52745f;
+  --orange: #c58d6d;
+  --line: #d7dfd8;
+  --surface: #e9eee9;
+  --surface-raised: #edf2ed;
+  --surface-soft: #e2e9e2;
+  --border-color: #d7dfd8;
+  --green-light: #dce7dd;
+  --green-deep: #3d604b;
+  --shadow-soft: 8px 8px 18px #cbd4cc, -8px -8px 18px #ffffff;
+  --shadow-card: 12px 12px 26px #cbd4cc, -12px -12px 26px #ffffff;
+  --neo-raised: 7px 7px 15px #cbd4cc, -7px -7px 15px #ffffff;
+  --neo-inset: inset 5px 5px 10px #cbd4cc, inset -5px -5px 10px #ffffff;
+}
+html { background:var(--paper); }
+body { background:var(--paper); color:var(--ink); }
+.announcement { background:#dfe7df; color:var(--green-deep); border-bottom:1px solid #d4ded5; }
+.announcement a,.announcement__sparkle { color:var(--green); }
+.site-header { position:relative; z-index:20; background:var(--paper); }
+.brand__mark { background:var(--green); box-shadow:3px 3px 7px #c6d0c7,-3px -3px 7px #fff; }
+.main-nav { color:var(--muted); }
+.main-nav a[aria-current="page"] { color:var(--green-deep); }
+.search-box,.community-search,.catalog-toolbar select,.catalog-toolbar input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,textarea {
+  border:1px solid #d8e0d8 !important;
+  border-radius:14px !important;
+  background:var(--surface) !important;
+  color:var(--ink);
+  box-shadow:var(--neo-inset) !important;
+}
+.search-box { border:0 !important; }
+.search-box input { box-shadow:none !important; border:0 !important; background:transparent !important; }
+.search-box kbd { border:0; border-radius:7px; background:var(--surface); box-shadow:2px 2px 5px #cbd4cc,-2px -2px 5px #fff; }
+.hero { background:var(--paper); }
+.hero__copy { position:relative; }
+.hero-art { border-radius:28px; margin:24px 32px 24px 0; overflow:hidden; box-shadow:var(--neo-raised); }
+.hero-art__sun { opacity:.65; }
+.hero-book { border-radius:12px; box-shadow:12px 14px 24px #26372b30; }
+.benefits { background:var(--paper); }
+.benefit { border:0 !important; border-radius:18px; background:var(--surface); box-shadow:var(--neo-raised); }
+.benefit__icon { border-radius:12px; background:var(--surface); box-shadow:var(--neo-inset); color:var(--green); }
+.section-wrap { color:var(--ink); }
+.section-heading h1,.section-heading h2,.section-heading h3 { color:var(--ink); }
+.genre-chip,.catalog-tags button,.genre-filter-options button,
+.filter-open-button,.reading-settings-button,.site-settings-button,
+.account-button,.cart-button,.icon-button,.menu-toggle {
+  border:0 !important; border-radius:13px !important; background:var(--surface) !important;
+  color:var(--green-deep); box-shadow:var(--neo-raised);
+}
+.genre-chip.is-active,.genre-chip[aria-pressed="true"] { background:var(--green-light) !important; box-shadow:var(--neo-inset); }
+.button,.button--primary,.button--secondary,.button--light,
+.book-details-button,.catalog-pagination button,.dialog-actions button {
+  border:0 !important; border-radius:13px !important; box-shadow:var(--neo-raised);
+  transition:transform .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.button--primary { background:#52745f !important; color:#f7fbf7 !important; box-shadow:5px 5px 12px #c3cec4,-4px -4px 10px #fff !important; }
+.button--secondary,.button--light { background:var(--surface) !important; color:var(--green-deep) !important; }
+.button:hover,.genre-chip:hover,.icon-button:hover,.account-button:hover,.cart-button:hover { transform:translateY(-1px); }
+.button:active,.genre-chip:active,.icon-button:active { box-shadow:var(--neo-inset); transform:translateY(0); }
+.book-card,.author-card,.photographer-photo-card,.photographer-feed-card,
+.community-person-card,.community-card,.public-profile-content,
+.library-shelf,.library-section,.settings-card,.settings-panel,
+.community-feed-list,.community-notification-list,.photographers-workspace,
+.photographers-create-card,.photographer-person,.book-details-layout,
+.reader-bookmarks,.reader-chapter-list,.catalog-toolbar,.community-toolbar {
+  border:1px solid #dce4dc !important; border-radius:20px !important;
+  background:var(--surface) !important; box-shadow:var(--neo-raised);
+}
+.book-card { overflow:hidden; }
+.book-card .book-cover { border-radius:14px; }
+.book-card .book-info { background:transparent; }
+.book-card .book-title-link { color:var(--green-deep); }
+.book-card .book-details-button { background:var(--surface) !important; box-shadow:var(--neo-raised); }
+.book-card .book-details-button:hover { background:var(--green) !important; }
+.book-grid,.books-grid,.community-grid,.photographers-photo-grid { gap:22px; }
+.community-page,.public-profile-page,.catalog-page,.settings-page { color:var(--ink); }
+.dialog,.reader-dialog,.book-details-dialog,.author-dialog,.chapter-editor-dialog,
+#auth-dialog,#library-sort-dialog,#confirm-dialog {
+  border:1px solid #d5dfd6 !important; border-radius:24px !important;
+  background:var(--paper) !important; color:var(--ink);
+  box-shadow:18px 18px 42px #aebbb0,-12px -12px 34px #fff !important;
+}
+.dialog::backdrop,.reader-dialog::backdrop { background:rgba(49,65,54,.34); backdrop-filter:blur(5px); }
+.dialog-close,.dialog-back,.photo-viewer-close {
+  border:0 !important; border-radius:50% !important; background:var(--surface) !important;
+  color:var(--green-deep); box-shadow:var(--neo-raised);
+}
+.reader-dialog { background:#e9eee9 !important; }
+.reader-head,.reader-progress,.reader-navigation,.reader-completion-actions { border-color:var(--line); }
+.reader-progress progress { accent-color:var(--green); }
+.reader-chapter-list button,.reader-bookmarks__list > *,
+.search-history,.search-history button {
+  border-radius:12px; background:var(--surface); box-shadow:var(--neo-raised);
+}
+.toast { border:1px solid #d5dfd6; border-radius:14px; background:var(--surface); color:var(--ink); box-shadow:var(--neo-card, var(--shadow-card)); }
+hr { border-color:var(--line); }
+:focus-visible { outline:3px solid #91ad98 !important; outline-offset:3px; }
+button:disabled { opacity:.5; }
+@media (max-width:900px) {
+  .site-header { background:var(--paper); }
+  .main-nav { background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow-card); }
+  .hero-art { margin:18px; }
+}
+@media (max-width:600px) {
+  .hero-art { min-height:320px; margin:0 14px 22px; border-radius:20px; }
+  .benefit { border-radius:15px; }
+  .book-card,.author-card,.photographer-photo-card,.photographer-feed-card { border-radius:16px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; }
+}
