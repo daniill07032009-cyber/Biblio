@@ -4605,6 +4605,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "WHERE black_id = ?",
                 (user["id"], user["id"]),
             )
+            db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (user["email"],))
+            db.execute("DELETE FROM newsletter_subscribers WHERE email = ?", (user["email"],))
             db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
             expired_cookie = self.cookie_headers("", 0)
             return {"ok": True}, HTTPStatus.OK, expired_cookie
