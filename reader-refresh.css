@@ -15,6 +15,7 @@
   display: none;
   grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
   grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  align-items: stretch;
   width: min(1220px, calc(100vw - 48px));
   height: min(900px, calc(100dvh - 48px));
   max-width: none;
@@ -31,7 +32,8 @@
 .reader-dialog[open] { display: grid; }
 .reader-dialog::backdrop { background: #111914d9; backdrop-filter: blur(5px); }
 .reader-dialog > .dialog-close {
-  z-index: 5;
+  position: absolute;
+  z-index: 10;
   top: 18px;
   right: 18px;
   display: grid;
@@ -48,11 +50,17 @@
 .reader-dialog > .dialog-close:hover { background: #405947; transform: rotate(90deg); }
 .reader-head {
   grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 22px;
   min-width: 0;
   padding: 28px 82px 20px 38px;
   border-bottom: 1px solid var(--reader-line);
   background: linear-gradient(110deg, #f8f2e5, #f1e8d6);
 }
+.reader-head > div { min-width: 0; flex: 1; }
 .reader-head .eyebrow { color: #66745e; }
 .reader-head .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7b8b68; box-shadow: 0 0 0 4px #7b8b681c; }
 .reader-head h2 {
@@ -79,6 +87,7 @@
 .reader-settings-button:hover { border-color: var(--reader-gold); background: #f4e9d2; }
 .reader-description {
   grid-column: 1 / -1;
+  grid-row: 2;
   margin: 0;
   padding: 13px 38px 10px;
   color: var(--reader-muted);
@@ -87,6 +96,7 @@
 }
 .reader-progress {
   grid-column: 1 / -1;
+  grid-row: 3;
   display: grid;
   grid-template-columns: auto minmax(60px, 1fr);
   align-items: center;
@@ -239,10 +249,10 @@ html[data-reader-theme="dark"] .reader-settings-button { background: #202720; co
     height: min(940px, calc(100dvh - 24px));
     border-radius: 16px;
   }
-  .reader-head { grid-column: 1; padding: 22px 68px 15px 22px; }
+  .reader-head { grid-column: 1; grid-row: 1; padding: 22px 68px 15px 22px; }
   .reader-head h2 { font-size: clamp(24px, 5vw, 34px); }
-  .reader-description { grid-column: 1; padding: 11px 22px; }
-  .reader-progress { grid-column: 1; padding: 12px 22px; }
+  .reader-description { grid-column: 1; grid-row: 2; padding: 11px 22px; }
+  .reader-progress { grid-column: 1; grid-row: 3; padding: 12px 22px; }
   .reader-chapter-list { grid-column: 1; grid-row: 4; padding: 20px 22px 28px; }
   .reader-bookmarks { grid-column: 1; grid-row: 5; max-height: 190px; padding: 15px 18px; border-top: 1px solid #c1b394; border-left: 0; }
   .reader-bookmarks__heading { flex-wrap: nowrap; justify-content: space-between; }
