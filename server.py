@@ -1520,12 +1520,12 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 target = collection.find_one({"id": target_id}, {"display_name": 1, "title": 1, "avatar_url": 1})
                 report["target_title"] = (target or {}).get("display_name" if target_type == "user" else "title", "Объект удалён")
                 if target_type == "user":
-                    report["target_avatar_url"] = (target or {}).get("avatar_url", "")
+                    report["target_avatar_url"] = avatar_public_url(target_id, (target or {}).get("avatar_url", ""))
             else:
                 table, field = {"user": ("users", "display_name"), "book": ("books", "title"), "photo": ("photographer_photos", "title")}[target_type]
                 if target_type == "user":
                     target = db.execute("SELECT display_name AS title, avatar_url FROM users WHERE id=?", (target_id,)).fetchone()
-                    report["target_avatar_url"] = target["avatar_url"] if target else ""
+                    report["target_avatar_url"] = avatar_public_url(target_id, target["avatar_url"] if target else "")
                 else:
                     target = db.execute(f"SELECT {field} AS title FROM {table} WHERE id=?", (target_id,)).fetchone()
                 report["target_title"] = target["title"] if target else "Объект удалён"
