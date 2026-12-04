@@ -24,7 +24,7 @@ function doPost(e) {
       .getProperty('BIBLIO_RELAY_SECRET') || '';
     const bodyText = e && e.postData && e.postData.contents
       ? e.postData.contents : '';
-    if (!expectedSecret || bodyText.length > 12000) {
+    if (expectedSecret.length < 32 || bodyText.length > 12000) {
       return jsonResponse({ accepted: false, error: 'not_configured' });
     }
 
@@ -60,10 +60,10 @@ function doPost(e) {
 }
 
 function constantTimeEquals_(left, right) {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) {
-    difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  const maxLength = Math.max(left.length, right.length);
+  let difference = left.length ^ right.length;
+  for (let i = 0; i < maxLength; i++) {
+    difference |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
   }
   return difference === 0;
 }
