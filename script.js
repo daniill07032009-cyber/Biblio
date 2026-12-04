@@ -49,6 +49,20 @@ const GAME_STAT_FIELDS = [
   { key: "armor_class", label: "КД", min: 0, max: 99, value: 10 },
 ];
 
+
+function beginButtonAction(button) {
+  if (!button || button.disabled || button.dataset.actionPending === "true") return null;
+  button.dataset.actionPending = "true";
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  return () => {
+    if (!button.isConnected) return;
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    delete button.dataset.actionPending;
+  };
+}
+
 function readStoredArray(key) {
   try {
     const stored = JSON.parse(localStorage.getItem(key) || "[]");
@@ -2788,6 +2802,8 @@ function renderGameDetail(game) {
   });
   panel.querySelectorAll("[data-combat-action]").forEach((button) => {
     button.addEventListener("click", async () => {
+      const release = beginButtonAction(button);
+      if (!release) return;
       try {
         await api(`/api/games/${game.id}/combat`, { method: "POST", body: JSON.stringify({ action: button.dataset.combatAction }) });
         const refreshedGame = await api(`/api/games/${game.id}`);
@@ -2795,15 +2811,20 @@ function renderGameDetail(game) {
         showToast(button.dataset.combatAction === "next" ? "Ход передан следующему участнику" : "Бой завершён");
       } catch (error) {
         showToast(error.message);
+      } finally {
+        release();
       }
     });
   });
   panel.querySelectorAll("[data-combat-adjust]").forEach((button) => {
     button.addEventListener("click", async () => {
+      const release = beginButtonAction(button);
+      if (!release) return;
       const amountInput = panel.querySelector('[data-combat-amount="' + button.dataset.combatTarget + '"]');
       const amount = Number(amountInput?.value || 0);
       if (!Number.isInteger(amount) || amount < 1 || amount > 1000) {
         showToast("Укажи значение от 1 до 1000");
+        release();
         return;
       }
       try {
@@ -2816,6 +2837,8 @@ function renderGameDetail(game) {
         showToast(button.dataset.combatAdjust === "damage" ? "Урон применён" : "Здоровье восстановлено");
       } catch (error) {
         showToast(error.message);
+      } finally {
+        release();
       }
     });
   });
@@ -2853,6 +2876,8 @@ function renderGameDetail(game) {
   const joinButton = panel.querySelector('[data-game-action="join"]');
   if (joinButton) {
     joinButton.addEventListener("click", async () => {
+      const release = beginButtonAction(joinButton);
+      if (!release) return;
       try {
         const payload = game.access === "public" ? {} : { join_code: window.prompt("Введи код доступа к комнате", "") || "" };
         await api(`/api/games/${game.id}/join`, { method: "POST", body: JSON.stringify(payload) });
@@ -2861,6 +2886,8 @@ function renderGameDetail(game) {
         showToast("Ты вступил в комнату");
       } catch (error) {
         showToast(error.message);
+      } finally {
+        release();
       }
     });
   }
@@ -2906,6 +2933,8 @@ function renderGameDetail(game) {
   const regenerateCodeButton = panel.querySelector('[data-game-action="regenerate-code"]');
   if (regenerateCodeButton) {
     regenerateCodeButton.addEventListener("click", async () => {
+      const release = beginButtonAction(regenerateCodeButton);
+      if (!release) return;
       try {
         const result = await api(`/api/games/${game.id}/join-code`, { method: "POST", body: JSON.stringify({}) });
         const refreshedGame = await api(`/api/games/${game.id}`);
@@ -2913,6 +2942,8 @@ function renderGameDetail(game) {
         showToast(result.game?.join_code ? `Новый код: ${result.game.join_code}` : "Код доступа обновлён");
       } catch (error) {
         showToast(error.message);
+      } finally {
+        release();
       }
     });
   }
