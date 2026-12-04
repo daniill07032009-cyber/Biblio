@@ -1082,18 +1082,26 @@ async function refreshReaderBookmarks() {
   if (!panel || !list) return;
   if (!currentUser || !activeReaderBook) {
     panel.hidden = true;
+    list.replaceChildren();
     return;
   }
+  const bookId = String(activeReaderBook.id);
   panel.hidden = false;
+  list.setAttribute("aria-busy", "true");
   try {
-    const result = await api(`/api/books/${activeReaderBook.id}/bookmarks`);
+    const result = await api(`/api/books/${bookId}/bookmarks`);
+    if (String(activeReaderBook?.id) !== bookId || !readerDialog.open) return;
     list.replaceChildren();
     result.bookmarks.forEach((bookmark) => {
+      const chapterIndex = Number(bookmark.chapter);
+      const chapterCount = activeReaderBook?.chapters?.length || 0;
+      if (!Number.isInteger(chapterIndex) || chapterIndex < 0 || chapterIndex >= chapterCount) return;
       const row = createElement("div", "reader-bookmark-row");
-      const open = createElement("button", "reader-bookmark-open", `Глава ${bookmark.chapter + 1}`);
+      const open = createElement("button", "reader-bookmark-open", `Глава ${chapterIndex + 1}`);
       open.type = "button";
       open.addEventListener("click", () => {
-        activeReaderChapter = bookmark.chapter;
+        if (String(activeReaderBook?.id) !== bookId) return;
+        activeReaderChapter = chapterIndex;
         renderReaderChapter();
         document.querySelector(".reader-chapter-list")?.scrollTo({ top: 0, behavior: "smooth" });
       });
@@ -1101,18 +1109,17 @@ async function refreshReaderBookmarks() {
       if (bookmark.note) row.append(createElement("span", "reader-bookmark-note", bookmark.note));
       const remove = createElement("button", "reader-bookmark-remove", "Удалить");
       remove.type = "button";
-      remove.setAttribute("aria-label", `Удалить закладку на главу ${bookmark.chapter + 1}`);
+      remove.setAttribute("aria-label", `Удалить закладку на главу ${chapterIndex + 1}`);
       remove.addEventListener("click", async () => {
-        const bookId = activeReaderBook?.id;
-        if (!bookId) return;
+        if (String(activeReaderBook?.id) !== bookId) return;
         const release = beginButtonAction(remove);
         if (!release) return;
         try {
           await api(`/api/books/${bookId}/bookmarks`, {
             method: "DELETE",
-            body: JSON.stringify({ chapter: bookmark.chapter }),
+            body: JSON.stringify({ chapter: chapterIndex }),
           });
-          if (String(activeReaderBook?.id) === String(bookId)) {
+          if (String(activeReaderBook?.id) === bookId && readerDialog.open) {
             await refreshReaderBookmarks();
             showToast("Закладка удалена");
           }
@@ -1125,9 +1132,13 @@ async function refreshReaderBookmarks() {
       row.append(remove);
       list.append(row);
     });
-    if (!result.bookmarks.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
+    if (!list.children.length) list.append(createElement("p", "reader-bookmarks-empty", "Сохраняй главы, к которым захочешь вернуться."));
   } catch (error) {
-    list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+    if (String(activeReaderBook?.id) === bookId && readerDialog.open) {
+      list.replaceChildren(createElement("p", "reader-bookmarks-empty", error.message));
+    }
+  } finally {
+    if (String(activeReaderBook?.id) === bookId) list.removeAttribute("aria-busy");
   }
 }
 
