@@ -3905,3 +3905,75 @@ body:has(#book-details-dialog[open]) {
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
 }
+
+
+/* Biblio button system: consistent pointer, focus, disabled and touch behavior. */
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):not([aria-disabled="true"]),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+button:focus-visible,
+[role="button"]:focus-visible,
+a.button:focus-visible {
+  outline: 2px solid var(--orange, #e88762);
+  outline-offset: 3px;
+}
+button:disabled,
+button[aria-disabled="true"],
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed !important;
+  opacity: .52;
+  filter: saturate(.7);
+  transform: none !important;
+  box-shadow: none !important;
+}
+button[aria-busy="true"] {
+  cursor: progress !important;
+}
+.button {
+  line-height: 1.25;
+  text-decoration: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.button:active:not(:disabled),
+button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(0) scale(.985);
+}
+.icon-button,
+.menu-toggle,
+.dialog-close,
+.dialog-back {
+  display: inline-grid;
+  place-items: center;
+}
+.icon-button {
+  min-width: 36px;
+  min-height: 36px;
+}
+@media (hover: none) and (pointer: coarse) {
+  .icon-button,
+  .menu-toggle,
+  .dialog-close,
+  .dialog-back,
+  .reader-dialog .dialog-close,
+  .reader-settings-button,
+  .heart-button,
+  .buy-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .button,
+  [role="button"] {
+    scroll-behavior: auto;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
