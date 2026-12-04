@@ -4257,7 +4257,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 rows = db.execute(
                     """
                     SELECT reviews.id, reviews.user_id, reviews.content, reviews.created_at, reviews.updated_at,
-                           users.display_name
+                           users.display_name, users.avatar_url
                     FROM book_reviews AS reviews
                     JOIN users ON users.id = reviews.user_id
                     WHERE reviews.book_id = ?
@@ -4268,7 +4268,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 serialized = [{
                     "id": row["id"], "content": row["content"],
                     "created_at": row["created_at"], "updated_at": row["updated_at"],
-                    "author": {"id": row["user_id"], "display_name": row["display_name"], "avatar_url": ""},
+                    "author": {"id": row["user_id"], "display_name": row["display_name"], "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"])},
                 } for row in rows]
                 mine = next((item for item in serialized if viewer and item["author"]["id"] == viewer["id"]), None)
                 total = db.execute("SELECT COUNT(*) AS total FROM book_reviews WHERE book_id = ?", (book_id,)).fetchone()["total"]
