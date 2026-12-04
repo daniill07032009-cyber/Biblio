@@ -4379,9 +4379,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             pending = db.execute("SELECT * FROM pending_email_verifications WHERE email = ?", (email,)).fetchone()
             if not pending or pending["expires_at"] < int(time.time()):
                 db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
+                db.commit()
                 raise APIError(HTTPStatus.GONE, "Код истёк. Начни регистрацию заново.")
             if pending["attempts"] >= EMAIL_CODE_MAX_ATTEMPTS:
                 db.execute("DELETE FROM pending_email_verifications WHERE email = ?", (email,))
+                db.commit()
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток. Начни регистрацию заново.")
             if not hmac.compare_digest(pending["code_hash"], email_code_hash(email, code)):
                 changed = db.execute(
