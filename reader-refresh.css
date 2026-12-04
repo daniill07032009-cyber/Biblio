@@ -244,3 +244,8 @@ html[data-reader-theme="site"] .reader-chapter-list { background: var(--paper, #
     scroll-behavior: auto !important; transition-duration: .01ms !important;
   }
 }
+
+.reader-dialog .reader-chapter-list,
+.reader-dialog .reader-chapter p { color: var(--reader-ink); }
+.reading-preview[data-reader-theme="site"] { background: var(--paper, #15131d); color: var(--ink, #f0ecf5); border-color: var(--line, #302c3b); }
+html[data-theme="dark"] .reading-preview[data-reader-theme="site"] { color-scheme: dark; }
