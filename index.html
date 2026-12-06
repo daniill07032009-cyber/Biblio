@@ -315,7 +315,7 @@ home:()=>`<div class="hero"><h1>Читайте. Публикуйте. Общай
 <h2>Кадры сообщества</h2><div class="masonry">${shuffle(S.photos).slice(0,8).map(photoCard).join('')}</div>
 <h2>Новые книги</h2><div class="grid">${BOOKS.slice(-4).map(bookCard).join('')}</div>`,
 search:()=>{const q=tab.sq.toLowerCase(),m=s=>s.toLowerCase().includes(q);let r='';
- if(q){if(tab.st=='books')r='<div class="grid">'+BOOKS.filter(b=>m(b.t)||m(AUTH[b.a])).map(bookCard).join('')+'</div>';
+ if(q){if(tab.st=='books')r='<div class="grid">'+BOOKS.filter(b=>m(b.t)||m(bookAuthor(b))).map(bookCard).join('')+'</div>';
  if(tab.st=='users')r='<div class="grid">'+AUTH.map((n,i)=>m(n)?authCard(i):'').join('')+'</div>';
  if(tab.st=='photos')r='<div class="masonry">'+S.photos.filter(p=>m(p.t)).map(photoCard).join('')+'</div>'}
  return `<h1>Поиск</h1><p class="sub">Пользователи, книги и фотографии</p><div class="row"><input id="sq" placeholder="Введите запрос…" value="${esc(tab.sq)}" style="flex:1;min-width:200px"></div><div class="tabs">${[['books','Книги'],['users','Пользователи'],['photos','Фотографии']].map(t=>`<button class="${tab.st==t[0]?'on':''}" data-st="${t[0]}">${t[1]}</button>`).join('')}</div>${r||'<p class="mu">Введите запрос, чтобы увидеть результаты.</p>'}`},
