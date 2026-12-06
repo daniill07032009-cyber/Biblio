@@ -118,12 +118,13 @@
     const marker = "biblio-migrated-" + currentUser.id;
     if (localStorage.getItem(marker) === "1") return;
     const localBooks = pendingLocalBooks.filter(book => !book.server_id && Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
-    const localPhotos = pendingLocalPhotos;
+    const localPhotos = pendingLocalPhotos.filter(photo => !photo.server_id);
     let migrated = 0;
+    let failed = 0;
     for (const book of localBooks) {
       const content = book.pages.join("\n\n").trim();
       try {
-        await biblioApi("/api/books", {
+        const result = await biblioApi("/api/books", {
           method: "POST",
           body: jsonBody({
             title: book.t || "Без названия",
@@ -137,15 +138,22 @@
             chapters: [{ title: "Глава 1", content }]
           })
         });
+        book.server_id = result.book?.id || true;
         migrated++;
+        save();
       } catch (error) {
+        failed++;
         console.warn("Не удалось перенести книгу:", error.message);
       }
     }
     for (const photo of localPhotos) {
-      if (photo.img.length > 560000) continue;
+      if (photo.img.length > 560000) {
+        failed++;
+        console.warn("Фото не перенесено: превышен лимит размера.");
+        continue;
+      }
       try {
-        await biblioApi("/api/photographers/photos", {
+        const result = await biblioApi("/api/photographers/photos", {
           method: "POST",
           body: jsonBody({
             title: photo.t || "Фотография",
@@ -155,15 +163,21 @@
             image_data: photo.img
           })
         });
+        photo.server_id = result.photo?.id || true;
         migrated++;
+        save();
       } catch (error) {
+        failed++;
         console.warn("Не удалось перенести фото:", error.message);
       }
     }
-    localStorage.setItem(marker, "1");
-    pendingLocalBooks.length = 0;
-    pendingLocalPhotos.length = 0;
+    if (failed === 0) {
+      localStorage.setItem(marker, "1");
+      pendingLocalBooks.length = 0;
+      pendingLocalPhotos.length = 0;
+    }
     if (migrated) toast("Перенесено в аккаунт Biblio: " + migrated);
+    if (failed) toast("Не удалось перенести часть материалов (" + failed + "). Повторим при следующем входе.");
   }
 
   async function loadAccountData() {
