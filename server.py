@@ -2958,7 +2958,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "catalog_game_slug": game.get("catalog_game_slug", ""),
             }, HTTPStatus.OK, []
 
-        game_messages_match = re.fullmatch(r"/api/games/(\\d+)/messages", path)
+        game_messages_match = re.fullmatch(r"/api/games/(\d+)/messages", path)
         if game_messages_match and method in {"GET", "POST"}:
             user = self.current_user_mongo(db, required=True)
             game_id = int(game_messages_match.group(1))
