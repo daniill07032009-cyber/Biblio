@@ -5,6 +5,7 @@
   let stateSyncTimer = 0;
   let serverAchievements = [];
   let serverGames = [];
+  let serverLibrary = new Map();
   let pendingVerifyEmail = "";
   const pendingLocalBooks = (S.publishedBooks || []).slice();
   const pendingLocalPhotos = (S.photos || []).filter(photo => photo.own && typeof photo.img === "string" && photo.img.startsWith("data:image/"));
@@ -95,6 +96,7 @@
       user_id: Number(photo.user_id),
       is_liked: !!photo.is_liked,
       is_favorite: !!photo.is_favorite,
+      favorite_count: Number(photo.favorite_count || 0),
       own: !!currentUser && Number(photo.user_id) === Number(currentUser.id),
       publishedAt: photo.created_at || ""
     };
@@ -224,7 +226,8 @@
     }
     if (results[2].status === "fulfilled") {
       const items = results[2].value.items || [];
-      S.lib = items.map(item => Number(item.book_id));
+      serverLibrary = new Map(items.map(item => [Number(item.book_id), item]));
+      S.lib = items.filter(item => item.status !== "none").map(item => Number(item.book_id));
       S.fav = items.filter(item => item.is_favorite).map(item => Number(item.book_id));
       S.prog = Object.fromEntries(items.filter(item => item.status === "reading" || item.status === "completed").map(item => [item.book_id, Number(item.chapter || 0)]));
     }
@@ -436,6 +439,48 @@
   }, true);
 
   document.addEventListener("click", async event => {
+    const libraryButton = event.target.closest("[data-lib]");
+    const favoriteBookButton = event.target.closest("[data-fav]");
+    const photoFavoriteButton = event.target.closest("[data-photo-favorite]");
+    if (libraryButton || favoriteBookButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы сохранять книги в своей библиотеке."); return; }
+      const id = Number((libraryButton || favoriteBookButton).getAttribute(libraryButton ? "data-lib" : "data-fav"));
+      const old = serverLibrary.get(id) || { status: "none", chapter: 0, is_favorite: false };
+      const next = { status: old.status || "none", chapter: Number(old.chapter || 0), is_favorite: !!old.is_favorite };
+      if (libraryButton) next.status = S.lib.includes(id) ? "none" : "reading";
+      else next.is_favorite = !S.fav.includes(id);
+      try {
+        if (next.status === "none" && !next.is_favorite) {
+          await biblioApi("/api/library/" + id, { method: "DELETE" });
+          serverLibrary.delete(id);
+        } else {
+          const result = await biblioApi("/api/library/" + id, { method: "PUT", body: jsonBody(next) });
+          serverLibrary.set(id, result.item || { book_id: id, ...next });
+        }
+        const saved = serverLibrary.get(id);
+        S.lib = [...serverLibrary.values()].filter(item => item.status !== "none").map(item => Number(item.book_id));
+        S.fav = [...serverLibrary.values()].filter(item => item.is_favorite).map(item => Number(item.book_id));
+        save();
+        openBook(id);
+        render();
+      } catch (error) { toast(error.message); }
+      return;
+    }
+    if (photoFavoriteButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы сохранять фотографии."); return; }
+      const id = photoFavoriteButton.getAttribute("data-photo-favorite");
+      try {
+        const result = await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/favorite", { method: "POST", body: "{}" });
+        const photo = S.photos.find(item => String(item.id) === String(id));
+        if (photo) { photo.is_favorite = !!result.active; photo.favorite_count = Number(result.count || 0); }
+        await openPhoto(id);
+      } catch (error) { toast(error.message); }
+      return;
+    }
     const likeButton = event.target.closest("[data-like]");
     if (likeButton) {
       event.preventDefault();
