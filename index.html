@@ -535,7 +535,9 @@ document.addEventListener('click',e=>{const t=e.target,d=n=>t.closest('['+n+']')
  if((v=g('data-cm'))){const x=$('#cm').value.trim();if(x){S.photos.find(p=>p.id==v).cm.push(x);give(20);save()}return openPhoto(v)}
  if((v=g('data-rep'))){S.reps.push(v);save();return toast('Жалоба отправлена модераторам')}
  if((v=g('data-follow'))!==null&&d('data-follow')){v=+v;S.follow.includes(v)?S.follow.splice(S.follow.indexOf(v),1):(S.follow.push(v),S.users[v].f++,give(4*5-0));save();return S.view=='club'?render():openAuth(v)}
- if(d('data-compose'))return openComposer(g('data-compose'));\n if(d('data-pubtab')){const kind=g('data-pubtab');$('#publist').innerHTML=kind=='books'?(S.publishedBooks.map(bookCard).join('')||'<p class=\"mu\">Нет книг.</p>'):(S.photos.filter(p=>p.own).map(photoCard).join('')||'<p class=\"mu\">Нет фотографий.</p>');document.querySelectorAll('[data-pubtab]').forEach(x=>x.classList.toggle('on',x.dataset.pubtab==kind));return}\n if(d('data-up'))return openComposer('photo');
+ if(d('data-compose'))return openComposer(g('data-compose'));
+ if(d('data-pubtab')){const kind=g('data-pubtab');$('#publist').innerHTML=kind=='books'?(S.publishedBooks.map(bookCard).join('')||'<p class=\"mu\">Нет книг.</p>'):(S.photos.filter(p=>p.own).map(photoCard).join('')||'<p class=\"mu\">Нет фотографий.</p>');document.querySelectorAll('[data-pubtab]').forEach(x=>x.classList.toggle('on',x.dataset.pubtab==kind));return}
+ if(d('data-up'))return openComposer('photo');
  if((v=g('data-st'))){tab.st=v;return render()}
  if((v=g('data-g'))){tab.g=v;return render()}
  if(d('data-room')){const n=prompt('Название комнаты');if(n){S.rooms.push({n,pub:confirm('Сделать публичной?'),p:1});give(30);save();render()}return}
