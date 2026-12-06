@@ -441,6 +441,85 @@
     openAuth(authButton.getAttribute("data-auth-open") || "login");
   }, true);
 
+  // Persist moderation reports and real account follows instead of the prototype's local-only actions.
+  document.addEventListener("click", async event => {
+    const reportButton = event.target.closest("[data-report-type][data-report-id]");
+    if (reportButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы отправить жалобу."); return; }
+      const type = reportButton.getAttribute("data-report-type");
+      const targetId = Number(reportButton.getAttribute("data-report-id"));
+      if (!["book", "photo", "user"].includes(type) || !Number.isInteger(targetId) || targetId <= 0) return;
+      $("#mb").innerHTML =
+        '<button class="x" data-close>×</button><h2>Пожаловаться</h2>' +
+        '<p class="mu">Жалоба будет отправлена модераторам Biblio.</p>' +
+        '<form id="biblio-report-form" data-report-type="' + type + '" data-report-id="' + targetId + '">' +
+        '<label>Причина<select name="reason" required><option value="">Выберите причину</option>' +
+        '<option value="spam">Спам</option><option value="abuse">Оскорбления или травля</option>' +
+        '<option value="copyright">Нарушение авторских прав</option><option value="inappropriate">Неприемлемый контент</option>' +
+        '<option value="fraud">Мошенничество</option><option value="other">Другое</option></select></label>' +
+        '<label>Подробности<textarea name="details" maxlength="1200" rows="4" placeholder="Опишите проблему (необязательно)"></textarea></label>' +
+        '<div class="row"><button class="btn" type="submit">Отправить жалобу</button><button class="btn o" type="button" data-close>Отмена</button></div></form>';
+      $("#modal").classList.add("on");
+      document.body.style.overflow = "hidden";
+      return;
+    }
+    const followButton = event.target.closest("[data-follow-user]");
+    if (followButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы подписываться на авторов."); return; }
+      const id = Number(followButton.getAttribute("data-follow-user"));
+      if (!Number.isInteger(id) || id <= 0 || id === Number(currentUser.id)) return;
+      followButton.disabled = true;
+      try {
+        const result = await biblioApi("/api/users/" + id + "/follow", {
+          method: followButton.dataset.following === "true" ? "DELETE" : "POST",
+          body: "{}"
+        });
+        const active = !!result.following;
+        S.follow = (S.follow || []).filter(value => Number(value) !== id);
+        if (active) S.follow.push(id);
+        save();
+        const photo = S.photos.find(item => Number(item.user_id) === id);
+        if (photo) photo.is_following = active;
+        openPhoto(followButton.getAttribute("data-photo-id") || (S.photos.find(item => Number(item.user_id) === id)?.id));
+        toast(active ? "Вы подписались на автора." : "Подписка отменена.");
+      } catch (error) {
+        toast(error.message || "Не удалось изменить подписку.");
+        followButton.disabled = false;
+      }
+      return;
+    }
+  }, true);
+
+  document.addEventListener("submit", async event => {
+    const form = event.target;
+    if (form.id !== "biblio-report-form") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!currentUser) { openAuth("login"); return; }
+    const data = new FormData(form);
+    const type = form.getAttribute("data-report-type");
+    const targetId = Number(form.getAttribute("data-report-id"));
+    try {
+      await biblioApi("/api/reports", {
+        method: "POST",
+        body: jsonBody({
+          target_type: type,
+          target_id: targetId,
+          reason: String(data.get("reason") || ""),
+          details: String(data.get("details") || "")
+        })
+      });
+      closeAll();
+      toast("Жалоба отправлена модераторам.");
+    } catch (error) {
+      toast(error.message || "Не удалось отправить жалобу.");
+    }
+  }, true);
+
   document.addEventListener("click", async event => {
     const libraryButton = event.target.closest("[data-lib]");
     const favoriteBookButton = event.target.closest("[data-fav]");
