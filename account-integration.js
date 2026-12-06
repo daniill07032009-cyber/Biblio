@@ -196,12 +196,12 @@
     }
     if (results[3].status === "fulfilled") {
       const state = results[3].value.state || {};
-      S.prog = state.reading_progress || S.prog || {};
-      S.bm = state.bookmarks || S.bm || {};
-      S.lib = state.library_ids || S.lib || [];
-      S.fav = state.favorite_ids || S.fav || [];
-      S.follow = state.following_ids || S.follow || [];
-      S.ach = state.achievement_ids || S.ach || [];
+      if (state.reading_progress && Object.keys(state.reading_progress).length) S.prog = state.reading_progress;
+      if (state.bookmarks && Object.keys(state.bookmarks).length) S.bm = state.bookmarks;
+      if (Array.isArray(state.library_ids) && state.library_ids.length) S.lib = state.library_ids;
+      if (Array.isArray(state.favorite_ids) && state.favorite_ids.length) S.fav = state.favorite_ids;
+      if (Array.isArray(state.following_ids) && state.following_ids.length) S.follow = state.following_ids;
+      if (Array.isArray(state.achievement_ids)) S.ach = state.achievement_ids;
       const game = state.game_progress || {};
       if (Number.isFinite(Number(game.xp))) S.xp = Number(game.xp);
       if (game.character) S.chr = game.character;
@@ -268,6 +268,9 @@
     serverGames = [];
     S.me = "Гость";
     S.bio = "";
+    S.lib = []; S.fav = []; S.bm = {}; S.prog = {}; S.follow = []; S.ach = [];
+    S.xp = 0; S.chr = null; S.rooms = []; S.gs = {}; S.bn = null; S.cb = null; S.cw = 0; S.sel = null;
+    S.publishedBooks = [];
     await loadPublicContent();
     render();
     toast("Вы вышли из аккаунта");
