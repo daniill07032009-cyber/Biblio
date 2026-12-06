@@ -92,6 +92,9 @@
       cm: [],
       h: 190,
       img: photo.image_url || photo.thumbnail_url || "",
+      user_id: Number(photo.user_id),
+      is_liked: !!photo.is_liked,
+      is_favorite: !!photo.is_favorite,
       own: !!currentUser && Number(photo.user_id) === Number(currentUser.id),
       publishedAt: photo.created_at || ""
     };
@@ -333,6 +336,20 @@
     accountButton.style.whiteSpace = "nowrap";
   };
 
+  const originalOpenPhoto = openPhoto;
+  openPhoto = async function (id) {
+    const photo = S.photos.find(item => String(item.id) === String(id));
+    if (photo && currentUser) {
+      try {
+        const result = await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/comments");
+        photo.cm = (result.comments || []).map(item => item.body || "");
+      } catch (error) {
+        console.warn("Photo comments:", error.message);
+      }
+    }
+    return originalOpenPhoto(id);
+  };
+
   const originalOpenBook = openBook;
   openBook = async function (id) {
     const local = BOOKS.find(item => String(item.id) === String(id));
@@ -388,6 +405,35 @@
   }, true);
 
   document.addEventListener("click", async event => {
+    const likeButton = event.target.closest("[data-like]");
+    if (likeButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы поставить отметку «Нравится»."); return; }
+      const id = likeButton.getAttribute("data-like");
+      try {
+        const result = await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/like", { method: "POST", body: "{}" });
+        const photo = S.photos.find(item => String(item.id) === String(id));
+        if (photo) { photo.is_liked = !!result.active; photo.likes = Number(result.count || 0); }
+        await openPhoto(id);
+      } catch (error) { toast(error.message); }
+      return;
+    }
+    const commentButton = event.target.closest("[data-cm]");
+    if (commentButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) { openAuth("login"); toast("Войди, чтобы комментировать фотографии."); return; }
+      const id = commentButton.getAttribute("data-cm");
+      const body = $("#cm")?.value.trim() || "";
+      if (!body) return toast("Напиши комментарий.");
+      try {
+        await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/comments", { method: "POST", body: jsonBody({ body }) });
+        await openPhoto(id);
+        toast("Комментарий сохранён");
+      } catch (error) { toast(error.message); }
+      return;
+    }
     const authButton = event.target.closest("[data-auth-open]");
     if (authButton) {
       event.preventDefault();
