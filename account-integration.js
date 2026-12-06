@@ -77,7 +77,7 @@
       own: !!currentUser && Number(book.owner_id) === Number(currentUser.id),
       status: book.status || "published",
       page_count: book.page_count || 0,
-      cover: ""
+      cover: book.cover_url || ""
     };
   }
 
@@ -148,6 +148,7 @@
             genre: book.g || "Другое",
             age_rating: "12+",
             description: book.d || "",
+            cover_data: book.cover || "",
             language: "Русский",
             tags: [],
             status: "published",
@@ -663,6 +664,7 @@
             genre: String(data.get("genre") || "Другое"),
             age_rating: "12+",
             description: String(data.get("description") || ""),
+            cover_data: $("#bookCoverFile")?.dataset.data || "",
             language: "Русский",
             tags: [],
             status: "published",
