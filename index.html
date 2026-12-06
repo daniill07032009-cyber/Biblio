@@ -1,933 +1,393 @@
-<!doctype html>
-<html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Biblio — место, где начинаются новые истории. Электронные и аудиокниги на любой вкус."
-    />
-    <title>Biblio — истории, которые остаются</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6" />
-    <link rel="shortcut icon" href="/favicon.svg?v=6" />
-    <link rel="apple-touch-icon" href="/favicon.svg?v=6" />
-    <meta name="theme-color" content="#244d3b" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/styles.css?v=45" />
-    <link rel="stylesheet" href="/neumorphism.css?v=2" />
-    <script src="/script.js?v=45" defer></script>
-  </head>
-  <body>
-    <header class="site-header" id="top">
-      <a class="brand" href="/" aria-label="Biblio — на главную">
-        <span class="brand__mark" aria-hidden="true">b</span>
-        <span>biblio</span>
-      </a>
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Biblio — книжная социальная платформа</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f1e7;--sf:#fffdf8;--tx:#2a2118;--mu:#7a6b5a;--ac:#8a3b1f;--ac2:#c98a3a;--bd:#e3d8c4;--rd:#f4ecdc}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17130f;--sf:#211b15;--tx:#efe6d6;--mu:#a2937d;--ac:#e0875a;--ac2:#d9a24f;--bd:#3a3026;--rd:#1c1712}}
+:root[data-theme="dark"]{--bg:#17130f;--sf:#211b15;--tx:#efe6d6;--mu:#a2937d;--ac:#e0875a;--ac2:#d9a24f;--bd:#3a3026;--rd:#1c1712}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.5 Georgia,'Times New Roman',serif;display:flex}
+button,input,select,textarea{font:inherit;color:inherit}
+nav{width:220px;background:var(--sf);border-right:1px solid var(--bd);padding:16px 10px;overflow:auto;flex:none}
+.logo{font-size:26px;font-weight:700;color:var(--ac);padding:0 10px 14px;letter-spacing:.5px}
+nav a{display:block;padding:9px 12px;border-radius:8px;cursor:pointer;color:var(--tx)}
+nav a:hover{background:var(--rd)}nav a.on{background:var(--ac);color:#fff}
+main{flex:1;overflow:auto;padding:24px;min-width:0}
+h1{margin:0 0 4px;font-size:28px}h2{font-size:20px;margin:26px 0 10px}.sub{color:var(--mu);margin:0 0 18px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:12px;cursor:pointer}
+.cover{aspect-ratio:2/3;border-radius:8px;display:flex;align-items:flex-end;padding:10px;color:#fff;font-weight:700;margin-bottom:8px;text-shadow:0 1px 3px #0008}
+.ava{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:24px;font-weight:700;margin:0 auto 6px}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn.o{background:none;color:var(--ac);border:1px solid var(--ac)}.btn.sm{padding:4px 10px;font-size:13px}
+input,select,textarea{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;max-width:100%}
+.stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.stat{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:14px;text-align:center}.stat b{display:block;font-size:26px;color:var(--ac)}
+.hero{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border-radius:16px;padding:28px;margin-bottom:18px}.hero h1{font-size:32px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs button{background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:6px 14px;cursor:pointer}.tabs .on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.mu{color:var(--mu);font-size:13px}.tag{display:inline-block;background:var(--rd);border-radius:10px;padding:1px 8px;font-size:12px;color:var(--mu)}
+.photo{border-radius:10px;margin-bottom:12px;break-inside:avoid;cursor:pointer;display:flex;align-items:flex-end;padding:8px;color:#fff;font-size:13px;text-shadow:0 1px 3px #0009}
+.masonry{columns:200px;column-gap:12px}
+#modal,#reader{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal.on,#reader.on{display:flex}
+.box{background:var(--sf);border-radius:16px;max-width:760px;width:100%;max-height:100%;overflow:auto;padding:20px;position:relative}
+.x{position:absolute;right:12px;top:8px;background:none;border:0;font-size:26px;cursor:pointer}
+#reader .box{background:#f3e9d2;color:#2b2218;max-width:680px;height:100%}
+#reader .txt{font-size:19px;line-height:1.8;max-width:60ch;margin:0 auto;padding:20px 0}
+.bar{height:6px;background:#0002;border-radius:4px}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--bd);text-align:left}
+.ach{display:flex;gap:12px;align-items:center}.ach.lock{opacity:.45}.ico{font-size:26px}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,420px);aspect-ratio:1;border-radius:6px;overflow:hidden}
+.board div{display:flex;align-items:center;justify-content:center;font-size:clamp(20px,5vw,34px);cursor:pointer;user-select:none}
+.board .l{background:#ead9b5}.board .d{background:#a87a52}.board .s{outline:3px solid #e2b93b;outline-offset:-3px}
+#toast{position:fixed;bottom:20px;right:20px;background:var(--ac);color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:30}
+body{padding:12px;gap:12px}
+nav{border:0;border-radius:28px;box-shadow:0 0 0 1px var(--bd),0 10px 30px #0000000d}
+nav a{border-radius:14px}
+main{padding:6px 8px 24px}
+.card,.stat,.box{border:0;border-radius:24px;box-shadow:0 0 0 1px var(--bd)}
+.cover,.photo,.board{border-radius:18px}
+.btn{border-radius:999px}input,select,textarea{border-radius:14px}
+.bento{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:118px;grid-auto-flow:dense;gap:14px}
+.t{border-radius:28px;padding:18px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;gap:8px;color:var(--tx);text-decoration:none;transition:transform .2s}
+.t:hover{transform:translateY(-3px)}
+.w2{grid-column:span 2}.h2{grid-row:span 2}
+.t1{background:hsl(28 80% 58%/.22)}.t2{background:hsl(150 45% 48%/.2)}.t3{background:hsl(210 70% 58%/.2)}.t4{background:hsl(330 60% 60%/.2)}.t5{background:hsl(50 85% 52%/.24)}.t6{background:hsl(270 50% 62%/.2)}
+.t.hero{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;padding:26px;margin:0}
+.t .big{font-size:40px;line-height:1;font-weight:700;color:var(--ac)}
+.t h3{margin:0;font-size:17px}
+.mini{display:flex;gap:10px;align-items:center}
+.mosaic{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:0}.mosaic div{border-radius:16px}
+@media(max-width:760px){.bento{grid-template-columns:repeat(2,1fr);grid-auto-rows:108px;gap:10px}body{padding:8px}nav{border-radius:20px}.t.hero h1{font-size:24px!important}}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;display:flex;overflow-x:auto;padding:8px;border:0;border-bottom:1px solid var(--bd)}.logo{padding:6px 10px}nav a{white-space:nowrap}main{padding:14px}}
+:root{--bg:#e8e2d6;--sf:#e8e2d6;--rd:#e8e2d6;--bd:#d6cebd;--nl:#fbf8f1;--nd:#c2baa8;--raise:8px 8px 18px var(--nd),-8px -8px 18px var(--nl);--rs:4px 4px 9px var(--nd),-4px -4px 9px var(--nl);--ins:inset 4px 4px 9px var(--nd),inset -4px -4px 9px var(--nl)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a241d;--sf:#2a241d;--rd:#2a241d;--bd:#3a3228;--nl:#352e26;--nd:#1b1712}}
+:root[data-theme="dark"]{--bg:#2a241d;--sf:#2a241d;--rd:#2a241d;--bd:#3a3228;--nl:#352e26;--nd:#1b1712}
+body{background:var(--bg)}
+nav,.card,.stat,.box,.t{background:var(--bg);box-shadow:var(--raise);border:0}
+.t1,.t2,.t3,.t4,.t5,.t6{background:var(--bg)}
+.t .big{text-shadow:1px 1px 0 var(--nl)}
+.t.hero{background:var(--bg);color:var(--tx)}.t.hero h1{color:var(--ac)}.t.hero .btn{background:var(--bg)!important;color:var(--ac)}
+.t:hover{box-shadow:var(--rs)}
+.card:hover{box-shadow:var(--rs)}
+.btn,.btn.o,.tabs button{background:var(--bg);color:var(--ac);border:0;box-shadow:var(--rs);border-radius:16px;padding:10px 16px;cursor:pointer;transition:box-shadow .15s}
+.btn.sm{padding:6px 12px;border-radius:12px}
+.btn:active,.tabs .on{box-shadow:var(--ins);color:var(--ac);background:var(--bg);border:0}
+.btn:disabled{opacity:.4;box-shadow:none}
+input,select,textarea{background:var(--bg);border:0;box-shadow:var(--ins);border-radius:14px;padding:10px 14px;outline:0}
+.cover,.photo,.ava{box-shadow:var(--rs)}
+.tag{background:var(--bg);box-shadow:var(--ins);padding:2px 10px}
+.bar{background:var(--bg);box-shadow:var(--ins)}.bar i{background:linear-gradient(90deg,var(--ac),var(--ac2))}
+.board{box-shadow:var(--raise)}
+.row:has(>.btn),.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.tabs button{border-radius:16px}
+@media(min-width:560px){.row:has(>.btn)>.btn:first-child{grid-column:span 2}}
+nav{width:272px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:86px;grid-auto-flow:dense;gap:12px;align-content:start;padding:16px;border-radius:28px}
+nav .logo{grid-column:span 2;grid-row:auto;padding:4px 6px 0}
+nav a{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:12px;font-size:13px;border-radius:20px;box-shadow:var(--rs);background:var(--bg);color:var(--tx);transition:box-shadow .15s}
+nav a i{font-style:normal;font-size:22px}
+nav a:nth-of-type(1),nav a:nth-of-type(9){grid-column:span 2}
+nav a:hover{background:var(--bg)}nav a.on{background:var(--bg);color:var(--ac);box-shadow:var(--ins);font-weight:700}
+@media(max-width:760px){nav{display:flex;width:100%;padding:10px;border-radius:22px}nav .logo{padding:6px 10px}nav a,nav a:nth-of-type(n){flex:none;flex-direction:row;align-items:center;gap:6px;padding:8px 14px;border-radius:14px}nav a i{font-size:16px}}
+nav{display:flex;flex-direction:column;gap:6px;width:240px;padding:16px 12px}
+nav .logo{padding:4px 12px 14px}
+nav a,nav a:nth-of-type(n){flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:11px 14px;font-size:15px;border-radius:16px;grid-column:auto;box-shadow:none;background:transparent}
+nav a i{width:24px;text-align:center;font-size:18px}
+nav a:hover{box-shadow:var(--rs)}
+nav a.on{box-shadow:var(--ins)}
+@media(max-width:760px){nav{flex-direction:row;width:100%;padding:10px;gap:8px;overflow-x:auto}nav .logo{padding:6px 10px}nav a,nav a:nth-of-type(n){flex:none;padding:8px 14px;box-shadow:var(--rs);background:var(--bg)}nav a.on{box-shadow:var(--ins)}}
+.gcover{height:96px;border-radius:18px;display:flex;align-items:flex-end;padding:12px;color:#fff;font-weight:700;font-size:18px;text-shadow:0 1px 3px #0009;margin-bottom:10px;box-shadow:var(--rs)}
+.tw{overflow-x:auto}.log{max-height:220px;overflow:auto;padding:10px 14px;border-radius:16px;box-shadow:var(--ins);margin:10px 0}.log p{margin:4px 0}
+.cb{position:relative;width:min(100%,480px);aspect-ratio:1;border-radius:14px;overflow:hidden;box-shadow:var(--raise);flex:none}
+.sqg{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);z-index:1}.sqg div{position:relative;cursor:pointer}
+.sqg .l{background:#ead9b5}.sqg .d{background:#a87a52}.sqg .last{background-image:linear-gradient(#f6e05a88,#f6e05a88)}
+.sqg .sel{box-shadow:inset 0 0 0 4px #e2b93b}.sqg .pre{box-shadow:inset 0 0 0 4px #4a7bd8}.sqg .chk{background-image:radial-gradient(#e33,#0000 70%)}
+.sqg .hint::after{content:'';position:absolute;inset:36%;border-radius:50%;background:#0003}.sqg .hint.cap::after{inset:5%;background:none;border:4px solid #0004}
+#pcs{position:absolute;inset:0;z-index:2;pointer-events:none}
+.pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;display:flex;align-items:center;justify-content:center;font-size:clamp(26px,6vw,46px);line-height:1;transition:transform .22s ease}
+.pc.w{color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 3px #000}.pc.b{color:#1a1410}
+.cwrap{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}#cinfo{flex:1;min-width:240px}
+.pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.out{opacity:.4}
+.cwrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}.bcol{flex:1 1 380px;max-width:640px;min-width:0}.cside{flex:1 1 300px;max-width:380px;min-width:260px}
+.cb{width:100%;container-type:size;border-radius:6px;touch-action:none}.sqg .l{background:#eeeed2;color:#769656}.sqg .d{background:#769656;color:#eeeed2}
+.sqg .sel{background-image:linear-gradient(#f6f66999,#f6f66999);box-shadow:none}.sqg .last{background-image:linear-gradient(#f6f66977,#f6f66977)}.sqg .pre{background-image:linear-gradient(#4a7bd899,#4a7bd899);box-shadow:none}.sqg .hl{background-image:linear-gradient(#e0443c99,#e0443c99)}
+.sqg i{position:absolute;font:700 11px/1 system-ui,sans-serif;font-style:normal;pointer-events:none}.sqg .rk{left:3px;top:3px}.sqg .fl{right:3px;bottom:3px}
+.pc{font-size:clamp(26px,7vw,56px);font-size:9.4cqw}#pm{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.promo{pointer-events:auto;background:#fff;border-radius:12px;padding:8px;display:flex;gap:6px;box-shadow:0 8px 30px #0008}.promo button{font-size:42px;width:64px;height:64px;border:0;border-radius:8px;background:#eeeed2;color:#222;cursor:pointer}
+.pbar{display:flex;gap:10px;align-items:center;padding:8px 0}.cap{font-size:15px;min-height:20px;letter-spacing:-2px}.cap.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}.cap.b{color:#222}.cap small{letter-spacing:0;color:var(--mu);font-size:12px}
+.clk{background:#262421;color:#bbb;border-radius:6px;padding:7px 12px;font:700 22px/1 ui-monospace,monospace;min-width:92px;text-align:right}.clk.on{background:#fff;color:#262421}.clk.low{color:#e8453c}
+.gbtn{background:#81b64c;color:#fff;border:0;border-bottom:4px solid #45753c;border-radius:10px;padding:16px;font:700 22px system-ui,sans-serif;cursor:pointer;width:100%;margin:12px 0}.gbtn:active{transform:translateY(2px);border-bottom-width:2px}
+.gbtn.s{font-size:15px;padding:10px;background:#4a4846;border-bottom-color:#2d2b29;margin:6px 0}
+.tcg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tcb{border:0;border-radius:10px;padding:12px 4px;cursor:pointer;background:var(--bg);box-shadow:var(--rs);font-weight:700;color:var(--tx)}.tcb.on{box-shadow:var(--ins);color:#5e8c33}
+.mvl{max-height:250px;overflow:auto;display:grid;grid-template-columns:34px 1fr 1fr;font-size:15px;border-radius:12px;box-shadow:var(--ins);padding:6px}.mvl .mn{color:var(--mu);padding:4px}.mc{padding:4px 8px;cursor:pointer;border-radius:4px;font-weight:600}.mc.on{background:#81b64c55}
+.crow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.crow button{border:0;border-radius:10px;padding:10px 4px;cursor:pointer;background:var(--bg);box-shadow:var(--rs);color:var(--tx);font-size:15px}.crow button:active{box-shadow:var(--ins)}
+.res{text-align:center;padding:10px}.res b{font-size:22px}
 
-      <nav class="main-nav" aria-label="Основная навигация">
-        <a href="/" data-page-link="home">Главная</a>
-        <a href="/search" data-page-link="search">Поиск</a>
-        <a href="/catalog" data-page-link="catalog">Каталог</a>
-        <a href="/authors" data-page-link="authors">Авторы</a>
-        <a href="/photographers" data-page-link="photographers">Фотографы</a>
-        <a href="/community" data-page-link="community">Сообщество</a>
-        <a href="/club" data-page-link="club">Книжный клуб</a>
-        <a href="/games" data-page-link="games">Игры</a>
-        <a href="/achievements" data-page-link="achievements">Достижения</a>
-        <a href="/library" data-page-link="library" id="library-nav-link">Моя библиотека</a>
-        <a href="/admin" data-page-link="admin" id="admin-panel-link" class="admin-panel-link" hidden>Панель администратора</a>
-        <a href="/settings" data-page-link="settings">Настройки</a>
-      </nav>
+.bgrid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}.binfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px}
+.bside{position:sticky;top:8px}.bt{font:700 34px/1 ui-monospace,monospace;text-align:center;margin:6px 0}.slot{display:flex;justify-content:space-between;gap:6px;align-items:center;padding:3px 0;font-size:13px;border-bottom:1px dashed var(--bd)}
+.slot b{font-weight:600;color:var(--mu);flex:none}.slot span{text-align:right}.pk .card.imm{outline:2px solid #4a7bd8}.vt{font-size:12px}
+@media(max-width:900px){.bgrid{grid-template-columns:1fr}.bside{position:static}}
+</style></head>
 
-      <div class="header-actions">
-        <label class="search-box">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="10.8" cy="10.8" r="6.8"></circle>
-            <path d="m16 16 4.2 4.2"></path>
-          </svg>
-          <input id="book-search" type="search" list="search-suggestions" placeholder="Найти книгу или автора" aria-label="Найти книгу или автора" autocomplete="off" />
-          <datalist id="search-suggestions"></datalist>
-          <kbd>/</kbd>
-        </label>
-        <button class="icon-button favorite-link" id="favorite-button" type="button" aria-label="Открыть избранное" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20.8 8.8c0 5.2-8.8 10.1-8.8 10.1S3.2 14 3.2 8.8a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"></path>
-          </svg>
-        </button>
-        <a class="icon-button site-settings-button" href="/settings#site-settings-title" aria-label="Настройки сайта">⚙</a>
-        <button class="account-button profile-dock-button" id="account-button" type="button" data-open="auth-dialog" aria-controls="auth-dialog">Войти</button>
-        <button class="icon-button site-settings-button report-site-button" id="report-site-button" type="button" aria-label="Пожаловаться на проблему" title="Пожаловаться">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3 2.8 20h18.4L12 3Z"></path>
-            <path d="M12 9v5m0 3h.01"></path>
-          </svg>
-          <span class="visually-hidden">Пожаловаться</span>
-        </button>
-        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">
-          <span></span><span></span>
-        </button>
-      </div>
-    </header>
-
-    <main>
-      <section class="admin-page section-wrap" id="admin-page" hidden>
-        <div class="section-heading admin-heading">
-          <div><span class="eyebrow">Управление платформой</span><h1>Панель администратора</h1><p>Модерация пользователей, публикаций и фотографий Biblio.</p></div>
-          <a class="button button--secondary" href="/">Вернуться на сайт</a>
-        </div>
-        <div class="admin-stats" id="admin-stats" aria-live="polite"></div>
-        <section class="admin-panel-section admin-top-section" id="admin-top-section">
-          <div class="admin-section-heading">
-            <div><h2>Топ-100 аккаунтов</h2><p class="admin-section-description">Рейтинг участников по подписчикам, публикациям и активности сообщества.</p></div>
-            <button class="button button--secondary" id="admin-top-refresh" type="button">Обновить</button>
-          </div>
-          <div class="admin-top-toolbar">
-            <label>Сортировать по
-              <select id="admin-top-sort">
-                <option value="followers">Подписчики</option>
-                <option value="popularity">Общая популярность</option>
-                <option value="books">Опубликованные книги</option>
-                <option value="photos">Фотографии</option>
-                <option value="following">Подписки</option>
-                <option value="newest">Новые аккаунты</option>
-              </select>
-            </label>
-            <span id="admin-top-count" class="admin-section-hint">До 100 аккаунтов</span>
-          </div>
-          <div id="admin-top-users" class="admin-top-users" aria-live="polite"><p class="admin-empty">Загружаем рейтинг…</p></div>
-        </section>
-        <section class="admin-panel-section" id="admin-search-section">
-          <h2>Поиск и управление</h2>
-          <label class="admin-search">Найти аккаунт, книгу или фотографию
-            <input id="admin-search-input" type="search" maxlength="100" placeholder="Имя, email, название или ID" autocomplete="off">
-          </label>
-          <div id="admin-search-results" class="admin-results" aria-live="polite"><p>Введи минимум два символа для поиска.</p></div>
-        </section>
-        <section class="admin-panel-section">
-          <div class="admin-section-heading"><h2>Жалобы пользователей</h2><button class="button button--secondary" id="admin-refresh-reports" type="button">Обновить</button></div>
-          <div id="admin-reports" class="admin-reports" aria-live="polite"><p>Загрузка жалоб…</p></div>
-        </section>
-      </section>
-
-      <section class="community-page section-wrap" id="community-page" hidden>
-        <div class="section-heading community-heading">
-          <div>
-            <span class="eyebrow">Люди, идеи и новые знакомства</span>
-            <h1>Сообщество Biblio</h1>
-            <p>Находи читателей, авторов и фотографов. Подписывайся на интересных людей и следи за их обновлениями.</p>
-          </div>
-        </div>
-        <div class="community-toolbar">
-          <label class="community-search">Поиск участников
-            <input id="community-search" type="search" maxlength="80" placeholder="Имя или описание профиля" autocomplete="off" />
-          </label>
-          <span id="community-result-count" class="catalog-result-count" aria-live="polite"></span>
-        </div>
-        <div class="community-grid" id="community-people" aria-live="polite"></div>
-        <p class="community-empty" id="community-empty" hidden>Пока никого не нашли. Попробуй изменить запрос.</p>
-        <section class="community-feed" id="community-feed">
-          <div class="section-heading section-heading--compact">
-            <div><span class="eyebrow">От тех, на кого ты подписан</span><h2>Лента публикаций</h2></div>
-          </div>
-          <div id="community-feed-list" class="community-feed-list"></div>
-        </section>
-        <div class="community-notifications" id="community-notifications">
-          <div class="section-heading section-heading--compact">
-            <div><span class="eyebrow">Твои обновления</span><h2>Уведомления</h2></div>
-            <div class="community-notification-actions">
-              <span id="community-unread-count" class="community-unread"></span>
-              <button class="text-link" id="community-mark-read" type="button" hidden>Отметить прочитанными</button>
-            </div>
-          </div>
-          <div id="community-notification-list" class="community-notification-list"></div>
-        </div>
-      </section>
-
-      <section class="global-search-page section-wrap" id="global-search-page" hidden>
-        <div class="global-search-hero">
-          <span class="eyebrow">BIBLIO DISCOVERY</span>
-          <h1>Найди то, что ищешь.</h1>
-          <p>Книги, люди и фотографии — всё сообщество Biblio в одном поиске.</p>
-        </div>
-        <form class="global-search-form" id="global-search-form" role="search">
-          <label class="global-search-input-wrap" for="global-search-input">
-            <span aria-hidden="true">⌕</span>
-            <input id="global-search-input" type="search" maxlength="140" placeholder="Название книги, имя человека или фотографии…" autocomplete="off" />
-            <button type="submit">Найти <span aria-hidden="true">↗</span></button>
-          </label>
-        </form>
-        <div class="global-search-filters" role="group" aria-label="Тип результатов">
-          <span>Искать среди:</span>
-          <div class="global-search-filter-list">
-            <button type="button" class="global-search-filter is-active" data-search-type="all" aria-pressed="true">Всё</button>
-            <button type="button" class="global-search-filter" data-search-type="books" aria-pressed="false">Книги</button>
-            <button type="button" class="global-search-filter" data-search-type="users" aria-pressed="false">Пользователи</button>
-            <button type="button" class="global-search-filter" data-search-type="photos" aria-pressed="false">Фотографии</button>
-          </div>
-        </div>
-        <div class="global-search-status" id="global-search-status" aria-live="polite">Введи запрос и выбери, где искать.</div>
-        <div class="global-search-results" id="global-search-results" aria-live="polite"></div>
-      </section>
-      <section class="public-profile-page section-wrap" id="public-profile-page" hidden>
-        <a class="text-link community-back-link" href="/community">← Вернуться в сообщество</a>
-        <div id="public-profile-content" class="public-profile-content" aria-live="polite">
-          <p class="community-empty">Загружаем профиль…</p>
-        </div>
-        <div id="public-profile-social-list" class="community-grid" hidden></div>
-      </section>
-
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero__copy">
-          <span class="eyebrow"><span class="eyebrow__dot"></span> Твоя следующая любимая книга</span>
-          <h1 id="hero-title">Истории,<br />которые <em>остаются.</em></h1>
-          <p>Открывай новые миры, находи близких по духу авторов и читай в своём ритме.</p>
-          <div class="hero__buttons">
-            <a class="button button--primary" href="/catalog">Выбрать книгу <span aria-hidden="true">↗</span></a>
-            <a class="text-link" href="/catalog">Исследовать жанры <span aria-hidden="true">→</span></a>
-          </div>
-          <div class="reader-note">
-            <span><strong id="registered-account-count">—</strong> аккаунтов зарегистрировано</span>
-          </div>
-        </div>
-
-        <div class="hero-art" aria-label="Иллюстрация книжного сообщества Biblio">
-          <div class="hero-art__sun"></div>
-          <div class="hero-sticker"><span>книги<br />авторов</span><b>✳</b></div>
-          <div class="hero-book hero-book--back">
-            <span class="hero-book__ornament">✳</span>
-            <small>пространство для идей</small>
-            <strong>BIBLIO</strong>
-            <span class="hero-book__author">ТВОЯ ИСТОРИЯ</span>
-          </div>
-          <div class="hero-book hero-book--front">
-            <span class="hero-book__moon">◒</span>
-            <small>читай и публикуй</small>
-            <strong>Истории<br />авторов</strong>
-            <span class="hero-book__author">КНИЖНОЕ СООБЩЕСТВО</span>
-          </div>
-          <div class="hero-art__caption"><span>ОТ АВТОРОВ</span><i></i><span>Публикации сообщества</span></div>
-        </div>
-      </section>
-
-      <section class="benefits" aria-label="Преимущества Biblio">
-        <div class="benefit">
-          <span class="benefit__icon">✦</span>
-          <span><strong>Книги на любой вкус</strong><small>Каталог опубликованных книг</small></span>
-        </div>
-        <div class="benefit">
-          <span class="benefit__icon">⌁</span>
-          <span><strong>Читай в браузере</strong><small>Открывай книги с любого устройства</small></span>
-        </div>
-        <div class="benefit">
-          <span class="benefit__icon">♡</span>
-          <span><strong>Личная библиотека</strong><small>Избранное и сохранённый прогресс</small></span>
-        </div>
-        <div class="benefit">
-          <span class="benefit__icon">♫</span>
-          <span><strong>Публикуй свои книги</strong><small>Делись историями с читателями</small></span>
-        </div>
-      </section>
-
-      <section class="genres-section section-wrap" id="genres">
-        <div class="section-heading section-heading--compact">
-          <div>
-            <span class="eyebrow">Найди своё настроение</span>
-            <h2>Что почитаем?</h2>
-          </div>
-          <div class="section-heading__actions">
-            <button class="text-link filter-open-button" type="button" data-open="library-sort-dialog" aria-controls="library-sort-dialog">Фильтры</button>
-            <a class="text-link" href="/catalog" id="all-genres-link">Все жанры <span aria-hidden="true">→</span></a>
-          </div>
-        </div>
-        <div class="genre-list" role="group" aria-label="Фильтр по жанру">
-          <button class="genre-chip is-active" data-genre="Все" type="button">Все книги <span data-genre-count="Все">00</span></button>
-          <button class="genre-chip" data-genre="Романы" type="button">Романы <span data-genre-count="Романы">00</span></button>
-          <button class="genre-chip" data-genre="Фантастика" type="button">Фантастика <span data-genre-count="Фантастика">00</span></button>
-          <button class="genre-chip" data-genre="Нон-фикшн" type="button">Нон-фикшн <span data-genre-count="Нон-фикшн">00</span></button>
-          <button class="genre-chip" data-genre="Детективы" type="button">Детективы <span data-genre-count="Детективы">00</span></button>
-          <button class="genre-chip" data-genre="Поэзия" type="button">Поэзия <span data-genre-count="Поэзия">00</span></button>
-          <button class="genre-chip" data-genre="Другое" type="button">Другое <span data-genre-count="Другое">00</span></button>
-        </div>
-      </section>
-
-      <section class="popular-section section-wrap" id="popular">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">Для твоего следующего вечера</span>
-            <h2>Популярное сейчас <span class="heading-sparkle">✳</span></h2>
-          </div>
-          <div class="section-heading__actions">
-            <button class="text-link filter-open-button" type="button" data-open="library-sort-dialog" aria-controls="library-sort-dialog">Фильтры</button>
-            <a class="text-link" href="/catalog" id="all-books-link">Весь каталог <span aria-hidden="true">→</span></a>
-          </div>
-        </div>
-        <div class="catalog-toolbar">
-          <label>Возраст
-            <select id="catalog-age"><option value="">Любой</option><option>0+</option><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select>
-          </label>
-          <label>Язык
-            <select id="catalog-language"><option value="">Любой</option><option value="Русский">Русский</option><option value="English">English</option><option value="Другой">Другой</option></select>
-          </label>
-          <label>Объём
-            <select id="catalog-length"><option value="">Любой</option><option value="short">До 100 стр.</option><option value="medium">100–300 стр.</option><option value="long">Более 300 стр.</option></select>
-          </label>
-          <label>Рейтинг
-            <select id="catalog-rating"><option value="0">Любой</option><option value="4">От 4 звёзд</option><option value="4.5">От 4,5 звезды</option></select>
-          </label>
-          <label>Сортировка
-            <select id="catalog-sort"><option value="popular">Популярные</option><option value="newest">Сначала новые</option><option value="rating">По рейтингу</option><option value="title">По алфавиту</option></select>
-          </label>
-          <button class="catalog-reset" id="catalog-reset" type="button">Сбросить</button>
-        </div>
-        <div class="catalog-extras">
-          <div class="catalog-tags" id="catalog-tags" aria-label="Фильтр по темам"></div>
-          <div class="search-history" id="search-history" hidden></div>
-        </div>
-        <p class="catalog-result-count" id="catalog-result-count" aria-live="polite"></p>
-        <div class="book-grid" id="book-grid">
-          
-          
-          
-          
-        </div>
-        <p class="empty-state" id="empty-state" hidden>Ничего не нашлось. Попробуй изменить запрос или выбрать другой жанр.</p>
-        <nav class="catalog-pagination" id="catalog-pagination" aria-label="Страницы каталога">
-          <button type="button" id="page-previous" aria-label="Предыдущая страница">←</button>
-          <span id="page-indicator">1 / 1</span>
-          <button type="button" id="page-next" aria-label="Следующая страница">→</button>
-        </nav>
-      </section>
-
-      <section class="reading-library section-wrap" id="reading-library" hidden>
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">Твоя читательская полка</span>
-            <h1>Моя библиотека</h1>
-            <p>Продолжай с того места, где остановился, и отмечай прочитанные книги.</p>
-          </div>
-        </div>
-        <div class="reading-insights" id="reading-insights" hidden>
-          <div class="reading-insights__stats">
-            <article><strong id="reading-stat-completed">0</strong><span>Прочитано</span></article>
-            <article><strong id="reading-stat-reading">0</strong><span>Читаю сейчас</span></article>
-            <article><strong id="reading-stat-chapters">0</strong><span>Глав прочитано</span></article>
-            <article><strong id="reading-stat-favorites">0</strong><span>В избранном</span></article>
-          </div>
-          <section class="reading-recommendations">
-            <div class="library-shelf__heading"><h2>Может понравиться</h2><span>Подборка по твоей библиотеке</span></div>
-            <div class="reading-recommendations__list" id="reading-recommendations-list"></div>
-          </section>
-        </div>
-        <nav class="library-shelf-nav" aria-label="Разделы библиотеки">
-          <a href="#reading-now">Читаю сейчас <span id="reading-now-count">0</span></a>
-          <a href="#reading-done">Прочитано <span id="reading-done-count">0</span></a>
-          <a href="#favorites">Избранное <span id="favorites-count">0</span></a>
-        </nav>
-        <section class="library-shelf" id="reading-now">
-          <div class="library-shelf__heading"><h2>Читаю сейчас</h2><span>Здесь книги с сохранённым прогрессом</span></div>
-          <div class="library-book-list" id="reading-now-list"></div>
-          <p class="library-empty" id="reading-now-empty">Ты пока не начал читать ни одной книги. Открой каталог и нажми «Читать».</p>
-        </section>
-        <section class="library-shelf" id="reading-done">
-          <div class="library-shelf__heading"><h2>Прочитано</h2><span>Истории, которые ты завершил</span></div>
-          <div class="library-book-list" id="reading-done-list"></div>
-          <p class="library-empty" id="reading-done-empty">Завершённые книги появятся здесь.</p>
-        </section>
-        <section class="library-shelf" id="favorites">
-          <div class="library-shelf__heading"><h2>Избранное</h2><span>Книги, которые ты сохранил</span></div>
-          <div class="library-book-list" id="favorites-list"></div>
-          <p class="library-empty" id="favorites-empty">Добавляй книги в избранное кнопкой ♡ в каталоге.</p>
-        </section>
-      </section>
-
-      <section class="creator-section section-wrap" id="my-library" hidden>
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">Твоё пространство автора</span>
-            <h2>Моя библиотека</h2>
-          </div>
-          <button class="text-link logout-button" id="logout-button" type="button">Выйти из аккаунта</button>
-        </div>
-        <div class="my-books-heading">
-          <h3>Мои книги <span class="my-books-count" id="my-books-count">0</span></h3>
-          <p>Черновики видны только тебе. Опубликованные книги появятся в общем каталоге.</p>
-        </div>
-        <div class="my-books-list" id="my-books-list"></div>
-        <p class="empty-state" id="my-books-empty">Пока здесь пусто. Создай первую книгу — её можно сохранить как черновик.</p>
-
-        <div class="book-editor" id="book-editor">
-          <div class="book-editor__heading">
-            <div><span class="eyebrow">Твоя история начинается здесь</span><h3 id="editor-title">Создать книгу</h3></div>
-            <button class="text-link" id="cancel-edit" type="button" hidden>Отменить редактирование</button>
-          </div>
-          <form id="book-form">
-            <div class="book-fields">
-              <label>Название книги<input name="title" maxlength="160" placeholder="Например, Сад у моря" required /></label>
-              <label>Автор<input name="author" maxlength="120" placeholder="Имя автора" required /></label>
-              <label>Жанр
-                <select name="genre" required>
-                  <option value="Романы">Романы</option>
-                  <option value="Фантастика">Фантастика</option>
-                  <option value="Фэнтези">Фэнтези</option>
-                  <option value="Научная фантастика">Научная фантастика</option>
-                  <option value="Детективы">Детективы</option>
-                  <option value="Триллеры">Триллеры</option>
-                  <option value="Ужасы">Ужасы</option>
-                  <option value="Мистика">Мистика</option>
-                  <option value="Приключения">Приключения</option>
-                  <option value="Любовные романы">Любовные романы</option>
-                  <option value="Историческая проза">Историческая проза</option>
-                  <option value="Современная проза">Современная проза</option>
-                  <option value="Поэзия">Поэзия</option>
-                  <option value="Детская литература">Детская литература</option>
-                  <option value="Young Adult">Young Adult</option>
-                  <option value="Нон-фикшн">Нон-фикшн</option>
-                  <option value="Биография и мемуары">Биография и мемуары</option>
-                  <option value="Саморазвитие">Саморазвитие</option>
-                  <option value="Научная литература">Научная литература</option>
-                  <option value="Другое">Другое</option>
-                </select>
-                <input name="custom_genre" id="custom-genre" type="text" maxlength="60" placeholder="Напишите свой жанр" hidden />
-              </label>
-              <label>Возрастное ограничение
-                <select name="age_rating" required>
-                  <option value="0+">0+</option><option value="6+">6+</option>
-                  <option value="12+">12+</option><option value="16+">16+</option>
-                  <option value="18+">18+</option>
-                </select>
-              </label>
-              <label>Язык книги
-                <select name="language" required>
-                  <option value="Русский">Русский</option><option value="English">English</option><option value="Другой">Другой</option>
-                </select>
-              </label>
-              <label>Теги <span>(через запятую)</span><input name="tags" maxlength="400" placeholder="например, уютное, тайна" /></label>
-              <label class="book-fields__wide">Описание<textarea name="description" rows="3" maxlength="5000" placeholder="О чём эта книга?"></textarea></label>
-            </div>
-            <div class="chapters-heading"><h4>Главы</h4><button class="text-link" id="add-chapter" type="button" data-open="chapter-editor-dialog" data-chapter-index="-1" aria-controls="chapter-editor-dialog">+ Добавить главу</button></div>
-            <div class="chapter-editor-list" id="chapter-editor-list"></div>
-            <div class="editor-actions">
-              <button class="button button--secondary" type="submit" name="status" value="draft">Сохранить черновик</button>
-              <button class="button button--primary" type="submit" name="status" value="published">Опубликовать книгу <span aria-hidden="true">↗</span></button>
-            </div>
-            <p class="form-hint">Для публикации добавь хотя бы одну главу с текстом. Черновики видны только тебе.</p>
-          </form>
-        </div>
-      </section>
-
-      <section class="library-login section-wrap" id="library-login-page" hidden>
-        <span class="eyebrow">Хочешь поделиться своей историей?</span>
-        <h2>Публикуй собственные книги</h2>
-        <p>Войди или зарегистрируйся, чтобы создавать книги, хранить черновики и делиться ими с читателями.</p>
-        <button class="button button--primary" type="button" data-open="auth-dialog" aria-controls="auth-dialog">Войти или зарегистрироваться</button>
-      </section>
-
-      <section class="settings-page section-wrap" id="settings-page" hidden>
-        <div class="section-heading settings-page__heading">
-          <div>
-            <span class="eyebrow">Твои предпочтения</span>
-            <h1>Настройки</h1>
-            <p>Собери Biblio под себя: выбери оформление, настрой комфортное чтение и управляй профилем и безопасностью.</p>
-          </div>
-        </div>
-        <nav class="settings-shortcuts" aria-label="Разделы настроек">
-          <a href="#site-settings-title"><span>◐</span><strong>Внешний вид</strong><small>Тема и уведомления</small></a>
-          <a href="#reading-settings-title"><span>Aa</span><strong>Чтение</strong><small>Шрифт и комфорт</small></a>
-          <a href="#account-settings-title"><span>♙</span><strong>Аккаунт</strong><small>Профиль и безопасность</small></a>
-        </nav>
-        <div class="settings-grid">
-          <section class="settings-card" aria-labelledby="site-settings-title">
-            <span class="eyebrow">Для всего сайта</span>
-            <h2 id="site-settings-title">Настройки сайта</h2>
-            <form id="site-settings-form" class="dialog-form">
-              <label>Тема сайта
-                <select name="theme"><option value="light">Светлая</option><option value="sepia">Тёплая</option><option value="dark">Тёмная</option></select>
-              </label>
-              <label>Язык интерфейса
-                <select name="language"><option value="ru">Русский</option></select>
-              </label>
-              <fieldset class="notification-options">
-                <legend>Уведомления на этом устройстве</legend>
-                <label><input name="email_digest" type="checkbox" /> Email-дайджест</label>
-                <label><input name="push" type="checkbox" /> Push-уведомления</label>
-                <label><input name="reading_reminders" type="checkbox" /> Напоминания о чтении</label>
-              </fieldset>
-              <button class="button button--primary" type="submit">Сохранить настройки</button>
-            </form>
-          </section>
-          <section class="settings-card" aria-labelledby="reading-settings-title">
-            <span class="eyebrow">Читай в своём ритме</span>
-            <h2 id="reading-settings-title">Настройки чтения</h2>
-            <form id="reading-settings-form" class="dialog-form">
-              <label>Шрифт текста
-                <select name="font"><option value="serif">С засечками</option><option value="sans">Без засечек</option></select>
-              </label>
-              <label>Размер текста <output id="font-size-value">19 px</output>
-                <input name="font_size" type="range" min="16" max="28" value="19" />
-              </label>
-              <label>Межстрочный интервал <output id="line-height-value">1.8</output>
-                <input name="line_height" type="range" min="14" max="24" value="18" />
-              </label>
-              <label>Ширина колонки
-                <select name="width"><option value="narrow">Узкая</option><option value="standard">Обычная</option><option value="wide">Широкая</option></select>
-              </label>
-              <label>Тема читалки
-                <select name="theme"><option value="light">Светлая</option><option value="sepia">Сепия</option><option value="dark">Тёмная</option></select>
-              </label>
-              <div class="reading-preview" id="reading-preview" aria-live="polite">
-                <strong>Пример текста</strong>
-                <p>Книга начинается с первой строки — настрой её так, чтобы хотелось читать дальше.</p>
-              </div>
-              <div class="dialog-actions">
-                <button class="button button--secondary" id="reset-reading-settings" type="button">По умолчанию</button>
-                <button class="button button--primary" type="submit">Сохранить настройки</button>
-              </div>
-            </form>
-          </section>
-          <section class="settings-card settings-card--account" id="account-settings-card" aria-labelledby="account-settings-title" hidden>
-            <span class="eyebrow">Профиль и безопасность</span>
-            <h2 id="account-settings-title">Настройки аккаунта</h2>
-            <form id="profile-form" class="settings-form">
-              <h3>Профиль</h3>
-              <div class="profile-editor-avatar"><span class="profile-avatar" id="profile-avatar">B</span><label class="avatar-upload-label">Выбор файла<input name="avatar_file" id="profile-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" /></label><button class="text-link" type="button" id="remove-profile-avatar">Убрать фото</button></div>
-              <label>Имя<input name="display_name" maxlength="60" required /></label>
-              <label>О себе<textarea name="bio" maxlength="300" rows="3" placeholder="Расскажи немного о себе и своих книгах"></textarea><small class="field-hint">До 300 символов</small></label>
-              <label>Email<input name="email" type="email" maxlength="254" required /></label>
-              <label>Текущий пароль <span>(нужен только для смены email)</span><input name="current_password" type="password" autocomplete="current-password" /></label>
-              <button class="button button--primary" type="submit">Сохранить профиль</button>
-            </form>
-            <button class="button button--secondary" type="button" data-open="password-dialog" aria-controls="password-dialog">Сменить пароль</button>
-            <div class="account-danger-zone">
-              <div><strong>Удаление аккаунта</strong><p>Удалятся профиль, ваши книги и главы. Это действие нельзя отменить.</p></div>
-              <button class="button button--danger" type="button" id="open-delete-account">Удалить аккаунт</button>
-            </div>
-          </section>
-        </div>
-      </section>
-
-      <section class="photographers-feed-section section-wrap" id="photographers-feed">
-        <div class="section-heading photographers-feed-heading">
-          <div><span class="eyebrow">Кадры сообщества</span><h2>Фотолента Biblio <span class="heading-sparkle">✳</span></h2><p>Снимки участников, новые истории и вдохновение в каждом кадре.</p></div>
-          <a class="text-link" href="/photographers">Все фотографы <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="photographers-home-feed" id="photographers-home-feed" aria-live="polite">
-          <p class="photographers-feed-loading">Загружаем фотографии сообщества…</p>
-        </div>
-      </section>
-
-      <section class="club-banner" id="club">
-        <div class="club-banner__art" aria-hidden="true"><span>ЧИТАЙ</span><b>♡</b></div>
-        <div class="club-banner__copy">
-          <span class="eyebrow">Книжный клуб Biblio</span>
-          <h2>Читать — лучше<br />вместе.</h2>
-          <p>Открывай книги, знакомься с авторами и находи истории, опубликованные участниками Biblio.</p>
-          <a href="/club" class="button button--light">Заглянуть в клуб <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="club-banner__note"><span>КНИЖНЫЙ<br />КЛУБ</span><b>✳</b></div>
-      </section>
-
-      <section class="authors-section section-wrap" id="authors">
-        <div class="section-heading">
-          <div><span class="eyebrow">Те, кто создаёт миры</span><h2>Авторы сообщества</h2></div>
-          <a class="text-link" href="/authors" id="all-authors-link">Все авторы <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="author-list" id="published-author-list" aria-live="polite"></div>
-      </section>
-
-
-      <section class="photographers-page section-wrap" id="photographers-page" hidden>
-        <div class="photographers-page-toolbar photographers-page-toolbar--minimal">
-          <button class="photographers-edit-icon" id="photographers-edit-toggle" type="button" aria-label="Создать публикацию" title="Создать публикацию" aria-expanded="false"><span aria-hidden="true">✎</span></button>
-        </div>
-        <section class="photographers-page-feed photographers-feed-section">
-          <div class="photographers-home-feed" id="photographers-page-feed" aria-live="polite"><p class="photographers-feed-loading">Загружаем фотографии сообщества…</p></div>
-        </section>
-
-        <dialog class="photographers-photo-view photographers-photo-dialog" id="photographers-photo-view" aria-label="Просмотр фотографии">
-          <button type="button" class="photographers-photo-view__back" id="photographers-photo-view-back">← Назад к ленте</button>
-          <div class="photographers-photo-view__author" id="photographers-photo-view-author"></div>
-          <div class="photographers-photo-view__layout">
-            <div class="photographers-photo-view__main">
-              <div class="photographers-photo-view__visual" id="photographers-photo-view-visual"></div>
-              <div class="photographers-photo-view__actions" id="photographers-photo-view-actions"></div>
-            </div>
-            <aside class="photographers-photo-view__side" id="photographers-photo-view-side"></aside>
-          </div>
-          <section class="photographers-similar"><h2>Похожие фотографии</h2><div class="photographers-similar__grid" id="photographers-similar-grid"></div></section>
-        </dialog>
-        <section class="photographers-gallery" id="photographers-gallery" hidden>
-          <div class="photographers-section-heading"><div><span class="eyebrow">Портфолио</span><h2 id="photographers-gallery-title">Фотографии</h2><p id="photographers-gallery-meta"></p></div><button type="button" class="button button--secondary" id="photographers-gallery-back">← Все фотографы</button></div>
-          <div class="photographers-photo-grid" id="photographers-photo-grid"></div>
-        </section>
-      </section>
-
-      <section class="photographers-create-page section-wrap" id="photographers-create-page" hidden>
-        <a class="text-link photographers-create-back" href="/photographers">← Назад к фотографиям</a>
-        <div class="section-heading">
-          <div><span class="eyebrow">Твоя фотостудия</span><h1>Создание публикаций</h1><p>Настрой портфолио, опубликуй фотографию или собери снимки в альбом.</p></div>
-        </div>
-          <section class="photographers-workspace" id="photographers-workspace">
-            <div class="photographers-workspace__heading"><div><span class="eyebrow">Твой профиль</span><h2>Настроить портфолио</h2></div><span class="photographers-note">Профиль связан с аккаунтом Biblio</span></div>
-            <form class="photographers-profile-form" id="photographers-profile-form">
-              <label>О себе<textarea name="bio" maxlength="500" rows="3" placeholder="Расскажи о себе и своём подходе к фотографии"></textarea></label>
-              <div class="photographers-form-grid">
-                <label>Специализация<input name="specialty" maxlength="80" placeholder="Портрет, пейзаж, репортаж…"></label>
-                <label>Город<input name="location" maxlength="80" placeholder="Например, Кишинёв"></label>
-                <label>Сайт или портфолио<input name="website" maxlength="180" type="url" placeholder="https://…"></label>
-              </div>
-              <button class="button button--primary" type="submit">Сохранить профиль</button>
-              <p class="photographers-form-message" id="photographers-profile-message" aria-live="polite"></p>
-            </form>
-            <div class="photographers-create-grid">
-              <form class="photographers-create-card" id="photographers-photo-form">
-                <h3>Новая публикация</h3>
-                <label>Фотография<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-                <label>Название<input name="title" maxlength="100" required placeholder="Название кадра"></label>
-                <label>Описание<textarea name="description" maxlength="1200" rows="2" placeholder="История снимка"></textarea></label>
-                <label>Категория<select name="category"><option>Пейзаж</option><option>Портрет</option><option>Город</option><option>Архитектура</option><option>Природа</option><option>Макро</option><option>Репортаж</option><option>Другое</option></select></label>
-                <label>Теги<input name="tags" maxlength="240" placeholder="природа, закат, путешествие"></label>
-                <button class="button button--primary" type="submit">Опубликовать снимок</button>
-                <p class="photographers-form-message" id="photographers-photo-message" aria-live="polite"></p>
-              </form>
-              <form class="photographers-create-card" id="photographers-album-form">
-                <h3>Новый альбом</h3>
-                <label>Название<input name="title" maxlength="80" required placeholder="Например, Горы и путешествия"></label>
-                <label>Описание<textarea name="description" maxlength="500" rows="3" placeholder="О чём эта подборка"></textarea></label>
-                <button class="button button--secondary" type="submit">Создать альбом</button>
-                <div id="photographers-albums" class="photographers-albums"></div>
-              </form>
-            </div>
-          </section>
-      </section>
-
-      <section class="games-page section-wrap" id="games-page" hidden>
-        <div class="games-page__header">
-          <div>
-            <span class="eyebrow">Игровая зона</span>
-            <h1>Игровая комната Biblio</h1>
-            <p>Создавай кампании, собирай команду и отправляйся в приключения. Твой следующий бросок может изменить всю историю.</p>
-          </div>
-        </div>
-
-        <section class="games-welcome" aria-label="Возможности игровой зоны">
-          <div class="games-welcome__copy">
-            <span class="games-welcome__kicker">ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ</span>
-            <h2>Не просто играй. <em>Создавай историю.</em></h2>
-            <p>Выбери Dungeons & Dragons, создай героя, открой комнату для друзей или присоединись к чужой кампании. Ведущий управляет миром, а решения игроков определяют сюжет.</p>
-            <div class="games-welcome__tags"><span>✦ Персонажи и характеристики</span><span>✦ Игровые комнаты</span><span>✦ Кубики d4–d100</span></div>
-          </div>
-          <div class="games-welcome__die" aria-hidden="true"><span>D</span><strong>20</strong><small>YOUR STORY</small></div>
-        </section>
-
-        <div class="game-catalog-layout" id="game-catalog-layout">
-          <div class="games-panel">
-            <div class="games-panel__header">
-              <h2>Игры сообщества</h2>
-            </div>
-            <div class="game-catalog-list" id="game-catalog-list" aria-live="polite"></div>
-          </div>
-        </div>
-        <div class="game-detail-panel game-catalog-detail" id="game-catalog-detail-panel" tabindex="-1" hidden></div>
-        <div class="game-detail-panel" id="game-detail-panel" tabindex="-1" hidden></div>
-      </section>
-
-      <section class="achievements-page section-wrap" id="achievements-page" hidden>
-        <header class="achievements-heading"><div><span class="eyebrow">Твой путь в Biblio</span><h1>Достижения</h1><p>Собирай награды за чтение, творчество и участие в жизни сообщества.</p></div><div class="achievements-heading__mark" aria-hidden="true">✦</div></header>
-        <section class="achievements-overview" aria-label="Общий прогресс достижений"><div class="achievements-overview__main"><div><span>Коллекция достижений</span><strong id="achievements-total">0 / 150</strong></div><div class="achievements-progress"><span id="achievements-progress-bar"></span></div><small id="achievements-progress-caption">Начни собирать свою коллекцию</small></div><div class="achievements-overview__points"><span>Очки достижений</span><strong id="achievements-points">0</strong></div></section>
-        <div class="achievements-toolbar"><label class="achievements-search"><span class="visually-hidden">Поиск достижений</span><input id="achievements-search" type="search" placeholder="Найти достижение…" autocomplete="off"></label><div class="achievements-filters" id="achievements-filters" role="group" aria-label="Фильтр по сложности"><button type="button" class="is-active" data-achievement-tier="all">Все <span>150</span></button><button type="button" data-achievement-tier="1">Новичок</button><button type="button" data-achievement-tier="2">Читатель</button><button type="button" data-achievement-tier="3">Знаток</button><button type="button" data-achievement-tier="4">Мастер</button><button type="button" data-achievement-tier="5">Легенда</button></div><label class="achievements-status-filter"><span class="visually-hidden">Статус</span><select id="achievements-status"><option value="all">Все статусы</option><option value="locked">Не получены</option><option value="unlocked">Получены</option><option value="available">Доступны для прогресса</option></select></label><label class="achievements-category-filter"><span class="visually-hidden">Категория</span><select id="achievements-category"><option value="all">Все категории</option><option>Чтение</option><option>Сообщество</option><option>Фотография</option><option>Игры</option><option>Активность</option><option>Коллекция</option></select></label></div>
-        <div class="achievements-tier-summary" id="achievements-tier-summary"></div><div class="achievements-grid" id="achievements-grid" aria-live="polite"><p class="achievements-empty">Загружаем достижения…</p></div><p class="achievements-footnote">Награды сохраняются в аккаунте. Некоторые условия появятся после подключения соответствующих функций Biblio.</p>
-      </section>
-
-      <section class="newsletter newsletter--telegram" aria-label="Личный Telegram-канал разработчика">
-        <div class="newsletter-telegram__copy">
-          <span class="eyebrow"><span class="newsletter-telegram__spark" aria-hidden="true">✦</span> Личный канал разработчика</span>
-          <h2>За Biblio стоит человек.</h2>
-          <p>Мысли, идеи, новости из жизни и заметки о том, как создаётся Biblio. Всё самое интересное — за пределами сайта.</p>
-          <small class="newsletter-telegram__note">Личный Telegram-канал владельца сайта. Не служба поддержки Biblio.</small>
-        </div>
-        <a class="newsletter-telegram__link" href="https://t.me/DariusWriterAuthors" target="_blank" rel="noopener noreferrer">
-          <span class="newsletter-telegram__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M21.4 4.6 18.2 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.6.6-1.2.6l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.4 13.7.5 12.2c-1.1-.3-1.1-1.1.2-1.6L19.8 3c.9-.3 1.8.2 1.6 1.6Z" fill="currentColor"/>
-            </svg>
-          </span>
-          <span><strong>Мой Telegram</strong><small>Заглянуть в личный канал</small></span>
-          <span class="newsletter-telegram__arrow" aria-hidden="true">↗</span>
-        </a>
-      </section>
-    </main>
-
-    <footer class="site-footer">
-      <a class="brand brand--footer" href="/"><span class="brand__mark" aria-hidden="true">b</span><span>biblio</span></a>
-      <span>Место, где начинаются новые истории.</span>
-      <span>© 2026 Biblio</span>
-    </footer>
-
-    <dialog class="dialog report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <span class="eyebrow">Обратная связь</span>
-      <h2 id="report-dialog-title">Пожаловаться</h2>
-      <p>Расскажи, что произошло. Жалоба попадёт в очередь администратора Biblio.</p>
-      <form id="report-form">
-        <div class="report-user-picker">
-          <span class="report-field-label">На кого пожаловаться? <span>Необязательно</span></span>
-          <p class="report-field-hint">Найди человека по имени и выбери его из списка. Если жалоба не на конкретного пользователя, оставь поле пустым.</p>
-          <div class="report-user-search-wrap">
-            <span class="report-search-icon" aria-hidden="true">⌕</span>
-            <input id="report-user-search" type="search" maxlength="80" placeholder="Введи имя пользователя…" autocomplete="off" aria-controls="report-user-results" aria-expanded="false">
-            <button id="report-user-clear-search" class="report-user-clear-search" type="button" aria-label="Очистить поиск" hidden>×</button>
-          </div>
-          <div id="report-user-results" class="report-user-results" role="listbox" aria-label="Найденные пользователи" hidden></div>
-          <div id="report-user-selected" class="report-user-selected" aria-live="polite" hidden></div>
-          <select id="report-user-select" aria-label="Выбранный пользователь" hidden>
-            <option value="">Не выбирать пользователя</option>
-          </select>
-          <p id="report-user-hint" class="report-user-hint" role="status">Начни вводить имя — покажем подходящие аккаунты.</p>
-        </div>
-        <label>Причина
-          <select name="reason" required>
-            <option value="">Выбери причину</option>
-            <option value="spam">Спам или мошенничество</option>
-            <option value="abuse">Оскорбления или травля</option>
-            <option value="copyright">Нарушение авторских прав</option>
-            <option value="inappropriate">Неприемлемый контент</option>
-            <option value="fraud">Обман или вредоносные действия</option>
-            <option value="other">Другая проблема</option>
-          </select>
-        </label>
-        <label>Описание
-          <textarea name="details" rows="4" maxlength="1200" placeholder="Опиши проблему подробнее…" required></textarea>
-        </label>
-        <button class="button button--primary" type="submit">Отправить жалобу</button>
-        <p id="report-message" role="status"></p>
-      </form>
-    </dialog>
-    <dialog class="dialog auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
-      <button class="dialog-close" id="auth-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <span class="eyebrow">Добро пожаловать в Biblio</span>
-      <h2 id="auth-title">Войти в аккаунт</h2>
-      <div class="auth-tabs" role="group" aria-label="Вход или регистрация">
-        <button class="is-active" type="button" data-auth-mode="login">Вход</button>
-        <button type="button" data-auth-mode="register">Регистрация</button>
-      </div>
-      <form id="auth-form">
-        <label id="auth-name-field" hidden>Как к тебе обращаться?<input name="display_name" maxlength="60" autocomplete="name" /></label>
-        <label>Email<input name="email" type="email" maxlength="254" autocomplete="email" required /></label>
-        <label>Пароль<input name="password" type="password" minlength="8" maxlength="256" autocomplete="current-password" required /></label>
-        <button class="button button--primary" id="auth-submit" type="submit">Войти</button>
-      </form>
-      <p class="auth-note">Книги, профиль и черновики сохраняются в твоём аккаунте.</p>
-    </dialog>
-    <dialog class="dialog auth-dialog email-verification-dialog" id="email-verification-dialog" aria-labelledby="email-verification-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <span class="eyebrow">Последний шаг регистрации</span>
-      <h2 id="email-verification-title">Проверь свою почту</h2>
-      <p class="auth-note">Мы отправили шестизначный код на <strong id="verification-email"></strong>. Введи его ниже, чтобы активировать аккаунт. Код действует 10 минут.</p>
-      <form id="email-verification-form" class="verification-form">
-        <label for="email-verification-code">Код подтверждения</label>
-        <input id="email-verification-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required />
-        <button class="button button--primary" type="submit">Подтвердить почту</button>
-      </form>
-      <p class="auth-note">Не пришло письмо? Проверь папку «Спам». Если код истёк, начни регистрацию заново.</p>
-    </dialog>
-    <dialog class="dialog auth-dialog" id="delete-account-dialog" aria-labelledby="delete-account-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <span class="eyebrow">Подтверждение действия</span>
-      <h2 id="delete-account-title">Удалить аккаунт?</h2>
-      <p class="auth-note">Все ваши книги, главы и данные профиля будут удалены без возможности восстановления. Введите пароль для подтверждения.</p>
-      <form id="delete-account-form">
-        <label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required /></label>
-        <div class="dialog-actions">
-          <button class="button button--secondary" type="button" data-close>Отмена</button>
-          <button class="button button--danger" type="submit">Удалить навсегда</button>
-        </div>
-      </form>
-    </dialog>
-    <dialog class="dialog profile-dialog" id="profile-dialog" aria-labelledby="profile-name">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <span class="eyebrow">Твой аккаунт</span>
-      <div class="profile-summary">
-        <span class="profile-avatar" id="profile-dialog-avatar" aria-hidden="true"></span>
-        <div class="profile-summary__identity"><h2 id="profile-name"></h2><p id="profile-email"></p><p class="profile-summary__bio" id="profile-bio"></p></div>
-      </div>
-      <div class="dialog-actions dialog-actions--stack">
-        <button class="button button--secondary" type="button" data-open="password-dialog" aria-controls="password-dialog">Сменить пароль</button>
-        <a class="button button--secondary" href="/settings#site-settings-title">Настройки сайта</a>
-        <button class="button button--secondary" type="button" id="profile-library-button">Мои книги</button>
-        <button class="button button--primary" type="button" id="profile-logout-button">Выйти</button>
-      </div>
-    </dialog>
-    <dialog class="dialog password-dialog" id="password-dialog" aria-labelledby="password-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <span class="eyebrow">Безопасность аккаунта</span>
-      <h2 id="password-title">Сменить пароль</h2>
-      <form id="password-form" class="settings-form">
-        <label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required /></label>
-        <label>Новый пароль<input name="new_password" type="password" minlength="8" autocomplete="new-password" required /></label>
-        <label>Повторите новый пароль<input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required /></label>
-        <button class="button button--primary" type="submit">Обновить пароль</button>
-      </form>
-    </dialog>
-    <dialog class="dialog library-sort-dialog" id="library-sort-dialog" aria-labelledby="library-sort-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <span class="eyebrow">Настрой выдачу</span>
-      <h2 id="library-sort-title">Фильтры каталога</h2>
-      <form id="library-sort-form" class="dialog-form">
-        <fieldset class="genre-filter-options">
-          <legend>Жанры</legend>
-          <label><input type="checkbox" name="genre" value="Романы" /> Романы</label>
-          <label><input type="checkbox" name="genre" value="Фантастика" /> Фантастика</label>
-          <label><input type="checkbox" name="genre" value="Нон-фикшн" /> Нон-фикшн</label>
-          <label><input type="checkbox" name="genre" value="Детективы" /> Детективы</label>
-          <label><input type="checkbox" name="genre" value="Поэзия" /> Поэзия</label>
-          <label><input type="checkbox" name="genre" value="Другое" /> Другое</label>
-        </fieldset>
-        <label>Возрастное ограничение
-          <select name="age"><option value="">Любое</option><option>0+</option><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select>
-        </label>
-        <label>Рейтинг
-          <select name="rating"><option value="0">Любой</option><option value="4">От 4.0</option><option value="4.5">От 4.5</option></select>
-        </label>
-        <label>Длина книги
-          <select name="length"><option value="">Любая</option><option value="short">Короткая</option><option value="medium">Средняя</option><option value="long">Длинная</option></select>
-        </label>
-        <label>Сортировка
-          <select name="sort"><option value="popular">Популярные</option><option value="newest">Новые</option><option value="rating">По рейтингу</option><option value="title">По алфавиту</option></select>
-        </label>
-        <div class="dialog-actions">
-          <button class="button button--secondary" id="reset-library-filters" type="button">Сбросить</button>
-          <button class="button button--primary" type="submit">Применить</button>
-        </div>
-      </form>
-    </dialog>
-    <dialog class="dialog confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
-      <span class="eyebrow">Подтверждение</span>
-      <h2 id="confirm-title">Вы уверены?</h2>
-      <p id="confirm-message"></p>
-      <div class="dialog-actions">
-        <button class="button button--secondary" id="confirm-cancel" type="button">Отмена</button>
-        <button class="button button--primary" id="confirm-accept" type="button">Подтвердить</button>
-      </div>
-    </dialog>
-    <dialog class="dialog book-details-dialog" id="book-details-dialog" aria-labelledby="book-details-title">
-      <button class="dialog-close" id="book-details-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <div class="book-details-layout">
-        <div class="book-details-cover" id="book-details-cover"><span>✳</span></div>
-        <div class="book-details-copy">
-          <span class="eyebrow">Бесплатно · Электронная книга</span>
-          <h2 id="book-details-title"></h2>
-          <button class="book-details-author" id="book-details-author" type="button"></button>
-          <p class="book-details-description" id="book-details-description"></p>
-          <div class="book-details-meta" id="book-details-meta"></div>
-          <div class="book-details-tags" id="book-details-tags"></div>
-          <div class="book-details-chapters" id="book-details-chapters"></div>
-          <div class="book-rating-control" id="book-rating-control">
-            <span>Оцени книгу</span>
-            <div class="rating-stars" role="group" aria-label="Оценка книги">
-              <button type="button" data-rating="1" aria-label="1 звезда">★</button>
-              <button type="button" data-rating="2" aria-label="2 звезды">★</button>
-              <button type="button" data-rating="3" aria-label="3 звезды">★</button>
-              <button type="button" data-rating="4" aria-label="4 звезды">★</button>
-              <button type="button" data-rating="5" aria-label="5 звёзд">★</button>
-            </div>
-            <small id="rating-message">Войди, чтобы оставить оценку</small>
-          </div>
-          <div class="dialog-actions">
-            <button class="button button--primary" id="details-read-button" type="button">Читать онлайн <span aria-hidden="true">↗</span></button>
-            <button class="button button--secondary" id="details-favorite-button" type="button">В избранное</button>
-            <button class="button button--secondary" id="details-download-button" type="button">Скачать TXT</button>
-            <button class="button button--secondary" id="details-report-button" type="button">⚑ Пожаловаться</button>
-          </div>
-                    <section class="book-reviews" id="book-reviews">
-            <div class="book-reviews__heading"><h3>Отзывы читателей</h3><span id="book-reviews-count">0</span></div>
-            <div class="book-review-form" id="book-review-form">
-              <label for="book-review-content">Твой отзыв</label>
-              <textarea id="book-review-content" maxlength="1500" rows="3" placeholder="Поделись впечатлениями о книге..."></textarea>
-              <div class="book-review-form__footer"><small id="book-review-message">Войди, чтобы оставить отзыв</small><button class="button button--secondary" id="book-review-submit" type="button">Опубликовать отзыв</button></div>
-            </div>
-            <div class="book-reviews__list" id="book-reviews-list"></div>
-          </section>
-        </div>
-      </div>
-      <section class="similar-books-section">
-        <h3>Похожие книги</h3>
-        <div class="similar-books-list" id="similar-books-list"></div>
-      </section>
-    </dialog>
-    <dialog class="dialog reader-dialog" id="reader-dialog">
-      <button class="dialog-close" id="reader-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <div class="reader-head">
-        <div><span class="eyebrow">Бесплатно · Читай онлайн</span><h2 id="reader-title"></h2><p class="reader-author" id="reader-author"></p></div>
-        <a class="reader-settings-button" id="reader-settings-button" href="/settings#reading-settings-title" aria-label="Настроить текст">Aa</a>
-      </div>
-      <p class="reader-description" id="reader-description"></p>
-      <div class="reader-progress"><span id="reader-progress-label">Глава 1</span><progress id="reader-progress" max="100" value="0"></progress></div>
-      <div class="reader-chapter-list" id="reader-chapters"></div>
-      <section class="reader-bookmarks" id="reader-bookmarks">
-        <div class="reader-bookmarks__heading">
-          <strong>Закладки</strong>
-          <button class="button button--secondary" id="reader-add-bookmark" type="button">Сохранить эту главу</button>
-        </div>
-        <div class="reader-bookmarks__list" id="reader-bookmarks-list"></div>
-      </section>
-      <div class="reader-completion-actions">
-        <button class="button button--secondary" id="reader-mark-read" type="button">Отметить прочитанной</button>
-        <button class="button button--secondary" id="reader-mark-unread" type="button" hidden>Вернуть в «Читаю сейчас»</button>
-      </div>
-      <div class="reader-navigation">
-        <button class="button button--secondary" id="previous-chapter" type="button">← Предыдущая</button>
-        <span id="reader-chapter-count">1 / 1</span>
-        <button class="button button--primary" id="next-chapter" type="button">Следующая →</button>
-      </div>
-    </dialog>
-    <dialog class="dialog author-dialog" id="author-dialog" aria-labelledby="author-dialog-name">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <div class="author-profile">
-        <span class="author-avatar author-dialog-avatar" id="author-dialog-avatar"></span>
-        <div><span class="eyebrow">Автор Biblio</span><h2 id="author-dialog-name"></h2></div>
-      </div>
-      <p id="author-dialog-bio"></p>
-      <button class="button button--secondary" id="follow-author-button" type="button">Подписаться на автора</button>
-      <h3>Книги автора</h3>
-      <div class="author-books-list" id="author-books-list"></div>
-    </dialog>
-    <dialog class="dialog chapter-editor-dialog" id="chapter-editor-dialog" aria-labelledby="chapter-editor-title">
-      <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <span class="eyebrow">Работа над историей</span>
-      <h2 id="chapter-editor-title">Новая глава</h2>
-      <form id="chapter-editor-form" class="dialog-form">
-        <label>Название главы<input name="title" maxlength="160" placeholder="Например, Глава первая" required /></label>
-        <label>Текст главы<textarea name="content" maxlength="200000" rows="12" placeholder="Начни писать свою историю…" required></textarea></label>
-        <p class="chapter-autosave-status" id="chapter-autosave-status" aria-live="polite"></p>
-        <div class="dialog-actions">
-          <button class="button button--secondary" id="chapter-editor-cancel" type="button">Отмена</button>
-          <button class="button button--primary" type="submit">Сохранить главу</button>
-        </div>
-      </form>
-    </dialog>
-    <dialog class="achievement-unlock-dialog" id="achievement-unlock-dialog" aria-labelledby="achievement-unlock-title" aria-describedby="achievement-unlock-description">
-      <div class="achievement-unlock-dialog__content">
-        <div class="achievement-unlock-dialog__spark" aria-hidden="true">✦</div>
-        <span class="eyebrow">НОВОЕ ДОСТИЖЕНИЕ</span>
-        <h2 id="achievement-unlock-title">Награда получена!</h2>
-        <p id="achievement-unlock-description"></p>
-        <div class="achievement-unlock-dialog__meta">
-          <span id="achievement-unlock-tier"></span>
-          <strong id="achievement-unlock-points"></strong>
-        </div>
-        <button class="button button--primary" id="achievement-unlock-dismiss" type="button">Отлично!</button>
-      </div>
-    </dialog>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  </body>
-</html>
+<body>
+<nav id="nav"></nav><main id="main"></main>
+<div id="modal"><div class="box" id="mb"></div></div>
+<div id="reader"><div class="box" id="rb"></div></div>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const col=n=>`linear-gradient(145deg,hsl(${n*47%360} 45% 38%),hsl(${(n*47+50)%360} 55% 55%))`;
+const AUTH=['Анна Лесная','Марк Север','Ольга Вершинина','Дарий Писатель','Ирина Волкова','Тимур Алиев','Елена Март','Павел Островский'];
+const GEN=['Фэнтези','Роман','Детектив','Научная фантастика','Поэзия','Приключения'];
+const BOOKS=['Хроника тихого моря','Город из стекла','Последний маяк','Письма с границы','Тени над Лирой','Осень в Бибрио','Алхимик рассвета','Ночной поезд','Сад забытых слов','Эхо старой башни','Колесо времён года','Тайна синей двери'].map((t,i)=>({id:i,t,a:i%8,g:GEN[i%6],d:'Увлекательное произведение жанра «'+GEN[i%6].toLowerCase()+'» о людях, выборе и пути, который меняет героев.'}));
+const PH=['Утренний туман','Старый мост','Огни города','Осенний лес','Море у скал','Крыши','Рассвет в горах','Библиотека','Дождь','Поле','Закат','Улочка'].map((t,i)=>({id:i,t,a:(i*3)%8,h:110+(i*37)%90,c:['Пейзаж','Город','Природа'][i%3],likes:5+i*3,cm:[]}));
+const ACH=[];[['📖','Чтение'],['👋','Платформа'],['✍️','Публикация'],['📷','Фото'],['💬','Социальные'],['🧑','Профиль'],['🎲','Игры']].forEach((c,ci)=>['Начальный','Лёгкий','Средний','Сложный','Редкий'].forEach((lv,li)=>ACH.push({id:ci*5+li,ic:c[0],cat:c[1],lv:li+1,n:ci==1&&li==0?'Добро пожаловать':c[1]+': '+lv+' уровень',r:ci==1&&li==0?5:(li+1)*5,d:ci==1&&li==0?'Зарегистрируйтесь на Biblio':'Выполните условия категории «'+c[1]+'»'})));
+let S={view:'home',lib:[],fav:[],bm:{},prog:{},follow:[],ach:[0],photos:PH,reps:[],admin:false,me:'Гость',bio:'',xp:0,chr:null,rooms:[{n:'Забытые земли',pub:1,p:2},{n:'Подземелье Лиры',pub:1,p:4}],users:AUTH.map((n,i)=>({n,mail:n.split(' ')[0].toLowerCase()+'@mail.ru',f:900-i*83}))};
+try{Object.assign(S,JSON.parse(localStorage.getItem('biblio')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('biblio',JSON.stringify(S))}catch(e){}};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
+const give=i=>{if(!S.ach.includes(i)){S.ach.push(i);save();toast('🏆 Достижение: '+ACH[i].n+' (+'+ACH[i].r+' очков)')}};
+const IC={home:'🏠',search:'🔍',catalog:'📚',authors:'✍️',club:'💬',photos:'📷',lib:'🔖',ach:'🏆',games:'🎲',settings:'⚙️',admin:'🛡️'};const VIEWS=[['home','Главная'],['search','Поиск'],['catalog','Каталог'],['authors','Авторы'],['club','Книжный клуб'],['photos','Фотографы'],['lib','Моя библиотека'],['ach','Достижения'],['games','Игры'],['settings','Настройки']];
+function nav(){$('#nav').innerHTML='<div class="logo">📚 Biblio</div>'+VIEWS.concat(S.admin?[['admin','Панель администратора']]:[]).map(v=>`<a class="${S.view==v[0]?'on':''}" data-go="${v[0]}"><i>${IC[v[0]]}</i>${v[1]}</a>`).join('')}
+const bookCard=b=>`<div class="card" data-book="${b.id}"><div class="cover" style="background:${col(b.id+3)}">${esc(b.t)}</div><b>${esc(b.t)}</b><div class="mu">${AUTH[b.a]} · ${b.g}</div></div>`;
+const authCard=i=>`<div class="card" data-auth="${i}" style="text-align:center"><div class="ava" style="background:${col(i+9)}">${AUTH[i][0]}</div><b>${AUTH[i]}</b><div class="mu">${S.users[i].f} подписчиков</div></div>`;
+const photoCard=p=>`<div class="photo" data-photo="${p.id}" style="height:${p.h*1.4}px;background:${col(p.id+20)}">${esc(p.t)}</div>`;
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+let tab={cat:'Все',q:'',sq:'',st:'books',g:'dnd'};
+const V={
+home:()=>`<div class="hero"><h1>Читайте. Публикуйте. Общайтесь.</h1><p>Biblio — электронная библиотека, сообщество авторов, фотографов и игроков в одном месте.</p><button class="btn o" style="background:#fff" data-go="catalog">Открыть каталог</button></div>
+<div class="stats"><div class="stat"><b>${S.users.length+1}</b>пользователей</div><div class="stat"><b>${BOOKS.length}</b>книг</div><div class="stat"><b>${S.photos.length}</b>фотографий</div><div class="stat"><b>${S.ach.length}</b>ваших достижений</div></div>
+<h2>Популярные авторы</h2><div class="grid">${shuffle([0,1,2,3,4,5,6,7]).map(authCard).join('')}</div>
+<h2>Кадры сообщества</h2><div class="masonry">${shuffle(S.photos).slice(0,8).map(photoCard).join('')}</div>
+<h2>Новые книги</h2><div class="grid">${BOOKS.slice(-4).map(bookCard).join('')}</div>`,
+search:()=>{const q=tab.sq.toLowerCase(),m=s=>s.toLowerCase().includes(q);let r='';
+ if(q){if(tab.st=='books')r='<div class="grid">'+BOOKS.filter(b=>m(b.t)||m(AUTH[b.a])).map(bookCard).join('')+'</div>';
+ if(tab.st=='users')r='<div class="grid">'+AUTH.map((n,i)=>m(n)?authCard(i):'').join('')+'</div>';
+ if(tab.st=='photos')r='<div class="masonry">'+S.photos.filter(p=>m(p.t)).map(photoCard).join('')+'</div>'}
+ return `<h1>Поиск</h1><p class="sub">Пользователи, книги и фотографии</p><div class="row"><input id="sq" placeholder="Введите запрос…" value="${esc(tab.sq)}" style="flex:1;min-width:200px"></div><div class="tabs">${[['books','Книги'],['users','Пользователи'],['photos','Фотографии']].map(t=>`<button class="${tab.st==t[0]?'on':''}" data-st="${t[0]}">${t[1]}</button>`).join('')}</div>${r||'<p class="mu">Введите запрос, чтобы увидеть результаты.</p>'}`},
+catalog:()=>`<h1>Каталог</h1><p class="sub">Электронная библиотека Biblio</p><div class="row"><input id="cq" placeholder="Поиск по названию…" value="${esc(tab.q)}"><select id="cg">${['Все'].concat(GEN).map(g=>`<option ${g==tab.cat?'selected':''}>${g}</option>`).join('')}</select></div><div class="grid">${BOOKS.filter(b=>(tab.cat=='Все'||b.g==tab.cat)&&b.t.toLowerCase().includes(tab.q.toLowerCase())).map(bookCard).join('')}</div>`,
+authors:()=>`<h1>Авторы</h1><p class="sub">Знакомьтесь и подписывайтесь</p><div class="grid">${AUTH.map((n,i)=>authCard(i)).join('')}</div>`,
+club:()=>`<h1>Книжный клуб</h1><p class="sub">Лента активности читателей</p>${AUTH.slice(0,6).map((n,i)=>`<div class="card" style="margin-bottom:10px;cursor:default"><b>${n}</b> ${['закончил(а) книгу','опубликовал(а) фото','получил(а) достижение','добавил(а) в избранное','оставил(а) отзыв','начал(а) читать'][i]} <i>«${BOOKS[i*2].t}»</i><div class="row" style="margin:8px 0 0"><button class="btn sm o" data-follow="${i}">${S.follow.includes(i)?'Вы подписаны':'Подписаться'}</button></div></div>`).join('')}`,
+photos:()=>`<div class="row" style="justify-content:space-between"><div><h1>Фотографы</h1><p class="sub" style="margin:0">Лента визуального творчества</p></div><button class="btn" data-up title="Опубликовать фото">✏️ Загрузить</button></div><br><div class="masonry">${S.photos.map(photoCard).join('')}</div>`,
+lib:()=>{const l=BOOKS.filter(b=>S.lib.includes(b.id)),f=BOOKS.filter(b=>S.fav.includes(b.id));const rd=Object.keys(S.prog).length;
+ return `<h1>Моя библиотека</h1><div class="stats"><div class="stat"><b>${l.length}</b>сохранено</div><div class="stat"><b>${f.length}</b>избранное</div><div class="stat"><b>${rd}</b>в процессе</div><div class="stat"><b>${Object.values(S.bm).flat().length}</b>закладок</div></div><h2>Сохранённые</h2><div class="grid">${l.map(bookCard).join('')||'<p class="mu">Пока пусто — добавьте книги из каталога.</p>'}</div><h2>Избранное</h2><div class="grid">${f.map(bookCard).join('')||'<p class="mu">Нет избранного.</p>'}</div>`},
+ach:()=>`<h1>Достижения</h1><p class="sub">Получено ${S.ach.length} из ${ACH.length} · очков: ${S.ach.reduce((s,i)=>s+ACH[i].r,0)}</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${ACH.map(a=>`<div class="card ach ${S.ach.includes(a.id)?'':'lock'}" style="cursor:default"><span class="ico">${a.ic}</span><div><b>${esc(a.n)}</b><div class="mu">${a.d}</div><span class="tag">ур. ${a.lv}</span> <span class="tag">+${a.r}</span> ${S.ach.includes(a.id)?'<span class="tag">✓ получено</span>':''}</div></div>`).join('')}</div>`,
+games:()=>`<h1>Игры</h1><div class="tabs">${[['dnd','Dungeons & Dragons'],['bunker','Bunker Online'],['chess','Шахматы']].map(t=>`<button class="${tab.g==t[0]?'on':''}" data-g="${t[0]}">${t[1]}</button>`).join('')}</div>${G[tab.g]()}`,
+settings:()=>`<h1>Настройки</h1><div class="card" style="cursor:default;max-width:520px"><p><b>Имя пользователя</b><br><input id="nm" value="${esc(S.me)}"></p><p><b>Биография</b><br><textarea id="bio" rows="3" style="width:100%">${esc(S.bio)}</textarea></p><p class="mu">Почта подтверждается при регистрации на сервере.</p><div class="row"><button class="btn" data-saveprof>Сохранить</button><button class="btn o" data-theme>Сменить тему</button><button class="btn o" data-adm>${S.admin?'Выйти из режима админа':'Демо: режим администратора'}</button><button class="btn o" data-reset>Удалить аккаунт и данные</button></div></div>`,
+admin:()=>`<h1>Панель администратора</h1><p class="sub">Права должны проверяться на сервере; здесь — демонстрация интерфейса.</p><h2>Пользователи</h2><table>${S.users.map((u,i)=>`<tr><td><b>${u.n}</b><div class="mu">${u.mail}</div></td><td>${u.f}</td><td><button class="btn sm o" data-deluser="${i}">Удалить</button></td></tr>`).join('')}</table><h2>Жалобы</h2>${S.reps.length?S.reps.map((r,i)=>`<div class="card" style="cursor:default;margin-bottom:8px">${esc(r)} <button class="btn sm o" data-delrep="${i}">Закрыть</button></div>`).join(''):'<p class="mu">Жалоб нет.</p>'}<h2>Top 100 по подписчикам</h2><table>${[...S.users].sort((a,b)=>b.f-a.f).map((u,i)=>`<tr><td>${i+1}</td><td>${u.n}</td><td>${u.f}</td></tr>`).join('')}</table>`};
+V.home=()=>{const as=[0,1,2,3].map(i=>`<div class="mini" data-auth="${i}"><div class="ava" style="width:40px;height:40px;font-size:16px;margin:0;background:${col(i+9)}">${AUTH[i][0]}</div><div><b>${AUTH[i]}</b><div class="mu">${S.users[i].f} подписчиков</div></div></div>`).join('');
+const ph=shuffle(S.photos).slice(0,4).map(p=>`<div data-photo="${p.id}" style="background:${col(p.id+20)}"></div>`).join('');const nb=BOOKS[BOOKS.length-1],pc=Math.round(S.ach.length/ACH.length*100);
+return `<div class="bento">
+<div class="t hero w2 h2" data-go="catalog"><div><h1 style="font-size:36px;margin-bottom:10px">Читайте. Публикуйте. Общайтесь.</h1><p>Электронная библиотека, сообщество авторов, фотографов и игроков — в одном месте.</p></div><span class="btn o" style="background:#fff;align-self:flex-start">Открыть каталог →</span></div>
+<div class="t t1" data-go="authors"><span class="big">${S.users.length+1}</span><span>пользователей</span></div>
+<div class="t t2" data-go="catalog"><span class="big">${BOOKS.length}</span><span>книг</span></div>
+<div class="t t3" data-go="photos"><span class="big">${S.photos.length}</span><span>фотографий</span></div>
+<div class="t t4" data-go="lib"><span class="big">${S.lib.length}</span><span>в вашей библиотеке</span></div>
+<div class="t t5 w2 h2" style="cursor:default"><h3>Популярные авторы</h3>${as}<span class="btn sm o" data-go="authors" style="align-self:flex-start">Все авторы</span></div>
+<div class="t t6 w2 h2" style="cursor:default"><h3>Кадры сообщества</h3><div class="mosaic">${ph}</div></div>
+<div class="t t2 h2" data-book="${nb.id}"><h3>Новинка</h3><div class="cover" style="background:${col(nb.id+3)};flex:1;aspect-ratio:auto;margin:0">${esc(nb.t)}</div><span class="mu">${AUTH[nb.a]}</span></div>
+<div class="t t1 w2" data-go="ach"><h3>Достижения: ${S.ach.length} из ${ACH.length}</h3><div class="bar"><i style="width:${pc}%"></i></div></div>
+<a class="t t3" href="https://t.me/DariusWriterAuthors" target="_blank" rel="noopener"><h3>Telegram разработчика</h3><span>Новости проекта →</span></a>
+<div class="t t4 w2" data-go="games"><h3>Игры</h3><span>Dungeons & Dragons · Bunker · Шахматы</span></div>
+<div class="t t5" data-go="club"><h3>Книжный клуб</h3><span>Лента читателей</span></div>
+</div>`};
+const RACES=['Человек','Эльф','Дворф','Полурослик','Тифлинг','Драконорождённый','Гном','Орк','Полуэльф','Аасимар','Табакси','Гоблин'];
+const lvl=xp=>{let t=[500,700,1000],l=1,n=xp;for(let i=0;;i++){const need=t[i]||t[t.length-1]+300*(i-2);if(n<need)return{l,n,need};n-=need;l++}};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+let bk=null;
+const G={dnd:()=>{const c=S.chr,L=lvl(S.xp);return `<div class="row"><button class="btn" data-room>Создать комнату</button></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${S.rooms.map(r=>`<div class="card" style="cursor:default"><b>${esc(r.n)}</b><div class="mu">${r.pub?'Публичная':'Приватная'} · игроков: ${r.p} · ГМ</div></div>`).join('')}</div><h2>Ваш персонаж</h2>${c?`<div class="card" style="cursor:default;max-width:480px"><b>${esc(c.nick)}</b> (${esc(S.me)}) — ${c.race}, ур. ${L.l}<div class="bar" style="margin:8px 0"><i style="width:${L.n/L.need*100}%"></i></div><div class="mu">${L.n}/${L.need} XP</div><div class="row" style="margin-top:8px">${Object.entries(c.st).map(e=>`<span class="tag">${e[0]} ${e[1]}</span>`).join('')}</div><button class="btn sm" data-xp>+100 XP (3 часа игры)</button></div>`:`<div class="row"><input id="nick" placeholder="Прозвище"><select id="race">${RACES.map(r=>`<option>${r}</option>`).join('')}</select><button class="btn" data-mkchar>Создать персонажа</button></div>`}`},
+bunker:()=>{const P=['Врач','Инженер','Повар','Учитель','Фермер','Пилот','Программист','Библиотекарь'],H=['Здоров','Астма','Диабет','Отличная форма'],B=['Аптечка','Семена','Радио','Книги'],T=['Лидер','Добряк','Скептик','Упрямый'];return `<div class="row"><select id="bmode"><option>Классический</option><option>Постапокалипсис</option><option>Тематический</option></select><select><option>Лёгкая</option><option>Средняя</option><option>Сложная</option></select><button class="btn" data-bk>Сгенерировать карточку</button></div>${bk?`<div class="card" style="cursor:default;max-width:420px"><b>Ваша карточка</b><p>Профессия: ${bk.p}<br>Возраст: ${bk.a}<br>Здоровье: ${bk.h}<br>Хобби: ${bk.hb}<br>Багаж: ${bk.b}<br>Черта: ${bk.t}</p></div>`:'<p class="mu">Сгенерируйте карточку. В комнатах играют только реальные аккаунты.</p>'}`},
+chess:()=>{const init='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR',U={r:'♜',n:'♞',b:'♝',q:'♛',k:'♚',p:'♟',R:'♖',N:'♘',B:'♗',Q:'♕',K:'♔',P:'♙'};if(!S.cb)S.cb=init.replace(/\d/g,n=>'.'.repeat(n)).split('/').join('').split('');return `<p class="mu">Ход: ${S.cw?'чёрные':'белые'} · таймер: <b id="tm">10:00</b> (демо: правила хода не проверяются)</p><div class="board" id="bd">${S.cb.map((p,i)=>`<div data-sq="${i}" class="${(i+(i>>3))%2?'d':'l'} ${S.sel===i?'s':''}">${U[p]||''}</div>`).join('')}</div><br><button class="btn o" data-newchess>Новая партия</button>`}};
+(()=>{
+const R=n=>Math.random()*n|0,PK=a=>a[R(a.length)],ST=['СИЛ','ЛОВ','ТЕЛ','ИНТ','МДР','ХАР'],X={},G2={};
+S.gs=S.gs||{c:{p:0,w:0},d:{s:0},b:{p:0,w:0}};S.nt=S.nt||[];S.cur=S.cur||0;tab.g='hub';
+const note=m=>{S.nt.unshift(m);S.nt=S.nt.slice(0,6);save();toast(m)};
+if(!S.gr)S.gr=[{id:1,g:'dnd',n:'Забытые земли',by:AUTH[1],p:2,max:5,pub:1,st:'Ожидание',desc:'Классическое приключение',scn:'Подземелье',log:['📜 Мастер: Добро пожаловать в Забытые земли!'],pl:[],scene:''},{id:2,g:'bunker',n:'Бункер: Классический',by:AUTH[2],p:3,max:8,pub:1,st:'Ожидание',mode:'Классический',diff:1,pl:[]},{id:3,g:'chess',n:'Блиц 10 минут',by:AUTH[4],p:1,max:2,pub:1,st:'Ожидание'},{id:4,g:'dnd',n:'Тайная кампания',by:AUTH[0],p:3,max:4,pub:0,code:'4821',st:'Идёт игра',desc:'Только для своих',scn:'Город интриг',log:[],pl:[],scene:''}];
+document.addEventListener('click',e=>{const t=e.target.closest('[data-x]');if(!t)return;const[a,...b]=t.dataset.x.split(':');X[a]&&X[a](b.join(':'),t)});
+const cur=()=>S.gr.find(r=>r.id==S.cur),CUR=g=>{const r=cur();return r&&r.g==g?r:null};
+const GAMES=[['dnd','Dungeons & Dragons','Ролевая игра','Ведущий, расы, персонажи, приключения','Создавайте героев и проходите приключения под управлением Game Master.',28],['bunker','Bunker Online','Социальное выживание','Случайные карточки и голосования','Докажите остальным, что именно вам место в убежище.',0],['chess','Шахматы','Стратегия','Таймеры, premoves, анимации ходов','Классические шахматы между пользователями Biblio.',200]];
+V.games=()=>`<h1>Игры</h1><p class="sub">Единый аккаунт Biblio для всех игр</p><div class="tabs">${[['hub','Игровой центр'],['dnd','Dungeons & Dragons'],['bunker','Bunker Online'],['chess','Шахматы']].map(t=>`<button class="${tab.g==t[0]?'on':''}" data-g="${t[0]}">${t[1]}</button>`).join('')}</div>${G2[tab.g]()}`;
+G2.hub=()=>`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${GAMES.map(g=>`<div class="card" style="cursor:default"><div class="gcover" style="background:${col(g[5])}">${g[1]}</div><span class="tag">${g[2]}</span><p style="margin:8px 0"><b>${g[3]}</b><br><span class="mu">${g[4]}</span></p><button class="btn" data-g="${g[0]}">Играть →</button></div>`).join('')}</div>
+<h2>Игровые комнаты</h2><div class="card tw" style="cursor:default"><table><tr><th>Комната</th><th>Игра</th><th>Создатель</th><th>Участники</th><th>Тип</th><th>Статус</th><th></th></tr>${S.gr.map(r=>`<tr><td>${esc(r.n)}</td><td>${GAMES.find(g=>g[0]==r.g)[1]}</td><td>${esc(r.by)}</td><td>${r.p}/${r.max}</td><td>${r.pub?'Публичная':'🔒 Приватная'}</td><td>${r.st}</td><td><button class="btn sm" data-x="${r.by==S.me?'op':'jr'}:${r.id}">${r.by==S.me?'Открыть':'Присоединиться'}</button></td></tr>`).join('')}</table></div>
+<h2>Профиль игрока</h2><div class="card" style="cursor:default"><div class="mini"><div class="ava" style="margin:0;background:${col(5)}">${esc(S.me)[0]}</div><div><b>${esc(S.me)}</b><div class="mu">Шахматы: ${S.gs.c.p} партий, ${S.gs.c.w} побед · D&D: ${S.gs.d.s} сессий · Bunker: ${S.gs.b.p} игр, ${S.gs.b.w} побед · игровых достижений: ${S.ach.filter(i=>i>=30&&i<35).length}</div></div></div></div>
+<h2>Уведомления</h2><div class="card" style="cursor:default">${S.nt.map(n=>`<p style="margin:4px 0">🔔 ${esc(n)}</p>`).join('')||'<span class="mu">Пока нет событий: приглашения, ходы, результаты, достижения.</span>'}</div>`;
+X.jr=id=>{const r=S.gr.find(r=>r.id==id);if(!r.pub&&prompt('Код доступа')!=r.code)return toast('Неверный код');r.pl=r.pl||[];if(r.p>=r.max&&!r.pl.includes(S.me))return toast('Комната заполнена');if(!r.pl.includes(S.me)){r.pl.push(S.me);r.p++}S.cur=r.id;tab.g=r.g;if(r.g=='chess')newChess(r.by);save();render()};
+X.op=id=>{S.cur=+id;tab.g=cur().g;render()};
+const RC='Человек,Эльф,Дворф,Полурослик,Гном,Полуэльф,Полуорк,Тифлинг,Драконорождённый,Аасимар,Табакси,Гоблин,Орк,Кобольд,Тритон,Генази,Голиаф,Гит,Фирболг,Кенку,Ящеролюд,Бугбир,Хобгоблин,Йуан-ти,Минотавр,Центавр,Сатир,Леонин,Локата,Эладрин,Шадар-кай,Фэйри,Автоген,Плазмоид,Вампир,Дампир,Гнолл,Ааракокра,Дженази земли,Дженази воды,Дженази огня,Дженази воздуха,Харенгон,Тортл,Грунг,Вэдалкен,Локсодон,Зверолюд,Ангелоид,Демонид,Грифонид,Нага,Ламия,Сфинкс,Дриада,Элементаль,Призрак,Оборотень,Лунный эльф,Скальный гном,Лесной гном,Сумеречный эльф,Горный дворф,Холмовой дворф,Кошколюд,Крылатый человек,Каменный великан,Морозный великан,Грозовой великан,Огненный великан'.split(',');
+const AB=['Тёмное зрение','Стойкость к ядам','Быстрые ноги','Дыхание стихии','Чутьё на магию','Второе дыхание','Острый слух','Природная броня','Дар убеждения','Ночная видимость'],LK=['высокий и поджарый','коренастый','с чешуйчатой кожей','с мехом и когтями','изящный, с острыми чертами','массивный и мускулистый','небольшой и ловкий','со светящимися глазами'];
+const SK='Акробатика,Атлетика,Внимание,Выживание,Запугивание,История,Магия,Медицина,Обман,Природа,Расследование,Религия,Скрытность,Убеждение,Проницательность,Ловкость рук,Выступление'.split(',');
+const rin=i=>`<b>${RC[i]}</b> — народ с особенностью «${AB[i%10]}». Внешность: ${LK[i%8]}. Модификатор: ${ST[i%6]} +2.`;
+G2.dnd=()=>{const rs=S.gr.filter(r=>r.g=='dnd'),r=CUR('dnd'),gm=r&&r.by==S.me,c=S.chr,L=lvl(S.xp);
+return `<h2 style="margin-top:0">Создать комнату</h2><div class="card" style="cursor:default"><div class="row"><input id="dn" placeholder="Название приключения"><input id="dd" placeholder="Описание"><select id="da"><option value="1">Публичная</option><option value="0">Приватная (код)</option></select><select id="dm">${[2,3,4,5,6,8].map(n=>`<option>${n}</option>`).join('')}</select><select id="ds"><option>Подземелье</option><option>Дикие земли</option><option>Город интриг</option><option>Морское путешествие</option></select></div><div class="row"><button class="btn" data-x="mkd">Создать — вы Game Master</button></div></div>
+<h2>Комнаты</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${rs.map(x=>`<div class="card" style="cursor:default"><b>${esc(x.n)}</b><div class="mu">${esc(x.desc||'')} · ${x.scn}<br>${x.pub?'Публичная':'🔒 Приватная'} · ${x.p}/${x.max} · ${x.st}${x.by==S.me&&!x.pub?'<br>Код: '+x.code:''}</div><br><button class="btn sm" data-x="${x.by==S.me||(x.pl||[]).includes(S.me)?'op':'jr'}:${x.id}">${x.by==S.me||(x.pl||[]).includes(S.me)?'Открыть':'Присоединиться'}</button></div>`).join('')}</div>
+${r?`<h2>Комната «${esc(r.n)}» ${gm?'· вы Game Master':''}</h2><div class="card" style="cursor:default"><p class="mu">Участники: ${[r.by+' (GM)'].concat(r.pl||[]).map(esc).join(', ')} · Сцена: ${esc(r.scene||'не задана')} · ${r.st}</p>${gm?`<div class="row"><button class="btn" data-x="dst">▶ Начать приключение</button></div><div class="row"><input id="sc" placeholder="Новая сцена: таверна, лес, подземелье…" style="flex:1"><button class="btn sm" data-x="dsc">Сменить сцену</button></div>`:''}<div class="log">${r.log.map(l=>`<p>${esc(l)}</p>`).join('')||'<span class="mu">Журнал пуст</span>'}</div><div class="row"><input id="sy" placeholder="${gm?'Описание событий…':'Ваше действие…'}" style="flex:1"><button class="btn sm" data-x="say">Отправить</button></div></div>`:''}
+<h2>Персонаж</h2>${gm?'<p class="mu">Ведущий управляет приключением и не получает игрового персонажа. Чтобы играть героем, присоединитесь к чужой комнате.</p>':c?`<div class="card" style="cursor:default;max-width:520px"><b>${esc(c.nick)}</b> <span class="mu">(${esc(S.me)})</span><br>${rin(c.race)}<br><b>Уровень ${L.l}</b><div class="bar" style="margin:8px 0"><i style="width:${L.n/L.need*100}%"></i></div><span class="mu">${L.n}/${L.need} XP</span><div class="row" style="margin-top:8px">${Object.entries(c.st).map(e=>`<span class="tag">${e[0]} ${e[1]}</span>`).join('')}</div><div class="row">${c.sk.map(s=>`<span class="tag">${s}</span>`).join('')}</div><button class="btn sm" data-x="xp">+100 XP (3 часа игры)</button></div>`:`<div class="card" style="cursor:default;max-width:520px"><p class="mu">Имя: ${esc(S.me)} (аккаунт Biblio)</p><div class="row"><input id="nick" placeholder="Игровое прозвище"><select id="rc">${RC.map((r,i)=>`<option value="${i}">${r}</option>`).join('')}</select></div><p id="ri">${rin(0)}</p><button class="btn" data-x="mkc">Создать персонажа</button></div>`}`};
+document.addEventListener('change',e=>{if(e.target.id=='rc')$('#ri').innerHTML=rin(+e.target.value)});
+X.mkd=()=>{const n=$('#dn').value.trim();if(!n)return toast('Введите название');const pub=$('#da').value=='1',r={id:Date.now()%1e9,g:'dnd',n,desc:$('#dd').value,pub,code:pub?'':String(1000+R(9000)),max:+$('#dm').value,scn:$('#ds').value,by:S.me,p:1,pl:[],st:'Ожидание',log:[],scene:''};S.gr.unshift(r);S.cur=r.id;note('Комната создана'+(pub?'':'. Код доступа: '+r.code));render()};
+X.dst=()=>{const r=cur();r.st='Идёт игра';r.log.push('📜 Мастер: Приключение начинается…');S.gs.d.s++;give(32);save();render()};
+X.dsc=()=>{const r=cur(),v=$('#sc').value.trim();if(v){r.scene=v;r.log.push('🗺️ Новая сцена: '+v);save();render()}};
+X.say=()=>{const r=cur(),v=$('#sy').value.trim(),gm=r.by==S.me;if(!v)return;if(!gm&&!S.chr)return toast('Сначала создайте персонажа');r.log.push((gm?'📜 Мастер: ':'⚔️ '+S.chr.nick+': ')+v);save();render()};
+X.mkc=()=>{const i=+$('#rc').value,st={};ST.forEach((k,j)=>{const d=[1,2,3,4].map(()=>1+R(6)).sort().slice(1);st[k]=d[0]+d[1]+d[2]+(j==i%6?2:0)});S.chr={nick:$('#nick').value.trim()||'Безымянный',race:i,st,sk:shuf(SK).slice(0,4)};save();render()};
+const shuf=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+X.xp=()=>{const a=lvl(S.xp).l;S.xp+=100;const b=lvl(S.xp).l;if(b>a){S.chr.st[PK(ST)]++;note('Новый уровень: '+b);give(33)}save();render()};
+const PR='Врач,Инженер,Психолог,Учитель,Строитель,Военный,Учёный,Фермер,Программист,Механик,Повар,Электрик,Биолог,Пилот,Юрист,Библиотекарь'.split(','),PQ=['с 20-летним стажем','-самоучка','в отставке','-стажёр','с наградами','из деревни','с дипломом','-любитель','-новичок','с опытом войны'];
+const HL='Полностью здоров,Железное здоровье,Астма,Диабет,Гипертония,Бессонница,Хромота,Плохое зрение,Аллергия,Аритмия,Слабый иммунитет,Старая травма спины'.split(','),HS=['',' (лёгкая форма)',' (тяжёлая форма)',' (в ремиссии)'];
+const HB='Шахматы,Рыбалка,Фотография,Чтение,Садоводство,Радиолюбительство,Кулинария,Скалолазание,Шитьё,Игра на гитаре,Рукопашный бой,Астрономия,Резьба по дереву,Выживание в лесу'.split(','),HQ=['новичок','любитель','мастер'];
+const BG='Аптечка,Семена,Радио,Книги,Консервы,Инструменты,Генератор,Фонарь,Оружие,Фильтр для воды,Одеяла,Гитара,Рация,Шахматы'.split(','),BQ=['новый','потрёпанный','в единственном экземпляре','с запасом'];
+const TR='Лидерство,Ответственность,Храбрость,Доброта,Хитрость,Спокойствие,Находчивость|Замкнутость,Трусость,Склонность к конфликтам,Лживость,Паникёрство,Жадность,Лень'.split('|').map(s=>s.split(','));
+const CATS=['Профессия','Возраст','Здоровье','Хобби','Багаж','Черта'],MODES={'Классический':['Ядерная война','Глобальная эпидемия','Падение астероида'],'Постапокалипсис':['Радиоактивные пустоши','Мир мутантов'],'Тематический: Зомби':['Зомби-апокалипсис'],'Тематический: Вечная зима':['Новый ледниковый период']};
+const card=d=>{const ng=[.2,.4,.6][d],bad=Math.random()<ng;return[PK(PR)+(()=>{const q=PK(PQ);return q[0]=='-'?q:' '+q})(),Math.random()<.02?500+R(2501):1+R(120),(bad?PK(HL.slice(2))+PK(HS):PK(HL.slice(0,2))),PK(HB)+' ('+PK(HQ)+')',PK(BG)+', '+PK(BQ),PK(TR[Math.random()<ng?1:0])]};
+G2.bunker=()=>{const r=CUR('bunker'),g=S.bg&&r&&S.bg.rid==r.id?S.bg:null;
+const form=`<div class="card" style="cursor:default"><div class="row"><select id="bmo">${Object.keys(MODES).map(m=>`<option>${m}</option>`).join('')}</select><select id="bdf"><option value="0">Сложность: лёгкая</option><option value="1">Средняя</option><option value="2">Высокая</option></select><select id="bmx">${[4,5,6,8,10,12].map(n=>`<option>${n}</option>`).join('')}</select><select id="bac"><option value="1">Публичная</option><option value="0">С ограниченным доступом</option></select></div><div class="row"><button class="btn" data-x="bmk">Создать комнату</button></div></div><p class="mu">База карточек: ${PR.length*PQ.length} профессий, ${HL.length*HS.length} вариантов здоровья, ${HB.length*HQ.length} хобби, ${BG.length*BQ.length} вариантов багажа, ${TR[0].length+TR[1].length} черт; возраст 1–120 и редко 500–3000 (расширяемая база).</p>`;
+if(!r)return form+`<h2>Комнаты</h2>${S.gr.filter(x=>x.g=='bunker').map(x=>`<div class="card" style="cursor:default;margin-bottom:8px">${esc(x.n)} · ${x.p}/${x.max} · ${x.pub?'публичная':'🔒'} <button class="btn sm" data-x="${x.by==S.me?'op':'jr'}:${x.id}">Войти</button></div>`).join('')}`;
+if(!g)return form+`<h2>Лобби: ${esc(r.n)}</h2><div class="card" style="cursor:default"><p>Сложность: ${['лёгкая','средняя','высокая'][r.diff]} · мест в комнате: ${r.max}<br>Игроки: ${[r.by].concat(r.pl||[]).map(esc).join(', ')}</p><p class="mu">В обычных комнатах играют только реальные аккаунты Biblio. Для теста в одиночку свободные места занимают демо-участники.</p><button class="btn" data-x="bgo">Запустить игру</button></div>`;
+const al=g.pl.filter(p=>!p.out).length;
+return `<div class="card" style="cursor:default"><b>${g.mode}: ${g.cat}</b><div class="row" style="margin-top:8px"><span class="tag">Раунд ${g.round}</span><span class="tag">Мест в бункере: ${g.seats}</span><span class="tag">Запасы: ${g.res} мес.</span><span class="tag">Состояние бункера: ${g.bst}</span><span class="tag">Живых: ${al}</span></div>${g.ph=='end'?`<p><b>${g.pl[0].out?'Вы не попали в бункер.':'🏆 Вы в бункере!'}</b></p>`:g.ph=='rev'?`<button class="btn" data-x="brv">Раскрыть: ${CATS[(g.round-1)%6]}</button>`:'<p class="mu">Голосование: выберите, кого исключить.</p>'}<div class="row"><input id="ba" placeholder="Ваш аргумент…" style="flex:1"><button class="btn sm" data-x="barg">Сказать</button><button class="btn sm o" data-x="bx">Выйти</button></div><div class="log">${g.log.map(l=>`<p>${esc(l)}</p>`).join('')}</div></div>
+<div class="pk" style="margin-top:12px">${g.pl.map((p,i)=>`<div class="card ${p.out?'out':''}" style="cursor:default"><b>${esc(p.n)}${i?'':' (вы)'}</b> ${p.out?'<span class="tag">исключён</span>':''}${CATS.map((c,k)=>`<div class="mu">${c}: ${i==0||p.rev.includes(k)||g.ph=='end'?esc(p.c[k]):'🔒'}</div>`).join('')}${g.ph=='vote'&&!p.out&&i?`<button class="btn sm" style="margin-top:8px" data-x="bv:${i}">Исключить</button>`:''}</div>`).join('')}</div>`};
+X.bmk=()=>{const m=$('#bmo').value,pub=$('#bac').value=='1',r={id:Date.now()%1e9,g:'bunker',n:'Бункер: '+m,by:S.me,p:1,max:+$('#bmx').value,pub,code:pub?'':String(1000+R(9000)),mode:m,diff:+$('#bdf').value,pl:[],st:'Ожидание'};S.gr.unshift(r);S.cur=r.id;S.bg=null;note('Комната создана'+(pub?'':'. Код: '+r.code));render()};
+X.bgo=()=>{const r=cur(),n=r.max,d=r.diff,nm=[r.by].concat(r.pl||[]);while(nm.length<n)nm.push('Демо-участник '+nm.length);if(nm[0]!=S.me)nm.unshift(S.me),nm.pop();S.bg={rid:r.id,mode:r.mode,diff:d,seats:[Math.ceil(n*.6),Math.ceil(n*.5),Math.max(1,Math.floor(n*.4))][d],cat:PK(MODES[r.mode]),res:[24,12,6][d],bst:['Хорошее','Среднее','Повреждённое'][d],pl:nm.slice(0,n).map(x=>({n:x,c:card(d),rev:[],out:0})),round:1,ph:'rev',log:['Карточки розданы. Условия катастрофы известны.']};r.st='Идёт игра';S.gs.b.p++;note('Игровая сессия Bunker началась');render()};
+X.brv=()=>{const g=S.bg,k=(g.round-1)%6;g.pl.forEach(p=>{if(!p.out&&!p.rev.includes(k))p.rev.push(k)});g.log.push('Раунд '+g.round+': раскрыта категория «'+CATS[k]+'»');g.ph='vote';save();render()};
+X.bv=i=>{const g=S.bg,al=g.pl.map((p,j)=>j).filter(j=>!g.pl[j].out),v={};al.forEach(j=>{const t=j==0?+i:PK(al.filter(x=>x!=j));v[t]=(v[t]||0)+1});const mx=Math.max(...Object.values(v)),w=PK(Object.keys(v).filter(k=>v[k]==mx));g.pl[w].out=1;g.log.push('Голосование: исключён '+g.pl[w].n+' ('+mx+' гол.)');if(g.pl.filter(p=>!p.out).length<=g.seats){g.ph='end';if(!g.pl[0].out){S.gs.b.w++;give(34)}note('Bunker завершён')}else{g.round++;g.ph='rev'}save();render()};
+X.barg=()=>{const v=$('#ba').value.trim();if(v){S.bg.log.push('💬 '+S.me+': '+v);render()}};
+X.bx=()=>{S.bg=null;render()};
+const CG={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'},N8=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],K8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]],VAL={P:1,N:3,B:3,R:5,Q:9,K:0},pe={};
+const init=()=>{const b=Array(64).fill(null),k='RNBQKBNR';let n=1;for(let f=0;f<8;f++){b[f]={t:k[f],c:'b',id:n++};b[8+f]={t:'P',c:'b',id:n++};b[48+f]={t:'P',c:'w',id:n++};b[56+f]={t:k[f],c:'w',id:n++}}return{b,turn:'w',cs:'KQkq',ep:-1,last:null}};
+function att(b,s,by){const r=s>>3,f=s&7,g=(a,c)=>a>=0&&a<8&&c>=0&&c<8?b[a*8+c]:null,d=by=='w'?1:-1;for(const x of[-1,1]){const p=g(r+d,f+x);if(p&&p.c==by&&p.t=='P')return 1}for(const[a,c]of N8){const p=g(r+a,f+c);if(p&&p.c==by&&p.t=='N')return 1}for(const[a,c]of K8){const p=g(r+a,f+c);if(p&&p.c==by&&p.t=='K')return 1}for(const[a,c]of K8){let rr=r+a,ff=f+c,p;while(rr>=0&&rr<8&&ff>=0&&ff<8&&!(p=b[rr*8+ff])){rr+=a;ff+=c}if(p&&p.c==by&&(p.t=='Q'||(a&&c?p.t=='B':p.t=='R')))return 1}return 0}
+function gen(st,i){const b=st.b,p=b[i];if(!p)return[];const r=i>>3,f=i&7,o=[],c=p.c,e=c=='w'?'b':'w';const add=(r2,f2,cap=1)=>{if(r2<0||r2>7||f2<0||f2>7)return 0;const q=b[r2*8+f2];if(q){if(q.c!=c&&cap)o.push({f:i,t:r2*8+f2});return 0}o.push({f:i,t:r2*8+f2});return 1};
+if(p.t=='P'){const d=c=='w'?-1:1;if(add(r+d,f,0)&&r==(c=='w'?6:1))add(r+2*d,f,0);for(const x of[-1,1]){const r2=r+d,f2=f+x;if(r2<0||r2>7||f2<0||f2>7)continue;const q=b[r2*8+f2];if(q&&q.c!=c)o.push({f:i,t:r2*8+f2});else if(!q&&st.ep==r2*8+f2)o.push({f:i,t:st.ep,x:'ep'})}}
+else if(p.t=='N')N8.forEach(([a,d])=>add(r+a,f+d));
+else if(p.t=='K'){K8.forEach(([a,d])=>add(r+a,f+d));const h=c=='w'?56:0,k=c=='w'?'K':'k',q=c=='w'?'Q':'q';if(i==h+4&&!att(b,i,e)){if(st.cs.includes(k)&&!b[h+5]&&!b[h+6]&&b[h+7]&&b[h+7].t=='R'&&!att(b,h+5,e)&&!att(b,h+6,e))o.push({f:i,t:h+6,x:'ck'});if(st.cs.includes(q)&&!b[h+3]&&!b[h+2]&&!b[h+1]&&b[h]&&b[h].t=='R'&&!att(b,h+3,e)&&!att(b,h+2,e))o.push({f:i,t:h+2,x:'cq'})}}
+else{(p.t=='R'?K8.slice(0,4):p.t=='B'?K8.slice(4):K8).forEach(([a,d])=>{let r2=r+a,f2=f+d;while(add(r2,f2)){r2+=a;f2+=d}})}return o}
+function mk(st,m,pt){const b=st.b.slice(),p=b[m.f],c=p.c;let cap=b[m.t];b[m.t]=p;b[m.f]=null;if(m.x=='ep'){const s=m.t+(c=='w'?8:-8);cap=b[s];b[s]=null}if(m.x=='ck'){b[m.t-1]=b[m.t+1];b[m.t+1]=null}if(m.x=='cq'){b[m.t+1]=b[m.t-2];b[m.t-2]=null}if(p.t=='P'&&((m.t>>3)==0||(m.t>>3)==7))b[m.t]={...p,t:pt||'Q'};let cs=st.cs;[m.f,m.t].forEach(s=>{if(s==60)cs=cs.replace(/[KQ]/g,'');if(s==4)cs=cs.replace(/[kq]/g,'');if(s==63)cs=cs.replace('K','');if(s==56)cs=cs.replace('Q','');if(s==7)cs=cs.replace('k','');if(s==0)cs=cs.replace('q','')});return{b,turn:c=='w'?'b':'w',cs,ep:p.t=='P'&&Math.abs(m.t-m.f)==16?(m.f+m.t)/2:-1,last:[m.f,m.t]}}
+const ksq=(b,c)=>b.findIndex(p=>p&&p.t=='K'&&p.c==c),inchk=(st,c)=>att(st.b,ksq(st.b,c),c=='w'?'b':'w');
+const legal=(st,i)=>gen(st,i).filter(m=>{const n=mk(st,m),c=st.b[i].c;return !att(n.b,ksq(n.b,c),c=='w'?'b':'w')});
+const allm=(st,c)=>{let o=[];st.b.forEach((p,i)=>{if(p&&p.c==c)o=o.concat(legal(st,i))});return o};
+if(S.ch&&!S.ch.h)S.ch=null;S.elo=S.elo||800;S.cg=S.cg||[];S.tcs=S.tcs||[10,0];S.ct=S.ct||'play';
+const IDLE={h:[init()],opp:'Соперник',orat:'—',tc:[10,0],t:{w:6e5,b:6e5},me:'w',over:'',idle:1,hl:[],flip:0,san:[],vi:null},C=()=>S.ch||IDLE,LV=c=>c.h[c.h.length-1];
+const TCS=[['Пуля',[[1,0],[2,1]]],['Блиц',[[3,0],[3,2],[5,0]]],['Рапид',[[10,0],[15,10],[30,0]]]],rat=i=>700+i*85;
+let ac;function snd(t){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=[420,300,200][t];g.gain.value=.05;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.07)}catch(e){}}
+function san(st,m,pt){const p=st.b[m.f],F='abcdefgh',sq=i=>F[i&7]+(8-(i>>3));let s;if(m.x=='ck')s='O-O';else if(m.x=='cq')s='O-O-O';else{const cap=st.b[m.t]||m.x=='ep';if(p.t=='P'){s=(cap?F[m.f&7]+'x':'')+sq(m.t);if((m.t>>3)==0||(m.t>>3)==7)s+='='+(pt||'Q')}else{s=p.t;const o=[];st.b.forEach((q,i)=>{if(q&&q.c==p.c&&q.t==p.t&&i!=m.f&&legal(st,i).some(x=>x.t==m.t))o.push(i)});if(o.length){if(o.every(i=>(i&7)!=(m.f&7)))s+=F[m.f&7];else if(o.every(i=>(i>>3)!=(m.f>>3)))s+=8-(m.f>>3);else s+=sq(m.f)}s+=(cap?'x':'')+sq(m.t)}}const n=mk(st,m,pt);if(inchk(n,n.turn))s+=allm(n,n.turn).length?'+':'#';return s}
+const key=s=>s.b.map(p=>p?p.c+p.t:'').join('')+s.turn+s.cs+s.ep,insuf=s=>{const p=s.b.filter(x=>x&&x.t!='K');return !p.length||(p.length==1&&(p[0].t=='N'||p[0].t=='B'))};
+function newChess(opp,tc){tc=tc||S.tcs;const ms=tc[0]*6e4;S.ch={h:[init()],san:[],opp,orat:Math.max(400,S.elo+R(301)-150),tc,t:{w:ms,b:ms},me:'w',over:'',sel:null,pre:null,promo:null,vi:null,flip:0,hl:[],lt:Date.now()};save();if(S.view=='games'&&tab.g=='chess')render()}
+function fin(txt,res){const c=S.ch;if(c.over)return;c.over=txt;c.res=res;const E=1/(1+Math.pow(10,(c.orat-S.elo)/400)),d=Math.round(32*(res-E));c.d=d;S.elo+=d;S.gs.c.p++;if(res==1){S.gs.c.w++;give(31)}give(30);S.cg.unshift({opp:c.opp,res,txt,tc:c.tc,n:Math.ceil(c.san.length/2),d});S.cg=S.cg.slice(0,15);note('Партия завершена: '+txt+' ('+(d>=0?'+':'')+d+')');snd(2)}
+function doMove(m,pt){const c=S.ch,st=LV(c),mv=st.turn,sn=san(st,m,pt),n=mk(st,m,pt),cap=st.b[m.t]||m.x=='ep';c.h.push(n);c.san.push(sn);if(c.h.length>3)c.t[mv]+=c.tc[1]*1000;c.sel=null;c.promo=null;c.vi=null;c.lt=Date.now();snd(cap?1:0);const nx=n.turn;if(!allm(n,nx).length){const k=inchk(n,nx);fin(k?(mv==c.me?'мат — вы победили':'мат — вы проиграли'):'пат — ничья',k?(mv==c.me?1:0):.5)}else if(insuf(n))fin('недостаточно материала — ничья',.5);else if(c.h.filter(s=>key(s)==key(n)).length>=3)fin('троекратное повторение — ничья',.5);save();draw();if(!c.over&&n.turn!=c.me)setTimeout(ai,400+R(700))}
+function ai(){const c=S.ch;if(!c||c.over)return;const st=LV(c);if(st.turn==c.me)return;const o=st.turn,ms=allm(st,o);if(!ms.length)return;let best,bs=-9;ms.forEach(m=>{const n=mk(st,m);let s=Math.random(),cp=st.b[m.t];if(cp)s+=VAL[cp.t]*2;if(inchk(n,c.me))s+=allm(n,c.me).length?.7:100;if(att(n.b,m.t,c.me)&&!att(n.b,m.t,o))s-=VAL[st.b[m.f].t]*1.5;if(s>bs){bs=s;best=m}});doMove(best,'Q');if(!c.over&&c.pre){const p=c.pre;c.pre=null;const q=LV(c),m=q.b[p.f]&&q.b[p.f].c==c.me&&legal(q,p.f).find(x=>x.t==p.t);if(m)setTimeout(()=>{if(S.ch===c&&!c.over)doMove(m,'Q')},150);else draw()}}
+const fmt=ms=>{const s=Math.ceil(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function clocks(){const c=C();['w','b'].forEach(k=>{const e=$('#ck_'+k);if(e){e.textContent=fmt(c.t[k]);e.classList.toggle('low',c.t[k]<1e4)}})}
+setInterval(()=>{const c=S.ch;if(!c||c.over||c.h.length<3)return;const n=Date.now(),t=LV(c).turn;c.t[t]-=n-c.lt;c.lt=n;if(c.t[t]<=0){c.t[t]=0;fin('время вышло — '+(t==c.me?'вы проиграли':'вы победили'),t==c.me?0:1);draw()}clocks()},250);
+const mat=(b,k)=>b.reduce((s,p)=>s+(p&&p.c==k?VAL[p.t]:0),0),capd=(b,k)=>{const h={P:0,N:0,B:0,R:0,Q:0},n={P:8,N:2,B:2,R:2,Q:1};b.forEach(p=>{if(p&&p.c==k&&h[p.t]!=null)h[p.t]++});return['Q','R','B','N','P'].map(t=>CG[t].repeat(Math.max(0,n[t]-h[t]))).join('')};
+function draw(){const c=C(),el=$('#sqs');if(!el)return;const last=LV(c),vi=c.vi==null?c.h.length-1:c.vi,vs=c.h[vi],live=vi==c.h.length-1,f=c.flip,pos=i=>f?63-i:i;let h=[];if(live&&c.sel!=null)h=(last.turn==c.me?legal(last,c.sel):gen(last,c.sel)).map(m=>m.t);const ck=inchk(vs,vs.turn)?ksq(vs.b,vs.turn):-1,hl=c.hl||[];
+let o='';for(let d=0;d<64;d++){const i=pos(d),p=vs.b[i],r=d>>3,q=d&7;o+=`<div data-sq="${i}" class="${((i>>3)+i)%2?'d':'l'}${live&&c.sel==i?' sel':''}${vs.last&&vs.last.includes(i)?' last':''}${h.includes(i)?(p?' hint cap':' hint'):''}${c.pre&&(c.pre.f==i||c.pre.t==i)?' pre':''}${ck==i?' chk':''}${hl.includes(i)?' hl':''}">${q==0?`<i class="rk">${8-(i>>3)}</i>`:''}${r==7?`<i class="fl">${'abcdefgh'[i&7]}</i>`:''}</div>`}el.innerHTML=o;
+const pc=$('#pcs'),seen={};vs.b.forEach((p,i)=>{if(!p)return;seen[p.id]=1;let n=pe[p.id];if(!n){n=pe[p.id]=document.createElement('span');pc.appendChild(n)}const d=pos(i);n.className='pc '+p.c;n.textContent=CG[p.t];n.style.transform=`translate(${(d&7)*100}%,${(d>>3)*100}%)`});for(const id in pe)if(!seen[id]){pe[id].remove();delete pe[id]}
+$('#pm').innerHTML=c.promo?`<div class="promo">${['Q','R','B','N'].map(k=>`<button data-x="pr:${k}">${CG[k]}</button>`).join('')}</div>`:'';
+const started=!c.idle&&c.h.length>=3,bar=(k,nm,rt,cl)=>{const o=k=='w'?'b':'w',adv=mat(vs.b,k)-mat(vs.b,o);return `<div class="pbar"><div class="ava" style="width:42px;height:42px;font-size:17px;margin:0;background:${cl}">${esc(nm)[0]}</div><div style="flex:1;min-width:0"><b>${esc(nm)}</b> <span class="mu">(${rt})</span><div class="cap ${o}">${capd(vs.b,o)}${adv>0?` <small>+${adv}</small>`:''}</div></div><div class="clk${last.turn==k&&!c.over&&started?' on':''}${c.t[k]<1e4?' low':''}" id="ck_${k}">${fmt(c.t[k])}</div></div>`},bo=c.me=='w'?'b':'w',B=bar(bo,c.opp,c.orat,col(8)),M=bar(c.me,S.me,S.elo,col(5));$('#ptop').innerHTML=f?M:B;$('#pbot').innerHTML=f?B:M;
+let s='';if(c.idle){s=`<div class="tabs">${[['play','Играть'],['games','Партии'],['players','Игроки']].map(t=>`<button class="${S.ct==t[0]?'on':''}" data-x="ctab:${t[0]}">${t[1]}</button>`).join('')}</div>`+(S.ct=='play'?TCS.map(g=>`<div class="mu" style="margin:8px 0 4px">${g[0]}</div><div class="tcg">${g[1].map(t=>`<button class="tcb ${S.tcs[0]==t[0]&&S.tcs[1]==t[1]?'on':''}" data-x="tc:${t[0]},${t[1]}">${t[0]} мин${t[1]?' | '+t[1]:''}</button>`).join('')}</div>`).join('')+`<button class="gbtn" data-x="cplay">Играть</button><div class="row"><select id="ci" style="flex:1">${AUTH.map(a=>`<option>${a}</option>`).join('')}</select></div><button class="gbtn s" data-x="cfr">Играть с другом</button><p class="mu">Ваш рейтинг: ${S.elo}. Соперник управляется программой (демо).</p>`:S.ct=='games'?(S.cg.map(g=>`<div class="mini" style="margin:8px 0"><span class="tag">${g.res==1?'Победа':g.res==0?'Поражение':'Ничья'}</span><div style="flex:1"><b>${esc(g.opp)}</b><div class="mu">${g.tc[0]} мин · ${g.n} ходов · ${esc(g.txt)} · ${g.d>=0?'+':''}${g.d}</div></div></div>`).join('')||'<p class="mu">Сыгранных партий пока нет.</p>'):AUTH.map((a,i)=>`<div class="mini" style="margin:8px 0"><div class="ava" style="width:36px;height:36px;font-size:14px;margin:0;background:${col(i+9)}">${a[0]}</div><div style="flex:1"><b>${a}</b><div class="mu">Рейтинг ${rat(i)}</div></div><button class="btn sm" data-x="cfr:${a}">Вызвать</button></div>`).join(''))}
+else{let mv='';for(let k=0;k<c.san.length;k+=2)mv+=`<div class="mn">${k/2+1}.</div><div class="mc${vi==k+1?' on':''}" data-x="go:${k+1}">${c.san[k]}</div><div class="mc${vi==k+2?' on':''}" data-x="go:${k+2}">${c.san[k+1]||''}</div>`;
+s=`<div class="mu" style="margin-bottom:6px">${c.tc[0]} мин${c.tc[1]?' | '+c.tc[1]:''} · против ${esc(c.opp)}</div><div class="mvl" id="mvl">${mv||'<span class="mu" style="grid-column:1/4;padding:6px">Сделайте первый ход</span>'}</div><div class="crow">${[['f','⏮'],['p','◀'],['n','▶'],['l','⏭']].map(b=>`<button data-x="nv:${b[0]}">${b[1]}</button>`).join('')}</div>`+(c.over?`<div class="res"><b>${c.res==1?'Вы победили!':c.res==0?'Вы проиграли':'Ничья'}</b><div class="mu">${esc(c.over)}</div><div>Рейтинг: ${S.elo} (${c.d>=0?'+':''}${c.d})</div></div><button class="gbtn" data-x="cnew">Новая партия</button><button class="gbtn s" data-x="crm">Реванш</button>`:`<div class="crow"><button data-x="cdr" title="Предложить ничью">½</button><button data-x="ctb" title="Отмена хода">↩</button><button data-x="cres" title="Сдаться">⚑</button><button data-x="cfl" title="Перевернуть доску">⇅</button></div>${c.promo?'<p class="mu">Выберите фигуру для превращения</p>':last.turn==c.me?'<p class="mu">Ваш ход'+(inchk(last,last.turn)?' · Шах!':'')+'</p>':'<p class="mu">Ход соперника — можно задать premove</p>'}`)}
+if(c.idle)s+='<div class="crow" style="margin-top:10px"><button data-x="cfl" style="grid-column:span 4">⇅ Перевернуть доску</button></div>';$('#cside').innerHTML=s;const m=$('#mvl');if(m)m.scrollTop=m.scrollHeight}
+function tryMove(f,t){const c=S.ch,st=LV(c);if(st.turn==c.me){const m=legal(st,f).find(x=>x.t==t);if(!m)return 0;if(st.b[f].t=='P'&&((t>>3)==0||(t>>3)==7)){c.promo=m;c.sel=null;draw();return 1}doMove(m);return 1}if(f!=t&&st.b[f]&&st.b[f].c==c.me&&!(st.b[t]&&st.b[t].c==c.me)){c.pre={f,t};c.sel=null;draw();return 1}return 0}
+function mount(){const cb=$('#cb');if(!cb)return;const c0=C();c0.lt=Date.now();for(const k in pe)delete pe[k];draw();let dr=null;
+const at=e=>{const r=cb.getBoundingClientRect(),col=Math.min(7,Math.max(0,(e.clientX-r.left)/r.width*8|0)),row=Math.min(7,Math.max(0,(e.clientY-r.top)/r.height*8|0));return C().flip?(7-row)*8+7-col:row*8+col};
+cb.onpointerdown=e=>{if(e.button)return;const c=C();if(c.idle||c.over||c.promo||c.vi!=null)return;const st=LV(c),i=at(e),p=st.b[i],own=p&&p.c==c.me;c.hl=[];if(c.sel!=null&&c.sel!=i&&tryMove(c.sel,i))return;if(own){const was=c.sel==i;c.sel=i;draw();const el=pe[p.id];dr={i,el,was,x:e.clientX,y:e.clientY,mv:0};el.style.transition='none';el.style.zIndex=5;cb.setPointerCapture(e.pointerId)}else{c.sel=null;if(st.turn!=c.me)c.pre=null;draw()}};
+cb.onpointermove=e=>{if(!dr)return;const r=cb.getBoundingClientRect();if(Math.hypot(e.clientX-dr.x,e.clientY-dr.y)>5)dr.mv=1;if(dr.mv)dr.el.style.transform=`translate(${((e.clientX-r.left)/r.width*8-.5)*100}%,${((e.clientY-r.top)/r.height*8-.5)*100}%)`};
+cb.onpointerup=e=>{if(!dr)return;const d=dr;dr=null;d.el.style.transition='';d.el.style.zIndex='';const c=S.ch,t=at(e);if(d.mv&&t!=d.i){c.sel=d.i;if(!tryMove(d.i,t)){c.sel=null;draw()}}else{if(d.was&&!d.mv)c.sel=null;draw()}};
+cb.oncontextmenu=e=>{e.preventDefault();const c=C(),i=at(e),k=c.hl.indexOf(i);k<0?c.hl.push(i):c.hl.splice(k,1);draw()};
+if(S.ch&&!S.ch.over&&LV(S.ch).turn!=S.ch.me)setTimeout(ai,400)}
+X.pr=k=>doMove(S.ch.promo,k);X.cres=()=>{if(confirm('Сдаться?')){fin('вы сдались',0);draw();save()}};X.cnew=()=>{S.ch=null;S.ct='play';save();render()};X.crm=()=>newChess(S.ch.opp,S.ch.tc);
+X.cfl=()=>{const c=C();c.flip=c.flip?0:1;draw()};X.ctab=k=>{S.ct=k;draw()};X.tc=v=>{S.tcs=v.split(',').map(Number);save();draw()};
+X.cplay=()=>{const i=R(AUTH.length);newChess(AUTH[i],S.tcs);S.ch.orat=rat(i)};X.cfr=n=>{n=n||$('#ci').value;note('Приглашение отправлено: '+n);newChess(n,S.tcs);S.ch.orat=rat(Math.max(0,AUTH.indexOf(n)))};
+X.cdr=()=>{const c=S.ch;if(!c||c.over)return;const b=LV(c).b;if(mat(b,c.me=='w'?'b':'w')<=mat(b,c.me)){fin('ничья по соглашению',.5);draw()}else toast('Соперник отклонил ничью')};
+X.ctb=()=>{const c=S.ch;if(!c||c.over)return;if(LV(c).turn==c.me&&c.h.length>=3){c.h.splice(-2);c.san.splice(-2);c.sel=null;c.pre=null;c.vi=null;save();draw();toast('Ход отменён')}else toast('Сейчас отмена невозможна')};
+X.go=p=>{const c=S.ch;p=+p;c.vi=p>=c.h.length-1?null:p;draw()};
+X.nv=k=>{const c=S.ch;if(!c||c.idle)return;const L=c.h.length-1,i=c.vi==null?L:c.vi,j=k=='f'?0:k=='p'?Math.max(0,i-1):k=='n'?Math.min(L,i+1):L;c.vi=j>=L?null:j;draw()};
+document.addEventListener('keydown',e=>{if(S.view=='games'&&tab.g=='chess'&&S.ch&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){if(e.key=='ArrowLeft')X.nv('p');if(e.key=='ArrowRight')X.nv('n')}});
+G2.chess=()=>`<div class="cwrap"><div class="bcol"><div id="ptop"></div><div class="cb" id="cb"><div id="sqs" class="sqg"></div><div id="pcs"></div><div id="pm"></div></div><div id="pbot"></div></div><div class="cside card" id="cside" style="cursor:default"></div></div><p class="mu">Перетаскивайте фигуры или кликайте клетки; правый клик — отметка клетки; ← → — навигация по ходам.</p>`;
+const _r=render;render=function(){_r();if(S.view=='games'&&tab.g=='chess')mount()};
+const FACT='Боится темноты,Умеет управлять вертолётом,Скрывает судимость,Знает три языка,Бывший спортсмен,Страдает клаустрофобией,Верит в теории заговора,Имеет сертификат повара,Любит командовать,Ведёт видеоблог,Знает секрет бункера,Не переносит вида крови,Хорошо торгуется'.split(','),ACT=[['Иммунитет','вас нельзя исключить в этом раунде'],['Подсмотреть','откроется случайная скрытая карта случайного игрока'],['Лечение','здоровье заменяется на «Полностью здоров»'],['Новое хобби','вы получаете новое хобби']],SL=[['prof','Профессия'],['bio','Биология'],['health','Здоровье'],['hobby','Хобби'],['bag','Багаж'],['fact','Факт']];
+const CATA=[['Ядерная война','Радиация сделала поверхность непригодной для жизни.'],['Глобальная эпидемия','Вирус уничтожил большую часть человечества.'],['Падение астероида','Пыль закрыла небо, наступила зима.'],['Наводнение','Суша ушла под воду.'],['Зомби-апокалипсис','Улицы заполнили зомби.'],['Вечная зима','Новый ледниковый период.'],['Супервулкан','Пепел покрыл континенты.'],['Восстание машин','Искусственный интеллект вышел из-под контроля.']];
+const BI='Оранжерея,Медблок,Мастерская,Генератор,Библиотека,Спортзал,Склад оружия,Очистка воды,Радиорубка,Лаборатория,Кладовая с консервами'.split(','),TH='Заражённая вода,Поломка генератора,Нехватка кислорода,Бунт снаружи,Эпидемия внутри,Пожар в секторе B,Утечка радиации,Плесень в запасах'.split(',');
+const rcode=()=>Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[R(32)]).join('');S.gr.forEach(r=>{if(r.g=='bunker'&&!r.cd)r.cd=rcode()});
+const yr=n=>n%10==1&&n%100!=11?'год':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'года':'лет';
+const gcard=d=>{const c=card(d);return{prof:c[0],bio:`${PK(['Мужчина','Женщина'])}, ${c[1]} ${yr(c[1])}, ${PK(['худощавое','атлетичное','полное','среднее'])} телосложение, ${150+R(51)} см`,health:c[2],hobby:c[3],bag:c[4],fact:PK(FACT)+' · '+c[5],act:R(4)}};
+const lobbyNames=r=>{const a=[r.by].concat(r.pl||[]);for(const x of AUTH){if(a.length>=r.p)break;if(!a.includes(x))a.push(x)}if(!a.includes(S.me))a.push(S.me);return a.slice(0,Math.max(r.max||8,1))};
+const avs=n=>`<div class="ava" style="width:36px;height:36px;font-size:14px;margin:0;background:${col(n.length*7)}">${esc(n)[0]}</div>`;
+const RULES='Каждый игрок получает скрытую карточку: профессия, биология, здоровье, хобби, багаж, факт и особое условие. В каждом раунде открывается карта бункера и карта угрозы; в первом раунде все открывают профессию, далее — по одной карте на выбор. После обсуждения идёт голосование: игрок с наибольшим числом голосов исключается. Игра продолжается, пока в бункере не останется нужное число людей.';
+G2.bunker=()=>{const r=CUR('bunker');if(r&&(!S.bn||S.bn.rid!=r.id))S.bn={rid:r.id,screen:'lobby'};const g=S.bn;if(!g)return`<div class="card" style="cursor:default;text-align:center;padding:28px"><h1 style="font-size:40px;margin:0">☢ Bunker Online</h1><p class="sub">Докажи всем, что именно ты должен попасть в бункер.</p><input id="bnk" value="${esc(S.me)}" placeholder="Ваше имя" style="max-width:260px"><button class="gbtn" style="max-width:360px;margin:14px auto" data-x="bnew">Создать игру</button><div style="display:flex;gap:10px;justify-content:center;margin-bottom:12px"><input id="bcd" placeholder="Код комнаты" maxlength="6" style="max-width:180px;text-transform:uppercase"><button class="btn" data-x="bjoin">Присоединиться</button></div><button class="btn o" data-x="brules">Правила</button>${S.brul?`<p class="mu" style="max-width:560px;margin:12px auto">${RULES}</p>`:''}</div><h2>Открытые игры</h2><div class="card tw" style="cursor:default"><table>${S.gr.filter(x=>x.g=='bunker'&&x.pub).map(x=>`<tr><td>${esc(x.n)}</td><td>${esc(x.by)}</td><td>${x.p}/${x.max}</td><td><b>${x.cd}</b></td><td><button class="btn sm" data-x="jr:${x.id}">Войти</button></td></tr>`).join('')||'<tr><td class="mu">Нет открытых игр</td></tr>'}</table></div>`;
+if(g.screen=='lobby'){const host=r.by==S.me,nm=lobbyNames(r),sel=(k,o)=>host?`<select data-bs="${k}">${o.map(x=>`<option value="${x[0]}" ${(r[k]??'')==x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>`:`<b>${(o.find(x=>x[0]==r[k])||o[0])[1]}</b>`;
+if(!host&&!g.w){g.w=1;setTimeout(()=>{if(S.bn&&S.bn.rid==r.id&&S.bn.screen=='lobby')X.bstart('f')},4500)}
+return`<div class="bgrid"><div><div class="card" style="cursor:default"><div class="mu">Код комнаты</div><div class="row" style="align-items:center;margin:0"><b style="font-size:34px;letter-spacing:4px">${r.cd}</b><button class="btn sm" data-x="bcopy">Скопировать код</button></div></div><h2>Игроки (${nm.length}/${r.max})</h2><div class="card" style="cursor:default">${nm.map(n=>`<div class="mini" style="margin:6px 0">${avs(n)}<b>${esc(n)}</b>${n==r.by?'<span class="tag">Ведущий</span>':''}${n==S.me?'<span class="tag">Вы</span>':''}</div>`).join('')}</div></div>
+<div class="card bside" style="cursor:default"><b>Настройки игры</b><p class="mu">Игроков:</p>${sel('max',[4,5,6,8,10,12,16].map(n=>[n,n]))}<p class="mu">Катастрофа:</p>${sel('cats',[['','Случайная']].concat(CATA.map(c=>[c[0],c[0]])))}<p class="mu">Сложность:</p>${sel('diff',[[0,'Лёгкая'],[1,'Средняя'],[2,'Высокая']])}<p class="mu">Обсуждение:</p>${sel('sec',[30,60,90,120].map(n=>[n,n+' сек']))}<p class="mu">Доступ:</p>${sel('pub',[[1,'Публичная'],[0,'По коду']])}${host?'<button class="gbtn" data-x="bstart">Начать игру</button><p class="mu">Нужно от 4 игроков. В тестовом режиме недостающих заменяют демо-участники; в обычных комнатах играют только реальные аккаунты.</p>':'<p class="mu">Ожидаем запуск от ведущего…</p>'}<button class="btn o" data-x="bleave">Выйти из комнаты</button></div></div>`}
+const me=g.players[0],al=g.players.filter(p=>!p.out),b=g.bun;
+if(g.screen=='end'){const win=!me.out;return`<div class="card" style="cursor:default;text-align:center"><h1>${win?'🏆 Вы попали в бункер!':'☠ Вы остались снаружи'}</h1><p class="sub">В бункере: ${al.map(p=>esc(p.n)).join(', ')}</p><div class="row" style="justify-content:center"><button class="btn" data-x="bagain">Играть снова</button><button class="btn o" data-x="bleave">Выйти</button></div></div><div class="pk" style="margin-top:12px">${g.players.map(p=>`<div class="card ${p.out?'out':''}" style="cursor:default"><b>${esc(p.n)}</b> <span class="tag">${p.out?'исключён':'в бункере'}</span>${SL.map(s=>`<div class="slot"><b>${s[1]}</b><span>${esc(p.c[s[0]])}</span></div>`).join('')}</div>`).join('')}</div>`}
+const can=g.ph=='talk'&&!me.did&&!me.out;
+const pc=(p,i)=>`<div class="card ${p.out?'out':''} ${p.imm?'imm':''}" style="cursor:default"><div class="mini">${avs(p.n)}<div style="flex:1"><b>${esc(p.n)}</b>${i?'':' <span class="tag">Вы</span>'}${p.imm?' <span class="tag">иммунитет</span>':''}${p.out?' <span class="tag">исключён</span>':''}</div></div>${SL.map(s=>{const o=p.rev.includes(s[0]);return`<div class="slot"><b>${s[1]}</b><span>${o?esc(p.c[s[0]]):i?`<span class="mu">${esc(p.c[s[0]])}</span> ${can&&(g.round>1||s[0]=='prof')?`<button class="btn sm" data-x="bopen:${s[0]}">Открыть</button>`:''}`:'🔒'}</span></div>`}).join('')}<div class="slot"><b>Особая карта</b><span>${i?(p.used?'использована':`${ACT[p.c.act][0]} <button class="btn sm" data-x="bact" ${g.ph=='res'||p.out?'disabled':''}>Применить</button>`):'🂠'}</span></div>${g.ph=='vote'&&i&&!p.out&&!me.out?`<button class="btn sm" style="margin-top:8px;width:100%" data-x="bvote:${i}">Исключить</button>`:''}</div>`;
+const L=g.last;
+return`<div class="bgrid"><div><div class="binfo"><div class="card" style="cursor:default"><b>☢ ${g.cat[0]}</b><p class="mu">${g.cat[1]}<br>Снаружи нельзя выходить ~${g.years} ${yr(g.years)}.</p></div><div class="card" style="cursor:default"><b>🏚 ${b.name}</b><p class="mu">Площадь ${b.area} · мест: ${g.seats} · запасы на ${g.res} мес. · состояние: ${g.bst}</p>${b.items.map((x,i)=>i<g.round?`<span class="tag">${x}</span> `:'<span class="tag">🔒</span> ').join('')}</div><div class="card" style="cursor:default"><b>⚠ Угрозы</b><p class="mu">${b.th.slice(0,g.round).map(esc).join('<br>')}</p></div></div><div class="pk">${g.players.map(pc).join('')}</div></div>
+<div class="card bside" style="cursor:default"><div class="row" style="margin:0"><span class="tag">Раунд ${g.round}</span><span class="tag">Живых: ${al.length}</span><span class="tag">Мест: ${g.seats}</span></div>${g.ph=='talk'?`<div class="bt" id="bt">${fmt(g.t*1000)}</div><p class="mu">Обсуждение. ${g.round==1?'Откройте профессию.':'Откройте одну карту.'}${me.did?' Карта открыта.':''}</p><button class="gbtn s" data-x="bgov">К голосованию</button>`:g.ph=='vote'?`<p><b>Голосование</b></p><p class="mu">${me.out?'Вы наблюдаете.':'Выберите игрока для исключения.'}</p>${me.out?'<button class="gbtn s" data-x="bvote:-1">Показать итог</button>':''}`:`<p><b>Исключён: ${esc(L.ex)}</b></p>${L.t.map(t=>`<div class="vt">${esc(t[0])}: ${t[1]} гол.</div>`).join('')}<button class="gbtn" data-x="bnext">${al.length<=g.seats?'Итоги':'Следующий раунд'}</button>`}<div class="log" style="max-height:200px" id="blg">${g.log.map(l=>`<p>${esc(l)}</p>`).join('')}</div><div class="row" style="flex-wrap:nowrap;margin:0"><input id="bch" placeholder="Сообщение…" style="flex:1;min-width:0"><button class="btn sm" data-x="bchat">➤</button></div></div></div>`};
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.bs;if(k){const r=cur();let v=e.target.value;r[k]=['max','diff','sec','pub'].includes(k)?+v:v;if(k=='max')r.p=Math.min(r.p,r.max);save();render()}});
+X.brules=()=>{S.brul=!S.brul;render()};X.bcopy=()=>{const r=cur();try{navigator.clipboard.writeText(r.cd)}catch(e){}toast('Код: '+r.cd)};
+X.bnew=()=>{S.me=$('#bnk').value.trim()||S.me;const r={id:Date.now()%1e9,g:'bunker',n:'Бункер: '+S.me,by:S.me,p:1,max:8,pub:1,st:'Ожидание',cd:rcode(),diff:1,cats:'',sec:60,pl:[]};S.gr.unshift(r);S.cur=r.id;S.bn={rid:r.id,screen:'lobby'};note('Комната создана. Код: '+r.cd);render()};
+X.bjoin=()=>{const c=$('#bcd').value.trim().toUpperCase(),r=S.gr.find(x=>x.g=='bunker'&&(x.cd||'')==c);if(!r)return toast('Комната не найдена');X.jr(r.id)};
+X.bleave=()=>{const r=cur();if(r&&r.by!=S.me){r.pl=(r.pl||[]).filter(x=>x!=S.me);r.p=Math.max(1,r.p-1)}S.bn=null;S.cur=0;save();render()};
+X.bagain=()=>{const r=cur();S.bn={rid:r.id,screen:'lobby'};r.st='Ожидание';render()};
+X.bstart=f=>{const r=cur();if(r.by!=S.me&&!f)return;const nm=lobbyNames(r),n=Math.max(4,nm.length),d=r.diff??1;while(nm.length<n)nm.push('Демо-участник '+(nm.length+1));const i=nm.indexOf(S.me);nm.splice(i,1);nm.unshift(S.me);const seats=[Math.ceil(n*.6),Math.ceil(n*.5),Math.max(1,Math.floor(n*.4))][d];
+S.bn={rid:r.id,screen:'game',sec:r.sec||60,seats,res:[24,12,6][d],bst:['хорошее','среднее','повреждённое'][d],years:2+R(19),cat:CATA.find(c=>c[0]==r.cats)||PK(CATA),bun:{name:'Убежище №'+(100+R(900)),area:(200+R(1800))+' м²',items:shuf(BI).slice(0,6),th:shuf(TH).slice(0,6)},players:nm.map(x=>({n:x,c:gcard(d),rev:[],out:0,imm:0,used:0,did:0})),round:1,log:['Игра началась. Откройте профессию.']};r.st='Идёт игра';S.gs.b.p++;note('Игра Bunker началась');bround();save();render()};
+function bround(){const g=S.bn;g.ph='talk';g.t=g.sec;g.last=null;g.players.forEach((p,i)=>{p.imm=0;p.did=0;if(i&&!p.out){const h=SL.map(s=>s[0]).filter(k=>!p.rev.includes(k)),k=g.round==1?'prof':PK(h.length?h:['prof']);if(!p.rev.includes(k))p.rev.push(k);p.did=1}});g.log.push('— Раунд '+g.round+': открыта карта бункера «'+g.bun.items[g.round-1]+'» и угроза «'+g.bun.th[g.round-1]+'» —')}
+X.bopen=k=>{const g=S.bn,me=g.players[0];if(g.ph!='talk'||me.did)return;me.rev.push(k);me.did=1;g.log.push('Вы открыли: '+SL.find(s=>s[0]==k)[1]+' — '+me.c[k]);save();render()};
+X.bact=()=>{const g=S.bn,me=g.players[0];if(me.used||me.out)return;me.used=1;const a=me.c.act;if(a==0)me.imm=1;if(a==2)me.c.health='Полностью здоров';if(a==3)me.c.hobby=PK(HB)+' ('+PK(HQ)+')';if(a==1){const o=g.players.filter((p,i)=>i&&!p.out),p=PK(o),h=SL.map(s=>s[0]).filter(k=>!p.rev.includes(k));if(h.length){const k=PK(h);g.log.push('🔍 Только для вас: у '+p.n+' — '+SL.find(s=>s[0]==k)[1]+': '+p.c[k])}}g.log.push('Вы применили карту «'+ACT[a][0]+'»');save();render()};
+X.bgov=()=>{const g=S.bn,me=g.players[0];if(g.ph!='talk')return;if(!me.did&&!me.out){const h=g.round==1?['prof']:SL.map(s=>s[0]).filter(k=>!me.rev.includes(k));if(h.length)me.rev.push(h[0]);me.did=1;g.log.push('Автоматически открыто: '+me.c[h[0]])}g.ph='vote';save();render();if(me.out)X.bvote(-1)};
+X.bvote=i=>{const g=S.bn,me=g.players[0];if(g.ph!='vote')return;i=+i;if(i>0&&g.players[i].imm)return toast('У игрока иммунитет');const al=g.players.map((p,j)=>j).filter(j=>!g.players[j].out),ok=al.filter(j=>!g.players[j].imm),v={};al.forEach(j=>{let t;if(j==0){if(i<0)return;t=i}else t=PK(ok.filter(x=>x!=j));if(t!=null)v[t]=(v[t]||0)+1});const mx=Math.max(...Object.values(v)),ex=+PK(Object.keys(v).filter(k=>v[k]==mx));g.players[ex].out=1;g.last={ex:g.players[ex].n,t:Object.entries(v).map(e=>[g.players[e[0]].n,e[1]]).sort((a,b)=>b[1]-a[1])};g.log.push('Голосование: исключён '+g.players[ex].n+' ('+mx+' гол.)');g.ph='res';save();render()};
+X.bnext=()=>{const g=S.bn;if(g.players.filter(p=>!p.out).length<=g.seats){g.screen='end';if(!g.players[0].out){S.gs.b.w++;give(34)}note('Bunker завершён: '+(g.players[0].out?'вы остались снаружи':'вы в бункере'))}else{g.round++;bround()}save();render()};
+X.bchat=()=>{const v=$('#bch').value.trim();if(v){S.bn.log.push('💬 '+S.me+': '+v);save();render()}};
+setInterval(()=>{const g=S.bn;if(!g||g.screen!='game'||g.ph!='talk')return;if(g.t>0){g.t--;const e=$('#bt');if(e)e.textContent=fmt(g.t*1000)}else X.bgov()},1000);
+})();
+function render(){nav();$('#main').innerHTML=V[S.view]();$('#main').scrollTop=0;if(S.view=='games'&&tab.g=='chess')clock()}
+let ct=null,sec=600;function clock(){clearInterval(ct);ct=setInterval(()=>{const e=$('#tm');if(!e){clearInterval(ct);return}sec--;e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')},1000)}
+const inline=(h)=>{$('#main').innerHTML=V[S.view]()};
+function openBook(id){const b=BOOKS[id];$('#mb').innerHTML=`<button class="x" data-close>×</button><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div class="cover" style="background:${col(id+3)};width:130px;flex:none">${esc(b.t)}</div><div><h2 style="margin:0">${esc(b.t)}</h2><div class="mu">${AUTH[b.a]} · ${b.g}</div><p>${b.d}</p><div class="row"><button class="btn" data-read="${id}">Читать</button><button class="btn o" data-lib="${id}">${S.lib.includes(id)?'✓ В библиотеке':'В библиотеку'}</button><button class="btn o" data-fav="${id}">${S.fav.includes(id)?'★ В избранном':'☆ В избранное'}</button><button class="btn o sm" data-rep="Книга «${esc(b.t)}»">Пожаловаться</button></div></div></div>`;open('#modal')}
+function openPhoto(id){const p=S.photos.find(x=>x.id==id),sim=S.photos.filter(x=>x.c==p.c&&x.id!=id).slice(0,4);$('#mb').innerHTML=`<button class="x" data-close>×</button><div style="height:300px;border-radius:10px;background:${col(p.id+20)}"></div><h2 style="margin:10px 0 0">${esc(p.t)}</h2><div class="mu">Автор: ${AUTH[p.a]} · ${p.c}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-like="${id}">❤ ${p.likes}</button><button class="btn sm o" data-rep="Фото «${esc(p.t)}»">Пожаловаться</button></div>${p.cm.map(c=>`<p class="mu">💬 ${esc(c)}</p>`).join('')}<div class="row"><input id="cm" placeholder="Комментарий…" style="flex:1"><button class="btn sm" data-cm="${id}">Отправить</button></div><b>Похожие</b><div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${sim.map(s=>`<div class="photo" data-photo="${s.id}" style="height:80px;background:${col(s.id+20)}"></div>`).join('')}</div>`;open('#modal')}
+function openAuth(i){const u=S.users[i];$('#mb').innerHTML=`<button class="x" data-close>×</button><div class="ava" style="background:${col(i+9)}">${AUTH[i][0]}</div><h2 style="text-align:center;margin:0">${AUTH[i]}</h2><p class="mu" style="text-align:center">${u.f} подписчиков · на платформе с 2026 г.</p><div class="row" style="justify-content:center"><button class="btn" data-follow="${i}">${S.follow.includes(i)?'Вы подписаны':'Подписаться'}</button><button class="btn o sm" data-rep="Пользователь ${AUTH[i]}">Пожаловаться</button></div><b>Книги</b><div class="grid" style="margin:8px 0">${BOOKS.filter(b=>b.a==i).map(bookCard).join('')||'<span class="mu">Нет книг</span>'}</div><b>Фотографии</b><div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${S.photos.filter(p=>p.a==i).map(s=>`<div class="photo" data-photo="${s.id}" style="height:80px;background:${col(s.id+20)}"></div>`).join('')||'<span class="mu">Нет фото</span>'}</div>`;open('#modal')}
+function open(s){$(s).classList.add('on');document.body.style.overflow='hidden'}
+function closeAll(){['#modal','#reader'].forEach(s=>$(s).classList.remove('on'));document.body.style.overflow=''}
+const PAGES=8,pageTxt=(b,p)=>`${'Глава '+(p+1)}\n\n`+[`Утро над городом начиналось медленно. Герои «${b.t}» ещё не знали, что день изменит всё.`,'Ветер приносил запах дождя и далёких дорог, а в окнах старых домов загорались первые огни.','— Мы должны идти, — тихо сказал он. — Пока ещё не поздно.','И они пошли, оставляя за спиной всё привычное и знакомое.'].join('\n\n');
+function readBook(id,p){p=p??(S.prog[id]||0);S.prog[id]=p;save();const b=BOOKS[id],bm=(S.bm[id]||[]).includes(p);$('#rb').innerHTML=`<button class="x" data-close>×</button><b>${esc(b.t)}</b><div class="bar" style="margin:8px 0"><i style="width:${(p+1)/PAGES*100}%"></i></div><div class="txt">${esc(pageTxt(b,p)).replace(/\n\n/g,'<br><br>')}</div><div class="row" style="justify-content:center"><button class="btn o" data-rp="${id},${p-1}" ${p?'':'disabled'}>←</button><span>${p+1} / ${PAGES}</span><button class="btn o" data-rp="${id},${p+1}" ${p<PAGES-1?'':'disabled'}>→</button><button class="btn sm" data-bm="${id},${p}">${bm?'🔖 Убрать закладку':'🔖 Закладка'}</button></div>`;closeAll();open('#reader');if(p==PAGES-1)give(0)}
+document.addEventListener('click',e=>{const t=e.target,d=n=>t.closest('['+n+']'),g=n=>{const x=d(n);return x&&x.getAttribute(n)};let v;
+ if(t.id=='modal'||t.id=='reader'||d('data-close'))return closeAll();
+ if(v=g('data-go')){S.view=v;save();return render()}
+ if((v=g('data-rp'))){const[a,b]=v.split(',').map(Number);return readBook(a,b)}
+ if((v=g('data-bm'))){const[a,b]=v.split(',').map(Number),l=S.bm[a]=S.bm[a]||[];l.includes(b)?l.splice(l.indexOf(b),1):l.push(b);save();give(1+0);return readBook(a,b)}
+ if((v=g('data-read')))return readBook(+v);
+ if((v=g('data-lib'))){v=+v;S.lib.includes(v)?S.lib.splice(S.lib.indexOf(v),1):S.lib.push(v);save();openBook(v);return render()}
+ if((v=g('data-fav'))){v=+v;S.fav.includes(v)?S.fav.splice(S.fav.indexOf(v),1):S.fav.push(v);save();return openBook(v)}
+ if((v=g('data-book')))return openBook(+v);
+ if((v=g('data-photo')))return openPhoto(v);
+ if((v=g('data-auth')))return openAuth(+v);
+ if((v=g('data-like'))){S.photos.find(p=>p.id==v).likes++;save();return openPhoto(v)}
+ if((v=g('data-cm'))){const x=$('#cm').value.trim();if(x){S.photos.find(p=>p.id==v).cm.push(x);give(20);save()}return openPhoto(v)}
+ if((v=g('data-rep'))){S.reps.push(v);save();return toast('Жалоба отправлена модераторам')}
+ if((v=g('data-follow'))!==null&&d('data-follow')){v=+v;S.follow.includes(v)?S.follow.splice(S.follow.indexOf(v),1):(S.follow.push(v),S.users[v].f++,give(4*5-0));save();return S.view=='club'?render():openAuth(v)}
+ if(d('data-up')){const n=prompt('Название фотографии');if(n){S.photos.unshift({id:Date.now()%1e6,t:n,a:0,h:120+Math.random()*80,c:'Пейзаж',likes:0,cm:[]});give(15);save();render()}return}
+ if((v=g('data-st'))){tab.st=v;return render()}
+ if((v=g('data-g'))){tab.g=v;return render()}
+ if(d('data-room')){const n=prompt('Название комнаты');if(n){S.rooms.push({n,pub:confirm('Сделать публичной?'),p:1});give(30);save();render()}return}
+ if(d('data-mkchar')){const st={};['СИЛ','ЛОВ','ТЕЛ','ИНТ','МДР','ХАР'].forEach(k=>{const r=[1,2,3,4].map(()=>1+Math.floor(Math.random()*6)).sort().slice(1);st[k]=r.reduce((a,b)=>a+b)});S.chr={nick:$('#nick').value||'Безымянный',race:$('#race').value,st};give(30);save();return render()}
+ if(d('data-xp')){S.xp+=100;save();return render()}
+ if(d('data-bk')){bk={p:pick(['Врач','Инженер','Повар','Учитель','Фермер','Пилот','Программист','Библиотекарь']),a:pick([1,19,25,34,52,87,120,500,3000]),h:pick(['Здоров','Астма','Диабет','Отличная форма']),hb:pick(['Шахматы','Рыбалка','Фотография','Чтение']),b:pick(['Аптечка','Семена','Радио','Книги']),t:pick(['Лидер','Добряк','Скептик','Упрямый'])};return render()}
+ if(d('data-newchess')){delete S.cb;S.sel=null;S.cw=0;sec=600;return render()}
+ if((v=g('data-sq'))!==null&&d('data-sq')){v=+v;if(S.sel==null){if(S.cb[v]!='.')S.sel=v}else{if(S.sel!=v){S.cb[v]=S.cb[S.sel];S.cb[S.sel]='.';S.cw=1-(S.cw||0);sec=600}S.sel=null}save();return render()}
+ if(d('data-saveprof')){S.me=$('#nm').value||'Гость';S.bio=$('#bio').value;give(25);save();return toast('Профиль сохранён')}
+ if(d('data-theme')){const r=document.documentElement;r.dataset.theme=(r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches))?'light':'dark';return}
+ if(d('data-adm')){S.admin=!S.admin;save();return render()}
+ if(d('data-reset')){if(confirm('Удалить все данные?')){try{localStorage.removeItem('biblio')}catch(x){}location.reload()}return}
+ if((v=g('data-deluser'))){S.users.splice(+v,1);AUTH.splice(+v,1);save();return render()}
+ if((v=g('data-delrep'))){S.reps.splice(+v,1);save();return render()}
+});
+document.addEventListener('input',e=>{const i=e.target;if(i.id=='sq'){tab.sq=i.value;const p=i.selectionStart;render();const n=$('#sq');n.focus();n.setSelectionRange(p,p)}
+ if(i.id=='cq'){tab.q=i.value;const p=i.selectionStart;render();const n=$('#cq');n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('change',e=>{if(e.target.id=='cg'){tab.cat=e.target.value;render()}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')closeAll()});
+render();
+</script></body></html>
