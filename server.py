@@ -196,6 +196,7 @@ def initialize_db():
         db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
         db.bunker_rooms.create_index([("updated_at", DESCENDING)])
         db.game_participants.create_index([("game_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+        db.game_messages.create_index([("game_id", ASCENDING), ("created_at", ASCENDING)])
         db.book_ratings.create_index(
             [("book_id", ASCENDING), ("user_id", ASCENDING)], unique=True
         )
@@ -2956,6 +2957,41 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "game_id": game["id"],
                 "catalog_game_slug": game.get("catalog_game_slug", ""),
             }, HTTPStatus.OK, []
+
+        game_messages_match = re.fullmatch(r"/api/games/(\\d+)/messages", path)
+        if game_messages_match and method in {"GET", "POST"}:
+            user = self.current_user_mongo(db, required=True)
+            game_id = int(game_messages_match.group(1))
+            game = db.games.find_one({"id": game_id})
+            if game is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Комната не найдена.")
+            is_owner = int(game["owner_id"]) == int(user["id"])
+            is_member = bool(db.game_participants.find_one({"game_id": game_id, "user_id": user["id"]}))
+            if not (is_owner or is_member):
+                raise APIError(HTTPStatus.FORBIDDEN, "Сначала вступи в комнату.")
+            if method == "GET":
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    after_id = int((query.get("after") or ["0"])[0])
+                except (TypeError, ValueError):
+                    after_id = 0
+                messages = list(db.game_messages.find(
+                    {"game_id": game_id, "id": {"$gt": after_id}}, {"_id": 0}
+                ).sort("id", ASCENDING).limit(100))
+                return {"messages": messages}, HTTPStatus.OK, []
+            payload = self.read_json()
+            message = self.valid_text(payload.get("message"), "Сообщение", 1, 1000)
+            item = {
+                "id": next_mongo_id(db, "game_messages"),
+                "game_id": game_id,
+                "user_id": user["id"],
+                "display_name": user.get("display_name") or "Игрок",
+                "role": "gm" if is_owner else "player",
+                "message": message,
+                "created_at": utc_timestamp(),
+            }
+            db.game_messages.insert_one(item)
+            return {"message": {key: value for key, value in item.items() if key != "_id"}}, HTTPStatus.CREATED, []
 
         if method == "GET" and path == "/api/games":
             user = self.current_user_mongo(db)
