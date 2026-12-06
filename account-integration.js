@@ -117,14 +117,28 @@
   async function migrateLocalUploads() {
     const marker = "biblio-migrated-" + currentUser.id;
     if (localStorage.getItem(marker) === "1") return;
-    const localBooks = pendingLocalBooks.filter(book => !book.server_id && Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
-    const localPhotos = pendingLocalPhotos.filter(photo => !photo.server_id);
+    const itemKey = "biblio-migration-items-" + currentUser.id;
+    let completed = new Set();
+    try { completed = new Set(JSON.parse(localStorage.getItem(itemKey) || "[]")); } catch (_) {}
+    const fingerprint = (kind, value) => {
+      const source = kind + "|" + value;
+      let hash = 2166136261;
+      for (let i = 0; i < source.length; i++) {
+        hash ^= source.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return kind + ":" + (hash >>> 0).toString(36) + ":" + source.length;
+    };
+    const localBooks = pendingLocalBooks.filter(book => Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
+    const localPhotos = pendingLocalPhotos;
     let migrated = 0;
     let failed = 0;
     for (const book of localBooks) {
       const content = book.pages.join("\n\n").trim();
+      const key = fingerprint("book", [book.t, book.g, content].join("|"));
+      if (completed.has(key)) continue;
       try {
-        const result = await biblioApi("/api/books", {
+        await biblioApi("/api/books", {
           method: "POST",
           body: jsonBody({
             title: book.t || "Без названия",
@@ -138,22 +152,24 @@
             chapters: [{ title: "Глава 1", content }]
           })
         });
-        book.server_id = result.book?.id || true;
+        completed.add(key);
+        localStorage.setItem(itemKey, JSON.stringify([...completed]));
         migrated++;
-        save();
       } catch (error) {
         failed++;
         console.warn("Не удалось перенести книгу:", error.message);
       }
     }
     for (const photo of localPhotos) {
+      const key = fingerprint("photo", [photo.t, photo.c, photo.img].join("|"));
+      if (completed.has(key)) continue;
       if (photo.img.length > 560000) {
         failed++;
         console.warn("Фото не перенесено: превышен лимит размера.");
         continue;
       }
       try {
-        const result = await biblioApi("/api/photographers/photos", {
+        await biblioApi("/api/photographers/photos", {
           method: "POST",
           body: jsonBody({
             title: photo.t || "Фотография",
@@ -163,9 +179,9 @@
             image_data: photo.img
           })
         });
-        photo.server_id = result.photo?.id || true;
+        completed.add(key);
+        localStorage.setItem(itemKey, JSON.stringify([...completed]));
         migrated++;
-        save();
       } catch (error) {
         failed++;
         console.warn("Не удалось перенести фото:", error.message);
@@ -173,6 +189,7 @@
     }
     if (failed === 0) {
       localStorage.setItem(marker, "1");
+      localStorage.removeItem(itemKey);
       pendingLocalBooks.length = 0;
       pendingLocalPhotos.length = 0;
     }
