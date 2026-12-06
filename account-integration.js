@@ -604,8 +604,24 @@
   const originalSaveText = save;
   // The existing save() persists the prototype's local cache. Its wrapper is intentionally
   // installed through the global event pipeline; all state-changing UI actions schedule sync.
-  document.addEventListener("click", () => window.schedulePlatformSync(), false);
-  document.addEventListener("change", () => window.schedulePlatformSync(), false);
+
+  document.addEventListener("click", event => {
+    const link = event.target.closest("[data-go]");
+    if (!link || !currentUser) return;
+    const target = link.getAttribute("data-go");
+    if (target !== "ach" && target !== "profile") return;
+    setTimeout(async () => {
+      try {
+        const [ach, games] = await Promise.all([
+          biblioApi("/api/achievements"),
+          biblioApi("/api/my/games")
+        ]);
+        serverAchievements = ach.achievements || [];
+        serverGames = games.games || [];
+        if (S.view === target) render();
+      } catch (error) { console.warn("Profile refresh:", error.message); }
+    }, 0);
+  });
 
   async function initAccountIntegration() {
     try {
