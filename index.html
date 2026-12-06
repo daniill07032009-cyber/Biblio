@@ -280,6 +280,19 @@ a{color:#c2aaff}
 }
 
 .biblio-svg-icon{display:inline-flex;align-items:center;justify-content:center;vertical-align:-.14em;line-height:1;flex:none;color:inherit}.biblio-svg-icon svg{display:block;width:1em;height:1em;overflow:visible}nav a .biblio-svg-icon{width:1.15em;height:1.15em}.ico .biblio-svg-icon{width:1.35em;height:1.35em}.board .biblio-svg-icon{width:1em;height:1em}
+
+/* BIBLIO FOOTER */
+#biblio-footer{margin:44px 0 4px;padding:26px 28px 18px;background:linear-gradient(145deg,#171326,#110e1d);border:1px solid #39304f;border-radius:24px;box-shadow:0 12px 30px #0003;color:#eee9fb}
+#biblio-footer .ft-top{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(130px,1fr));gap:28px;padding-bottom:22px}
+#biblio-footer .ft-brand{font-size:24px;font-weight:800;letter-spacing:.3px;color:#c4adff;margin-bottom:8px}
+#biblio-footer p{margin:0;color:#a49db9;max-width:390px;font-size:13px;line-height:1.7}
+#biblio-footer h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#c4adff;margin:4px 0 12px}
+#biblio-footer .ft-links{display:grid;gap:8px}
+#biblio-footer a{color:#c9baff;text-decoration:none;font-size:13px;width:max-content;max-width:100%}
+#biblio-footer a:hover{color:#fff;text-decoration:underline}
+#biblio-footer .ft-bottom{border-top:1px solid #39304f;padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:#827a98;font-size:12px}
+@media(max-width:760px){#biblio-footer{margin-top:28px;padding:22px 18px 16px;border-radius:20px}#biblio-footer .ft-top{grid-template-columns:1fr 1fr;gap:22px}#biblio-footer .ft-brand-wrap{grid-column:1/-1}}
+@media(max-width:420px){#biblio-footer .ft-top{grid-template-columns:1fr 1fr;gap:18px 12px}}
 </style></head>
 
 <body>
@@ -571,7 +584,8 @@ document.addEventListener('submit',e=>{
  else{const img=document.querySelector('#photoFile').dataset.data;if(!img)return toast('Выберите фотографию');const photo={id:'user-'+Date.now(),t:title,a:0,authorName:S.me||'Автор Biblio',d:String(data.get('description')||''),c:String(data.get('category')),likes:0,cm:[],h:190,img,own:true,publishedAt:Date.now()};S.photos.unshift(photo);if(!save()){S.photos.shift();return}give(15);closeAll();S.view='photos';render();toast('Фотография опубликована в фотоленте')}
 });
 
-function render(){nav();$('#main').innerHTML=V[S.view]();$('#main').scrollTop=0;if(S.view=='games'&&tab.g=='chess')clock()}
+const biblioFooter=()=>`<footer id="biblio-footer"><div class="ft-top"><div class="ft-brand-wrap"><div class="ft-brand">✦ Biblio</div><p>Пространство для чтения, творчества и общения. Открывайте новые книги, публикуйте собственные произведения и делитесь фотографиями с сообществом.</p></div><div><h3>Платформа</h3><div class="ft-links"><a href="#" data-go="home">Главная</a><a href="#" data-go="catalog">Каталог книг</a><a href="#" data-go="authors">Авторы</a><a href="#" data-go="photos">Фотографии</a></div></div><div><h3>Сообщество</h3><div class="ft-links"><a href="#" data-go="club">Книжный клуб</a><a href="#" data-go="games">Игры</a><a href="#" data-go="create">Публикации</a><a href="https://t.me/DariusWriterAuthors" target="_blank" rel="noopener noreferrer">Telegram разработчика ↗</a></div></div></div><div class="ft-bottom"><span>© 2026 Biblio. Все права защищены.</span><span>Создано для тех, кто любит истории.</span></div></footer>`;
+function render(){nav();$('#main').innerHTML=V[S.view]()+biblioFooter();$('#main').scrollTop=0;if(S.view=='games'&&tab.g=='chess')clock()}
 let ct=null,sec=600;function clock(){clearInterval(ct);ct=setInterval(()=>{const e=$('#tm');if(!e){clearInterval(ct);return}sec--;e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')},1000)}
 const inline=(h)=>{$('#main').innerHTML=V[S.view]()};
 function openBook(id){const b=BOOKS.find(x=>x.id==id)||BOOKS[id];if(!b)return toast('Книга не найдена');$('#mb').innerHTML=`<button class="x" data-close>×</button><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div class="cover" style="background:${col(id+3)};width:130px;flex:none">${esc(b.t)}</div><div><h2 style="margin:0">${esc(b.t)}</h2><div class="mu">${esc(bookAuthor(b))} · ${esc(b.g)}</div><p>${esc(b.d)}</p><div class="row"><button class="btn" data-read="${id}">Читать</button><button class="btn o" data-lib="${id}">${S.lib.includes(id)?'✓ В библиотеке':'В библиотеку'}</button><button class="btn o" data-fav="${id}">${S.fav.includes(id)?'★ В избранном':'☆ В избранное'}</button><button class="btn o sm" data-rep="Книга «${esc(b.t)}»">Пожаловаться</button></div></div></div>`;open('#modal')}
