@@ -210,7 +210,8 @@
       biblioApi("/api/library"),
       biblioApi("/api/platform/state"),
       biblioApi("/api/achievements"),
-      biblioApi("/api/my/games")
+      biblioApi("/api/my/games"),
+      biblioApi("/api/users/" + encodeURIComponent(currentUser.id) + "/following?limit=50")
     ]);
     if (results[0].status === "fulfilled") {
       S.publishedBooks = (results[0].value.books || []).map(mapBook);
@@ -257,6 +258,9 @@
     }
     if (results[5].status === "fulfilled") {
       serverGames = results[5].value.games || [];
+    }
+    if (results[6].status === "fulfilled") {
+      S.follow = (results[6].value.users || []).map(item => Number(item.id)).filter(Number.isFinite);
     }
     await migrateLocalUploads();
     await loadPublicContent();
