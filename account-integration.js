@@ -298,10 +298,11 @@
     if (!currentUser) return '<h1>Достижения</h1><p class="sub">Войдите, чтобы сохранять достижения в своём аккаунте.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button>';
     const unlocked = serverAchievements.filter(a => a.unlocked).length;
     const summary = serverAchievements.reduce((sum, a) => sum + (a.unlocked ? Number(a.points || 0) : 0), 0);
+    const localRewards = ACH.filter(item => S.ach.includes(item.id));
     return '<h1>Достижения</h1><p class="sub">Получено ' + unlocked + ' из ' + serverAchievements.length + ' · очков: ' + summary + '</p>' +
       '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">' +
       serverAchievements.map(a => '<div class="card ach ' + (a.unlocked ? '' : 'lock') + '" style="cursor:default"><span class="ico">' + (a.unlocked ? "🏆" : "◇") + '</span><div><b>' + escText(a.title) + '</b><div class="mu">' + escText(a.description) + '</div><span class="tag">ур. ' + Number(a.tier || 1) + '</span> <span class="tag">+' + Number(a.points || 0) + '</span><div class="bar" style="margin-top:8px"><i style="width:' + Math.max(0, Math.min(100, Number(a.progress || 0))) + '%"></i></div><div class="mu">' + (a.unlocked ? "Получено" : (a.enabled ? Number(a.current || 0) + " / " + Number(a.target || 0) : "Условие пока недоступно")) + '</div></div></div>').join("") +
-      '</div>';
+      '</div>' + (localRewards.length ? '<h2>Награды игрового интерфейса</h2><div class="grid">' + localRewards.map(a => '<div class="card"><b>' + escText(a.n) + '</b><div class="mu">' + escText(a.d) + '</div><span class="tag">+' + Number(a.r || 0) + ' очков</span></div>').join("") + '</div>' : '');
   };
 
   V.settings = () => {
@@ -421,6 +422,20 @@
         await loadRemoteDataAfterProfileChange();
         render();
         toast("Профиль сохранён");
+      } catch (error) { toast(error.message); }
+      return;
+    }
+    const changePassword = event.target.closest("[data-change-password]");
+    if (changePassword) {
+      event.preventDefault();
+      const current = $("#accountCurrentPassword")?.value || "";
+      const next = $("#accountNewPassword")?.value || "";
+      if (!current || next.length < 8) return toast("Введи текущий пароль и новый пароль от 8 символов.");
+      try {
+        await biblioApi("/api/account/password", { method: "POST", body: jsonBody({ current_password: current, new_password: next }) });
+        $("#accountCurrentPassword").value = "";
+        $("#accountNewPassword").value = "";
+        toast("Пароль изменён");
       } catch (error) { toast(error.message); }
       return;
     }
