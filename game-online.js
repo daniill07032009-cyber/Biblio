@@ -28,7 +28,7 @@ function dnd(){
  const heroUi=gm?`<p class="mu">Ведущий не создаёт персонажа. Игроки создают героев после вступления.</p>`:hero?`<div class="card"><b>`+esc(hero.name)+`</b> · `+esc(hero.race)+` · ур. `+hero.level+` · `+hero.xp+` XP<p class="mu">HP `+hero.hp+`/`+hero.max_hp+` · AC `+hero.armor_class+`</p></div>`:`<div class="row"><input id="d-hero" placeholder="Имя героя"><select id="d-race">`+races.map(x=>`<option>`+esc(x)+`</option>`).join("")+`</select><button class="btn" data-on="d-hero-create">Создать персонажа</button></div>`;
  const msgs=st.dm.map(x=>`<p><b>`+esc(x.display_name)+ (x.role==="gm"?" · GM":"")+`:</b> `+esc(x.message)+`</p>`).join("")||`<p class="mu">Журнал пуст.</p>`;
  const session=gm?`<div class="row"><input id="d-session" placeholder="Название завершённой сессии"><button class="btn sm" data-on="d-session">Начислить 100 XP героям</button></div>`:"";
- return `<div class="row"><h2>`+esc(g.name)+`</h2><button class="btn o sm" data-on="d-back">К комнатам</button></div>`+box("Персонажи и участники",heroes.map(h=>`<div class="card"><b>`+esc(h.name)+`</b> · `+esc(h.race)+` · `+h.level+` ур. · `+h.xp+` XP</div>`).join("")+heroUi+session)+box("Журнал кампании",`<div style="max-height:260px;overflow:auto">`+msgs+`</div><div class="row"><input id="d-msg" placeholder="Сообщение мастера или действие героя" style="flex:1"><button class="btn sm" data-on="d-send">Отправить</button></div>`);
+ return `<div class="row"><h2>`+esc(g.name)+`</h2><button class="btn o sm" data-on="d-back">К комнатам</button></div>`+(gm&&g.access!=="public"?`<p class="mu">Код приглашения: <b>`+esc(g.join_code)+`</b> · сообщи его участникам вместе со своим ником</p>`:"")+box("Персонажи и участники",heroes.map(h=>`<div class="card"><b>`+esc(h.name)+`</b> · `+esc(h.race)+` · `+h.level+` ур. · `+h.xp+` XP</div>`).join("")+heroUi+session)+box("Журнал кампании",`<div style="max-height:260px;overflow:auto">`+msgs+`</div><div class="row"><input id="d-msg" placeholder="Сообщение мастера или действие героя" style="flex:1"><button class="btn sm" data-on="d-send">Отправить</button></div>`);
 }
 function bunker(){
  const r=st.br;
@@ -37,7 +37,7 @@ function bunker(){
  if(!r)return create+box("Открытые лобби",`<div class="grid">`+rooms+`</div>`);
  const members=(r.members||[]).map(x=>`<p>`+esc(x.name)+` · `+(x.role==="host"?"Ведущий":x.ready?"Готов":"Ожидает")+` · `+(x.online?"В сети":"Не в сети")+`</p>`).join("");
  const cats=(r.my_cards||[]).map(x=>`<div class="card"><b>`+esc(x.category)+`</b><p>`+esc(x.label)+`: `+esc(x.value)+`</p><button class="btn sm" data-on="b-reveal" data-cat="`+esc(x.category)+`">Раскрыть</button></div>`).join("");
- const players=(r.players||[]).map(x=>`<div class="card"><b>`+esc(x.name)+`</b> · `+(x.alive===false?"Выбыл":"В игре")+`<p class="mu">`+(r.revealed_cards||[]).filter(c=>c.user_id===x.user_id).map(c=>esc(c.category)+": "+esc(c.value)).join("<br>")+`</p>`+(r.voting?.open&&x.alive!==false&&x.user_id!==r.my_user_id?`<button class="btn sm" data-on="b-vote" data-id="`+x.user_id+`">Голосовать против</button>`:"")+`</div>`).join("");
+ const players=(r.players||[]).map(x=>`<div class="card"><b>`+esc(x.name)+`</b> · `+(x.alive===false?"Выбыл":"В игре")+`<p class="mu">`+(r.revealed_cards||[]).filter(c=>c.user_id===x.user_id).map(c=>esc(c.category)+": "+esc(c.value)).join("<br>")+`</p>`+(r.voting?.open&&x.alive!==false&&x.user_id!==r.my_user_id?`<button class="btn sm" data-on="b-vote" data-id="`+x.user_id+`">Голосовать против</button>`:"")+(r.is_host&&(r.voting?.tied_targets||[]).includes(x.user_id)?`<button class="btn sm" data-on="b-tiebreak" data-id="`+x.user_id+`">Решающий голос</button>`:"")+`</div>`).join("");
  const chat=(r.chat||[]).map(x=>`<p><b>`+esc(x.name)+`:</b> `+esc(x.text)+`</p>`).join("");
  const host=r.is_host, lobby=r.status==="lobby";
  const setup=lobby?`<div class="row"><button class="btn o" data-on="b-ready">`+(r.my_ready?"Не готов":"Готов")+`</button>`+(host?`<select id="b-scenario"><option value="classic">Классическая катастрофа</option><option value="nuclear">Ядерная зима</option><option value="zombie">Зомби-апокалипсис</option><option value="pandemic">Пандемия</option><option value="ice">Вечная мерзлота</option><option value="aliens">Вторжение извне</option><option value="eco">Экологический коллапс</option><option value="volcano">Супервулкан</option></select><select id="b-diff"><option value="easy">Лёгкая</option><option value="normal" selected>Обычная</option><option value="hard">Высокая</option><option value="extreme">Экстремальная</option></select><button class="btn" data-on="b-start">Начать игру</button>`:"")+`</div>`:"";
@@ -55,9 +55,12 @@ function chess(){
 }
 function draw(){
  if(S.view!=="games")return;
+ const focused=document.activeElement, focusId=focused&&focused.id, focusValue=focused&&("value" in focused)?focused.value:null;
+ let selection=null;try{if(focused&&typeof focused.selectionStart==="number")selection=[focused.selectionStart,focused.selectionEnd]}catch(_){}
  clearInterval(st.timer);
  $("#main").innerHTML=`<h1>Игры</h1><p class="sub">Комнаты и действия синхронизируются через сервер Biblio</p>`+tabs()+(tab.g==="dnd"?dnd():tab.g==="bunker"?bunker():chess());
  document.querySelectorAll("[data-on-tab]").forEach(x=>x.classList.toggle("on",x.dataset.onTab===tab.g));
+ if(focusId){const next=$("#"+focusId);if(next){if(focusValue!==null)next.value=focusValue;next.focus();try{if(selection)next.setSelectionRange(selection[0],selection[1])}catch(_){}}}
  if(tab.g==="dnd")poll(st.dg?syncD:()=>loadD().then(draw),st.dg?2500:5000);if(tab.g==="bunker")poll(st.br?syncB:()=>loadB().then(draw),st.br?2200:5000);if(tab.g==="chess")poll(st.cr?syncC:()=>loadC().then(draw),st.cr?1600:5000);
 }
 V.games=()=>`<h1>Игры</h1><p class="sub">Загрузка комнат…</p>`;
@@ -92,6 +95,7 @@ document.addEventListener("click",async e=>{
  if(a==="b-vote-start")await bAction("vote_start")
  if(a==="b-vote")await bAction("vote",{target_user_id:+b.dataset.id})
  if(a==="b-resolve")await bAction("resolve_vote")
+ if(a==="b-tiebreak")await bAction("tie_break",{target_user_id:+b.dataset.id})
  if(a==="b-back"){st.br=null;await loadB();draw()}
  if(a==="b-leave"){await api("/api/bunker/rooms/"+st.br.code+"/leave","POST",{});st.br=null;await loadB();draw()}
  if(a==="c-create"){const z=await api("/api/chess/rooms","POST",{name:$("#c-name").value.trim()||"Партия Biblio",time_control:$("#c-time").value});st.cr=z.room;await loadC();draw()}
