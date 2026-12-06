@@ -314,8 +314,9 @@
       '<p><b>О себе</b><br><textarea id="bio" rows="3" maxlength="300" style="width:100%">' + escText(currentUser.bio || "") + '</textarea></p>' +
       '<p><b>Аватар профиля</b><br><input id="accountAvatar" type="file" accept="image/png,image/jpeg,image/webp"></p>' +
       '<p class="mu">Для смены адреса почты потребуется текущий пароль. Аватар: PNG, JPG или WebP, до 550 КБ.</p>' +
-      '<p><b>Текущий пароль</b><br><input id="accountCurrentPassword" type="password" autocomplete="current-password" placeholder="Нужен для смены почты или удаления аккаунта"></p>' +
-      '<div class="row"><button class="btn" data-save-account>Сохранить профиль</button><button class="btn o" data-delete-account>Удалить аккаунт</button><button class="btn o" data-logout>Выйти</button></div></div>';
+      '<p><b>Текущий пароль</b><br><input id="accountCurrentPassword" type="password" autocomplete="current-password" placeholder="Для смены почты, пароля или удаления аккаунта"></p>' +
+      '<p><b>Новый пароль</b><br><input id="accountNewPassword" type="password" minlength="8" maxlength="256" autocomplete="new-password" placeholder="Не менее 8 символов"></p>' +
+      '<div class="row"><button class="btn" data-save-account>Сохранить профиль</button><button class="btn o" data-change-password>Изменить пароль</button><button class="btn o" data-delete-account>Удалить аккаунт</button><button class="btn o" data-logout>Выйти</button></div></div>';
   };
 
   const originalNav = nav;
