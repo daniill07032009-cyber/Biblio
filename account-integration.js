@@ -233,10 +233,10 @@
     }
     if (results[3].status === "fulfilled") {
       const state = results[3].value.state || {};
-      if (state.reading_progress && Object.keys(state.reading_progress).length) S.prog = state.reading_progress;
+      // The dedicated /api/library collection is canonical for saved books,
+      // favorites and reading progress. platform_user_state only owns bookmarks
+      // and cross-module game/account progress.
       if (state.bookmarks && Object.keys(state.bookmarks).length) S.bm = state.bookmarks;
-      if (Array.isArray(state.library_ids) && state.library_ids.length) S.lib = state.library_ids;
-      if (Array.isArray(state.favorite_ids) && state.favorite_ids.length) S.fav = state.favorite_ids;
       if (Array.isArray(state.following_ids) && state.following_ids.length) S.follow = state.following_ids;
       if (Array.isArray(state.achievement_ids)) S.ach = state.achievement_ids;
       const game = state.game_progress || {};
