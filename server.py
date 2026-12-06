@@ -1270,6 +1270,7 @@ def mongo_book_record(
         "genre": book["genre"],
         "age_rating": book["age_rating"],
         "description": book.get("description", ""),
+        "cover_url": book.get("cover_data", ""),
         "language": book.get("language", "Русский"),
         "tags": book.get("tags", []),
         "page_count": book.get("page_count", 0),
@@ -1825,6 +1826,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "genre": book["genre"],
             "age_rating": book["age_rating"],
             "description": book["description"],
+            "cover_data": book.get("cover_data", ""),
             "language": book["language"],
             "tags": book["tags"],
             "page_count": max(1, (page_total + 1799) // 1800) if page_total else 0,
@@ -5005,6 +5007,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
         genre = self.valid_text(data.get("genre"), "Жанр", 1, 60)
         age_rating = self.valid_text(data.get("age_rating"), "Возрастной рейтинг", 1, 10)
         description = data.get("description", "")
+        cover_data = data.get("cover_data", "")
+        if not isinstance(cover_data, str) or len(cover_data) > 2_200_000:
+            raise APIError(HTTPStatus.BAD_REQUEST, "Обложка слишком большая.")
+        if cover_data and not re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}", cover_data):
+            raise APIError(HTTPStatus.BAD_REQUEST, "Обложка должна быть JPG, PNG или WebP.")
         if not isinstance(description, str) or len(description) > 5000:
             raise APIError(
                 HTTPStatus.BAD_REQUEST, "Описание не должно превышать 5000 символов."
@@ -5065,6 +5072,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "genre": genre,
             "age_rating": age_rating,
             "description": description,
+            "cover_data": cover_data,
             "language": language,
             "tags": clean_tags,
             "status": status,
