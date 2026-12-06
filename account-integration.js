@@ -418,6 +418,7 @@
     openAuth(authButton.getAttribute("data-auth-open") || "login");
   }, true);
 
+  document.addEventListener("click", async event => {
     const likeButton = event.target.closest("[data-like]");
     if (likeButton) {
       event.preventDefault();
