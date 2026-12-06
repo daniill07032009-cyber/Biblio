@@ -371,7 +371,7 @@ const ACH=[];[['📖','Чтение'],['👋','Платформа'],['✍️','�
 let S={view:'home',lib:[],fav:[],bm:{},prog:{},follow:[],ach:[0],photos:PH,publishedBooks:[],reps:[],admin:false,me:'Гость',bio:'',xp:0,chr:null,rooms:[{n:'Забытые земли',pub:1,p:2},{n:'Подземелье Лиры',pub:1,p:4}],users:AUTH.map((n,i)=>({n,mail:n.split(' ')[0].toLowerCase()+'@mail.ru',f:900-i*83}))};
 try{Object.assign(S,JSON.parse(localStorage.getItem('biblio')||'{}'))}catch(e){}
 S.publishedBooks=S.publishedBooks||[];S.publishedBooks.forEach(b=>{if(!BOOKS.some(x=>x.id===b.id))BOOKS.push(b)});const bookAuthor=b=>b.authorName||AUTH[b.a]||S.me;
-const save=()=>{try{localStorage.setItem('biblio',JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem('biblio',JSON.stringify(S))}catch(e){}if(typeof window.schedulePlatformSync==='function')window.schedulePlatformSync()};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
 const give=i=>{if(!S.ach.includes(i)){S.ach.push(i);save();toast('🏆 Достижение: '+ACH[i].n+' (+'+ACH[i].r+' очков)')}};
 const IC={create:'✚',home:'🏠',search:'🔍',catalog:'📚',authors:'✍️',club:'💬',photos:'📷',lib:'🔖',ach:'🏆',games:'🎲',settings:'⚙️',admin:'🛡️'};const VIEWS=[['home','Главная'],['create','Создать'],['search','Поиск'],['catalog','Каталог'],['authors','Авторы'],['club','Книжный клуб'],['photos','Фотографы'],['lib','Моя библиотека'],['ach','Достижения'],['games','Игры'],['settings','Настройки']];
@@ -632,4 +632,4 @@ document.addEventListener('input',e=>{const i=e.target;if(i.id=='sq'){tab.sq=i.v
 document.addEventListener('change',e=>{if(e.target.id=='cg'){tab.cat=e.target.value;render()}});
 document.addEventListener('keydown',e=>{if(e.key=='Escape')closeAll()});
 render();
-</script></body></html>
+</script><script src="/account-integration.js?v=1"></script></body></html>
