@@ -6,6 +6,8 @@
   let serverAchievements = [];
   let serverGames = [];
   let pendingVerifyEmail = "";
+  const pendingLocalBooks = (S.publishedBooks || []).slice();
+  const pendingLocalPhotos = (S.photos || []).filter(photo => photo.own && typeof photo.img === "string" && photo.img.startsWith("data:image/"));
 
   async function biblioApi(path, options = {}) {
     const response = await fetch(path, {
@@ -112,8 +114,8 @@
   async function migrateLocalUploads() {
     const marker = "biblio-migrated-" + currentUser.id;
     if (localStorage.getItem(marker) === "1") return;
-    const localBooks = (S.publishedBooks || []).filter(book => !book.server_id && Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
-    const localPhotos = (S.photos || []).filter(photo => photo.own && typeof photo.img === "string" && photo.img.startsWith("data:image/"));
+    const localBooks = pendingLocalBooks.filter(book => !book.server_id && Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
+    const localPhotos = pendingLocalPhotos;
     let migrated = 0;
     for (const book of localBooks) {
       const content = book.pages.join("\n\n").trim();
@@ -156,6 +158,8 @@
       }
     }
     localStorage.setItem(marker, "1");
+    pendingLocalBooks.length = 0;
+    pendingLocalPhotos.length = 0;
     if (migrated) toast("Перенесено в аккаунт Biblio: " + migrated);
   }
 
