@@ -322,7 +322,16 @@
   };
 
   const originalNav = nav;
-  nav = function () { originalNav(); };
+  nav = function () {
+    originalNav();
+    const accountButton = document.querySelector('#nav [data-auth-open]');
+    if (!accountButton) return;
+    accountButton.textContent = currentUser ? (currentUser.display_name || "Мой профиль") : "Войти / Регистрация";
+    accountButton.title = currentUser ? "Открыть профиль" : "Войти или создать аккаунт";
+    accountButton.style.overflow = "hidden";
+    accountButton.style.textOverflow = "ellipsis";
+    accountButton.style.whiteSpace = "nowrap";
+  };
 
   const originalOpenBook = openBook;
   openBook = async function (id) {
@@ -370,6 +379,11 @@
     if (!authButton) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (currentUser) {
+      S.view = "profile";
+      render();
+      return;
+    }
     openAuth(authButton.getAttribute("data-auth-open") || "login");
   }, true);
 
