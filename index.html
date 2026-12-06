@@ -193,6 +193,91 @@ hr{border-color:var(--bd)}
  nav{background:var(--sf)}
 }
 
+
+/* COMPLETE DARK THEME OVERRIDES — all remaining sections and states */
+:root,:root[data-theme="dark"]{
+ color-scheme:dark!important;
+ --bg:#0d0b16!important;--sf:#151222!important;--tx:#f1eefb!important;
+ --mu:#a49db9!important;--ac:#a78bfa!important;--ac2:#d6b779!important;
+ --bd:#302a43!important;--rd:#211b32!important;--nl:#201a30!important;--nd:#090711!important;
+}
+html,body,body *{color-scheme:dark}
+body{background:radial-gradient(ellipse at 12% 0%,#211936 0%,transparent 38%),var(--bg)!important;color:var(--tx)!important}
+nav,main,.card,.stat,.box,.t,.tabs button,.log,.mvl,.promo,.promo button,
+input,select,textarea,.clk,.gbtn,.gbtn.s,.tcb,.crow button{
+ background-color:var(--sf);color:var(--tx);border-color:var(--bd)
+}
+nav,.card,.stat,.box,.t:not(.hero){box-shadow:0 0 0 1px var(--bd),0 12px 30px #0004}
+nav a,nav a:nth-of-type(n){color:var(--tx);background:transparent}
+nav a:hover{background:#28213c!important;color:#e9e1ff}
+nav a.on,.tabs .on{background:linear-gradient(135deg,#7658bd,#a78bfa)!important;color:#fff!important;border-color:#a78bfa!important;box-shadow:0 5px 18px #8b6be844}
+.logo{color:#c4adff}
+h1,h2,h3,h4,b,strong,label,th{color:var(--tx)}
+p,li,td{color:inherit}
+.sub,.mu,.slot b,.cap small{color:var(--mu)!important}
+.card,.stat,.box,.log{background:var(--sf)!important;color:var(--tx)!important}
+.card:hover{box-shadow:0 0 0 1px #62518a,0 14px 34px #0005}
+.btn,.btn.o,.tabs button,.crow button,.tcb{background:#211b32!important;color:#d8caff!important;border:1px solid #46385f!important;box-shadow:0 4px 12px #07050f99}
+.btn:hover,.tabs button:hover,.crow button:hover,.tcb:hover{background:#302448!important;border-color:#8068b3!important}
+.btn:active,.tabs .on,.tcb.on,.crow button:active{background:#392b55!important;color:#fff!important;box-shadow:inset 0 2px 8px #080610!important}
+.btn:disabled{opacity:.4}
+input,select,textarea{background:#100e1b!important;color:#f1eefb!important;border:1px solid #39314d!important;box-shadow:inset 0 2px 8px #080610!important}
+input::placeholder,textarea::placeholder{color:#817995!important}
+select option{background:#151222;color:#f1eefb}
+.tag{background:#29213e!important;color:#c5b7e9!important;box-shadow:none}
+.hero,.t.hero{background:linear-gradient(125deg,#29203e,#443260 60%,#7658bd)!important;color:#fff!important}
+.hero h1,.t.hero h1,.hero p,.t.hero p{color:#fff!important}
+.t1,.t2,.t3,.t4,.t5,.t6{background:#211b32!important}
+.t .big{color:#c3adff!important}
+.t.hero .btn,.hero .btn.o{background:#211b32!important;color:#e2d7ff!important}
+#modal,#reader{background:#05040bdc!important;backdrop-filter:blur(9px)}
+#modal .box,#reader .box{background:#171326!important;color:#f1eefb!important;border:1px solid #39304f!important}
+#reader .txt,#reader p,#reader h1,#reader h2{color:#eee9fb!important}
+.x{color:#e6dcff!important}
+.bar,.log,.mvl{background:#100e1b!important;color:var(--tx)!important}
+.bar i{background:linear-gradient(90deg,#8b6be8,#c4a9ff)!important}
+#toast{background:#8b6be8!important;color:#100c1c!important}
+table,tbody,tr,td,th{background:transparent;color:var(--tx);border-color:var(--bd)!important}
+hr{border-color:var(--bd)!important}
+a{color:#c2aaff}
+.gcover{color:#fff!important;box-shadow:0 0 0 1px #51436f}
+.cb{background:#100e1b!important;box-shadow:0 0 0 1px #45375e,0 12px 30px #0005}
+.sqg .l{background:#51436a!important;color:#e8defb!important}
+.sqg .d{background:#29213c!important;color:#e8defb!important}
+.sqg .sel{background-image:linear-gradient(#b59aff55,#b59aff55)!important;box-shadow:inset 0 0 0 3px #c4a9ff!important}
+.sqg .last{background-image:linear-gradient(#d6b77955,#d6b77955)!important}
+.sqg .pre{background-image:linear-gradient(#72a8ff44,#72a8ff44)!important;box-shadow:inset 0 0 0 3px #72a8ff!important}
+.sqg .hl{background-image:linear-gradient(#e8797955,#e8797955)!important}
+.sqg .hint::after{background:#d7c8ff55!important}
+.sqg .hint.cap::after{background:none!important;border-color:#d7c8ff!important}
+.pc.w{color:#fff!important;text-shadow:0 0 2px #000,0 0 4px #000}
+.pc.b{color:#171020!important;text-shadow:0 0 2px #e4d8ff,0 0 4px #e4d8ff}
+.promo{background:#171326!important;border:1px solid #51436f!important;box-shadow:0 12px 30px #0009!important}
+.promo button{background:#29213f!important;color:#eee7ff!important;border:1px solid #51436f!important}
+.cap.w{color:#fff!important}.cap.b{color:#d8caff!important}
+.clk{background:#100e1b!important;color:#c9c1dc!important;border:1px solid #39314d!important}
+.clk.on{background:#493766!important;color:#fff!important;border-color:#a78bfa!important}
+.clk.low{color:#ff8d98!important}
+.gbtn{background:linear-gradient(135deg,#7658bd,#9a7be0)!important;color:#fff!important;border:1px solid #b49af2!important;border-bottom:4px solid #49336f!important}
+.gbtn.s{background:#29213c!important;color:#e8defb!important;border-color:#51436f!important;border-bottom-color:#171222!important}
+.tcb.on{color:#fff!important;background:#493766!important}
+.mc{color:#ddd4f0!important}.mc.on{background:#8b6be855!important;color:#fff!important}
+.pk .card.imm{outline-color:#a78bfa!important}
+.out{opacity:.42}
+.photo,.cover,.ava{box-shadow:0 0 0 1px #51436f}
+#reader .box .btn{color:#e2d7ff!important}
+:focus-visible{outline:2px solid #bca5ff!important;outline-offset:2px}
+::selection{background:#8b6be8;color:#fff}
+*{scrollbar-color:#51436f #100e1b}
+@media(max-width:760px){
+ body{background:var(--bg)!important}
+ nav{background:#151222!important;border-color:var(--bd)!important}
+ nav a{background:#211b32!important}
+ nav a.on{background:#493766!important}
+ main{background:transparent!important}
+ #modal,#reader{padding:8px}
+ #modal .box,#reader .box{border-radius:18px}
+}
 </style></head>
 
 <body>
@@ -203,7 +288,7 @@ hr{border-color:var(--bd)}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const col=n=>`linear-gradient(145deg,hsl(${n*47%360} 45% 38%),hsl(${(n*47+50)%360} 55% 55%))`;
+const PALETTE=['linear-gradient(145deg,#29213f,#51406f)','linear-gradient(145deg,#202b43,#3c4b70)','linear-gradient(145deg,#34263e,#62436d)','linear-gradient(145deg,#25343b,#405b62)','linear-gradient(145deg,#3a3042,#66506d)','linear-gradient(145deg,#3c342b,#65533b)'];const col=n=>PALETTE[Math.abs(Number(n)||0)%PALETTE.length];
 const AUTH=['Анна Лесная','Марк Север','Ольга Вершинина','Дарий Писатель','Ирина Волкова','Тимур Алиев','Елена Март','Павел Островский'];
 const GEN=['Фэнтези','Роман','Детектив','Научная фантастика','Поэзия','Приключения'];
 const BOOKS=['Хроника тихого моря','Город из стекла','Последний маяк','Письма с границы','Тени над Лирой','Осень в Бибрио','Алхимик рассвета','Ночной поезд','Сад забытых слов','Эхо старой башни','Колесо времён года','Тайна синей двери'].map((t,i)=>({id:i,t,a:i%8,g:GEN[i%6],d:'Увлекательное произведение жанра «'+GEN[i%6].toLowerCase()+'» о людях, выборе и пути, который меняет героев.'}));
@@ -222,7 +307,7 @@ const photoCard=p=>`<div class="photo" data-photo="${p.id}" style="height:${p.h*
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
 let tab={cat:'Все',q:'',sq:'',st:'books',g:'dnd'};
 const V={
-home:()=>`<div class="hero"><h1>Читайте. Публикуйте. Общайтесь.</h1><p>Biblio — электронная библиотека, сообщество авторов, фотографов и игроков в одном месте.</p><button class="btn o" style="background:#fff" data-go="catalog">Открыть каталог</button></div>
+home:()=>`<div class="hero"><h1>Читайте. Публикуйте. Общайтесь.</h1><p>Biblio — электронная библиотека, сообщество авторов, фотографов и игроков в одном месте.</p><button class="btn o" style="background:var(--sf);color:var(--tx)" data-go="catalog">Открыть каталог</button></div>
 <div class="stats"><div class="stat"><b>${S.users.length+1}</b>пользователей</div><div class="stat"><b>${BOOKS.length}</b>книг</div><div class="stat"><b>${S.photos.length}</b>фотографий</div><div class="stat"><b>${S.ach.length}</b>ваших достижений</div></div>
 <h2>Популярные авторы</h2><div class="grid">${shuffle([0,1,2,3,4,5,6,7]).map(authCard).join('')}</div>
 <h2>Кадры сообщества</h2><div class="masonry">${shuffle(S.photos).slice(0,8).map(photoCard).join('')}</div>
