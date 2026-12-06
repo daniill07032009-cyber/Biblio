@@ -240,7 +240,8 @@
       '<label>Пароль<input name="password" type="password" minlength="8" maxlength="256" required autocomplete="' + (register ? "new-password" : "current-password") + '" placeholder="Не менее 8 символов"></label>' +
       '<div class="row"><button class="btn" type="submit">' + (register ? "Зарегистрироваться" : "Войти") + '</button><button class="btn o" type="button" data-close>Отмена</button></div></form>' +
       '<p class="mu">Пароль хранится в виде защищённого хеша. Сессия работает через защищённую cookie.</p>';
-    open("#modal");
+    $("#modal").classList.add("on");
+    document.body.style.overflow = "hidden";
   }
 
   function showVerification(email) {
@@ -361,6 +362,16 @@
     window.schedulePlatformSync();
     return result;
   };
+
+  // Capture the navigation action before the prototype's generic click handler.
+  document.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const authButton = target?.closest('#nav [data-auth-open]');
+    if (!authButton) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openAuth(authButton.getAttribute("data-auth-open") || "login");
+  }, true);
 
   document.addEventListener("click", async event => {
     const authButton = event.target.closest("[data-auth-open]");
