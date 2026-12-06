@@ -1,0 +1,608 @@
+(() => {
+  "use strict";
+  let currentUser = null;
+  let accountReady = false;
+  let stateSyncTimer = 0;
+  let serverAchievements = [];
+  let serverGames = [];
+  let pendingVerifyEmail = "";
+
+  async function biblioApi(path, options = {}) {
+    const response = await fetch(path, {
+      credentials: "same-origin",
+      ...options,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {})
+      }
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Не удалось выполнить запрос.");
+    return result;
+  }
+
+  const jsonBody = value => JSON.stringify(value);
+  const escText = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+
+  function gameProgressSnapshot() {
+    return {
+      xp: Number(S.xp || 0),
+      character: S.chr || null,
+      rooms: Array.isArray(S.rooms) ? S.rooms : [],
+      dnd: S.gs || {},
+      bunker: S.bn || null,
+      chess: { board: S.cb || null, white: S.cw || 0, selected: S.sel ?? null }
+    };
+  }
+
+  async function syncPlatformState() {
+    if (!currentUser || !accountReady) return;
+    const payload = {
+      game_progress: gameProgressSnapshot(),
+      achievement_ids: Array.isArray(S.ach) ? S.ach.filter(Number.isInteger) : [],
+      reading_progress: S.prog || {},
+      bookmarks: S.bm || {},
+      library_ids: S.lib || [],
+      favorite_ids: S.fav || [],
+      following_ids: S.follow || []
+    };
+    try {
+      await biblioApi("/api/platform/state", { method: "PUT", body: jsonBody(payload) });
+    } catch (error) {
+      console.warn("Biblio progress sync:", error.message);
+    }
+  }
+
+  window.schedulePlatformSync = function () {
+    if (!currentUser || !accountReady) return;
+    clearTimeout(stateSyncTimer);
+    stateSyncTimer = setTimeout(syncPlatformState, 500);
+  };
+
+  function mapBook(book) {
+    return {
+      id: Number(book.id),
+      t: book.title,
+      a: 0,
+      authorName: book.author || "Автор Biblio",
+      g: book.genre || "Другое",
+      d: book.description || "",
+      pages: Array.isArray(book.chapters) ? book.chapters.map(ch => ch.content || "") : [],
+      chapters: book.chapters || [],
+      own: !!currentUser && Number(book.owner_id) === Number(currentUser.id),
+      status: book.status || "published",
+      page_count: book.page_count || 0,
+      cover: ""
+    };
+  }
+
+  function mapPhoto(photo) {
+    return {
+      id: photo.id,
+      t: photo.title || "Фотография",
+      a: 0,
+      authorName: photo.display_name || currentUser?.display_name || "Участник Biblio",
+      d: photo.description || "",
+      c: photo.category || "Другое",
+      likes: Number(photo.like_count || 0),
+      cm: [],
+      h: 190,
+      img: photo.image_url || photo.thumbnail_url || "",
+      own: !!currentUser && Number(photo.user_id) === Number(currentUser.id),
+      publishedAt: photo.created_at || ""
+    };
+  }
+
+  async function loadPublicContent() {
+    const results = await Promise.allSettled([
+      biblioApi("/api/books?limit=50&sort=newest"),
+      biblioApi("/api/photographers/feed?limit=60")
+    ]);
+    if (results[0].status === "fulfilled") {
+      const remoteBooks = results[0].value.books || [];
+      BOOKS = remoteBooks.map(mapBook);
+    }
+    if (results[1].status === "fulfilled") {
+      S.photos = (results[1].value.photos || []).map(mapPhoto);
+    }
+  }
+
+  async function migrateLocalUploads() {
+    const marker = "biblio-migrated-" + currentUser.id;
+    if (localStorage.getItem(marker) === "1") return;
+    const localBooks = (S.publishedBooks || []).filter(book => !book.server_id && Array.isArray(book.pages) && book.pages.join("").trim().length >= 80);
+    const localPhotos = (S.photos || []).filter(photo => photo.own && typeof photo.img === "string" && photo.img.startsWith("data:image/"));
+    let migrated = 0;
+    for (const book of localBooks) {
+      const content = book.pages.join("\n\n").trim();
+      try {
+        await biblioApi("/api/books", {
+          method: "POST",
+          body: jsonBody({
+            title: book.t || "Без названия",
+            author: currentUser.display_name,
+            genre: book.g || "Другое",
+            age_rating: "12+",
+            description: book.d || "",
+            language: "Русский",
+            tags: [],
+            status: "published",
+            chapters: [{ title: "Глава 1", content }]
+          })
+        });
+        migrated++;
+      } catch (error) {
+        console.warn("Не удалось перенести книгу:", error.message);
+      }
+    }
+    for (const photo of localPhotos) {
+      if (photo.img.length > 560000) continue;
+      try {
+        await biblioApi("/api/photographers/photos", {
+          method: "POST",
+          body: jsonBody({
+            title: photo.t || "Фотография",
+            description: photo.d || "",
+            category: photo.c || "Другое",
+            tags: [],
+            image_data: photo.img
+          })
+        });
+        migrated++;
+      } catch (error) {
+        console.warn("Не удалось перенести фото:", error.message);
+      }
+    }
+    localStorage.setItem(marker, "1");
+    if (migrated) toast("Перенесено в аккаунт Biblio: " + migrated);
+  }
+
+  async function loadAccountData() {
+    if (!currentUser) return;
+    accountReady = false;
+    await loadPublicContent();
+    const results = await Promise.allSettled([
+      biblioApi("/api/my/books"),
+      biblioApi("/api/photographers/me"),
+      biblioApi("/api/library"),
+      biblioApi("/api/platform/state"),
+      biblioApi("/api/achievements"),
+      biblioApi("/api/my/games")
+    ]);
+    if (results[0].status === "fulfilled") {
+      S.publishedBooks = (results[0].value.books || []).map(mapBook);
+      for (const book of S.publishedBooks) {
+        const index = BOOKS.findIndex(item => Number(item.id) === Number(book.id));
+        if (index >= 0) BOOKS[index] = book;
+        else BOOKS.unshift(book);
+      }
+    }
+    if (results[1].status === "fulfilled") {
+      const ownPhotos = (results[1].value.photos || []).map(mapPhoto);
+      const ownIds = new Set(ownPhotos.map(photo => String(photo.id)));
+      S.photos = S.photos.filter(photo => !photo.own && !ownIds.has(String(photo.id))).concat(ownPhotos);
+    }
+    if (results[2].status === "fulfilled") {
+      const items = results[2].value.items || [];
+      S.lib = items.map(item => Number(item.book_id));
+      S.fav = items.filter(item => item.is_favorite).map(item => Number(item.book_id));
+      S.prog = Object.fromEntries(items.filter(item => item.status === "reading" || item.status === "completed").map(item => [item.book_id, Number(item.chapter || 0)]));
+    }
+    if (results[3].status === "fulfilled") {
+      const state = results[3].value.state || {};
+      S.prog = state.reading_progress || S.prog || {};
+      S.bm = state.bookmarks || S.bm || {};
+      S.lib = state.library_ids || S.lib || [];
+      S.fav = state.favorite_ids || S.fav || [];
+      S.follow = state.following_ids || S.follow || [];
+      S.ach = state.achievement_ids || S.ach || [];
+      const game = state.game_progress || {};
+      if (Number.isFinite(Number(game.xp))) S.xp = Number(game.xp);
+      if (game.character) S.chr = game.character;
+      if (Array.isArray(game.rooms)) S.rooms = game.rooms;
+      if (game.dnd) S.gs = game.dnd;
+      if (game.bunker) S.bn = game.bunker;
+      if (game.chess) {
+        if (game.chess.board) S.cb = game.chess.board;
+        S.cw = game.chess.white || 0;
+        S.sel = game.chess.selected ?? null;
+      }
+    }
+    if (results[4].status === "fulfilled") {
+      serverAchievements = results[4].value.achievements || [];
+    }
+    if (results[5].status === "fulfilled") {
+      serverGames = results[5].value.games || [];
+    }
+    await migrateLocalUploads();
+    await loadPublicContent();
+    accountReady = true;
+    save();
+    render();
+  }
+
+  function openAuth(mode = "login") {
+    const register = mode === "register";
+    $("#mb").innerHTML =
+      '<button class="x" data-close aria-label="Закрыть">×</button>' +
+      '<h2>' + (register ? "Создать аккаунт Biblio" : "Войти в Biblio") + '</h2>' +
+      '<p class="mu">Аккаунт сохранит ваши публикации, профиль, достижения и игровой прогресс.</p>' +
+      '<div class="tabs"><button type="button" data-auth-mode="login" class="' + (!register ? "on" : "") + '">Войти</button><button type="button" data-auth-mode="register" class="' + (register ? "on" : "") + '">Регистрация</button></div>' +
+      '<form id="biblio-auth-form">' +
+      (register ? '<label>Имя пользователя<input name="display_name" maxlength="60" required autocomplete="nickname" placeholder="Как вас будут видеть"></label>' : '') +
+      '<label>Электронная почта<input name="email" type="email" required autocomplete="email" placeholder="name@example.com"></label>' +
+      '<label>Пароль<input name="password" type="password" minlength="8" maxlength="256" required autocomplete="' + (register ? "new-password" : "current-password") + '" placeholder="Не менее 8 символов"></label>' +
+      '<div class="row"><button class="btn" type="submit">' + (register ? "Зарегистрироваться" : "Войти") + '</button><button class="btn o" type="button" data-close>Отмена</button></div></form>' +
+      '<p class="mu">Пароль хранится в виде защищённого хеша. Сессия работает через защищённую cookie.</p>';
+    open("#modal");
+  }
+
+  function showVerification(email) {
+    pendingVerifyEmail = email;
+    $("#mb").innerHTML =
+      '<button class="x" data-close>×</button><h2>Подтверждение почты</h2>' +
+      '<p class="mu">Мы отправили шестизначный код на ' + escText(email) + '.</p>' +
+      '<form id="biblio-verify-form"><label>Код подтверждения<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"></label>' +
+      '<div class="row"><button class="btn" type="submit">Подтвердить и войти</button></div></form>';
+  }
+
+  async function finishLogin(user) {
+    currentUser = user;
+    S.me = user.display_name || "Участник";
+    S.bio = user.bio || "";
+    await loadAccountData();
+    toast("Вы вошли в Biblio");
+  }
+
+  async function logout() {
+    try { await biblioApi("/api/logout", { method: "POST", body: "{}" }); } catch (_) {}
+    currentUser = null;
+    accountReady = false;
+    serverAchievements = [];
+    serverGames = [];
+    S.me = "Гость";
+    S.bio = "";
+    await loadPublicContent();
+    render();
+    toast("Вы вышли из аккаунта");
+  }
+
+  VIEWS.push(["profile", "Профиль"]);
+  V.profile = () => {
+    if (!currentUser) return '<h1>Профиль</h1><div class="card"><p>Войдите или зарегистрируйтесь, чтобы открыть личный кабинет Biblio.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button></div>';
+    const avatar = currentUser.avatar_url
+      ? '<img src="' + currentUser.avatar_url + '" alt="" style="width:92px;height:92px;object-fit:cover;border-radius:50%">'
+      : '<div class="ava" style="width:92px;height:92px;margin:0">' + escText((currentUser.display_name || "B").slice(0,1).toUpperCase()) + '</div>';
+    const points = serverAchievements.reduce((sum, item) => sum + (item.unlocked ? Number(item.points || 0) : 0), 0);
+    const progress = S.xp || 0;
+    return '<h1>Мой профиль</h1><p class="sub">Личный кабинет Biblio</p>' +
+      '<div class="card" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;cursor:default">' + avatar +
+      '<div style="flex:1;min-width:220px"><h2 style="margin:0">' + escText(currentUser.display_name) + '</h2><div class="mu">' + escText(currentUser.email) + '</div><p>' + escText(currentUser.bio || "Добавьте короткое описание в настройках.") + '</p></div>' +
+      '<button class="btn" data-go="settings">Настроить профиль</button><button class="btn o" data-logout>Выйти</button></div>' +
+      '<div class="stats" style="margin-top:14px"><div class="stat"><b>' + S.publishedBooks.length + '</b>ваших книг</div><div class="stat"><b>' + S.photos.filter(p => p.own).length + '</b>ваших фото</div><div class="stat"><b>' + serverAchievements.filter(a => a.unlocked).length + '</b>достижений</div><div class="stat"><b>' + serverGames.length + '</b>игровых комнат</div></div>' +
+      '<h2>Игровой прогресс</h2><div class="grid"><div class="card"><b>Dungeons & Dragons</b><p class="mu">Опыт: ' + progress + ' XP · ' + (S.chr ? "Персонаж: " + escText(S.chr.nick || "Герой") : "Персонаж ещё не создан") + '</p></div><div class="card"><b>BunkerOnline</b><p class="mu">' + (S.bn ? "Сохранён игровой сеанс" : "Пока нет сохранённого сеанса") + '</p></div><div class="card"><b>Шахматы</b><p class="mu">' + (S.cb ? "Сохранена текущая позиция" : "Нет сохранённой партии в демо-режиме") + '</p></div></div>' +
+      '<h2>Мои публикации</h2><div class="tabs"><button data-go="create">Управление книгами и фото</button><button data-go="photos">Фотолента</button></div>' +
+      '<h2>Последние достижения</h2><div class="grid">' + serverAchievements.filter(a => a.unlocked).slice(0,6).map(a => '<div class="card"><b>' + escText(a.title) + '</b><div class="mu">' + escText(a.description) + '</div></div>').join("") + '</div>';
+  };
+
+  V.ach = () => {
+    if (!currentUser) return '<h1>Достижения</h1><p class="sub">Войдите, чтобы сохранять достижения в своём аккаунте.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button>';
+    const unlocked = serverAchievements.filter(a => a.unlocked).length;
+    const summary = serverAchievements.reduce((sum, a) => sum + (a.unlocked ? Number(a.points || 0) : 0), 0);
+    return '<h1>Достижения</h1><p class="sub">Получено ' + unlocked + ' из ' + serverAchievements.length + ' · очков: ' + summary + '</p>' +
+      '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">' +
+      serverAchievements.map(a => '<div class="card ach ' + (a.unlocked ? '' : 'lock') + '" style="cursor:default"><span class="ico">' + (a.unlocked ? "🏆" : "◇") + '</span><div><b>' + escText(a.title) + '</b><div class="mu">' + escText(a.description) + '</div><span class="tag">ур. ' + Number(a.tier || 1) + '</span> <span class="tag">+' + Number(a.points || 0) + '</span><div class="bar" style="margin-top:8px"><i style="width:' + Math.max(0, Math.min(100, Number(a.progress || 0))) + '%"></i></div><div class="mu">' + (a.unlocked ? "Получено" : (a.enabled ? Number(a.current || 0) + " / " + Number(a.target || 0) : "Условие пока недоступно")) + '</div></div></div>').join("") +
+      '</div>';
+  };
+
+  V.settings = () => {
+    if (!currentUser) return '<h1>Настройки аккаунта</h1><button class="btn" data-auth-open="login">Войти / Регистрация</button>';
+    return '<h1>Настройки профиля</h1><div class="card" style="cursor:default;max-width:620px">' +
+      '<p><b>Имя пользователя</b><br><input id="nm" maxlength="60" value="' + escText(currentUser.display_name) + '"></p>' +
+      '<p><b>Электронная почта</b><br><input id="accountEmail" type="email" value="' + escText(currentUser.email) + '"></p>' +
+      '<p><b>О себе</b><br><textarea id="bio" rows="3" maxlength="300" style="width:100%">' + escText(currentUser.bio || "") + '</textarea></p>' +
+      '<p><b>Аватар профиля</b><br><input id="accountAvatar" type="file" accept="image/png,image/jpeg,image/webp"></p>' +
+      '<p class="mu">Для смены адреса почты потребуется текущий пароль. Аватар: PNG, JPG или WebP, до 550 КБ.</p>' +
+      '<p><b>Текущий пароль</b><br><input id="accountCurrentPassword" type="password" autocomplete="current-password" placeholder="Нужен для смены почты или удаления аккаунта"></p>' +
+      '<div class="row"><button class="btn" data-save-account>Сохранить профиль</button><button class="btn o" data-delete-account>Удалить аккаунт</button><button class="btn o" data-logout>Выйти</button></div></div>';
+  };
+
+  const originalNav = nav;
+  nav = function () {
+    originalNav();
+    const host = $("#nav");
+    if (!host) return;
+    const button = document.createElement("div");
+    button.style.cssText = "margin-top:auto;padding:10px 8px 0";
+    button.innerHTML = currentUser
+      ? '<button class="btn o" style="width:100%" data-go="profile">' + escText(currentUser.display_name) + '</button>'
+      : '<button class="btn" style="width:100%" data-auth-open="login">Войти / Регистрация</button>';
+    host.append(button);
+  };
+
+  const originalOpenBook = openBook;
+  openBook = async function (id) {
+    const local = BOOKS.find(item => String(item.id) === String(id));
+    if (local && (!local.pages || !local.pages.length)) {
+      try {
+        const result = await biblioApi("/api/books/" + encodeURIComponent(id));
+        const detail = result.book || result;
+        const mapped = mapBook(detail);
+        const at = BOOKS.findIndex(item => String(item.id) === String(id));
+        if (at >= 0) BOOKS[at] = mapped;
+        if (mapped.own) {
+          const mine = S.publishedBooks.findIndex(item => String(item.id) === String(id));
+          if (mine >= 0) S.publishedBooks[mine] = mapped;
+        }
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+    return originalOpenBook(id);
+  };
+
+  const originalReadBook = readBook;
+  readBook = async function (id, page) {
+    const book = BOOKS.find(item => String(item.id) === String(id));
+    if (book && currentUser && book.status === "published") {
+      try {
+        await biblioApi("/api/library/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: jsonBody({ status: "reading", chapter: Math.max(0, Number(page || 0)), is_favorite: S.fav.includes(Number(id)) })
+        });
+      } catch (error) {
+        console.warn("Reading progress:", error.message);
+      }
+    }
+    const result = originalReadBook(id, page);
+    window.schedulePlatformSync();
+    return result;
+  };
+
+  document.addEventListener("click", async event => {
+    const authButton = event.target.closest("[data-auth-open]");
+    if (authButton) {
+      event.preventDefault();
+      openAuth(authButton.getAttribute("data-auth-open") || "login");
+      return;
+    }
+    const modeButton = event.target.closest("[data-auth-mode]");
+    if (modeButton) {
+      event.preventDefault();
+      openAuth(modeButton.getAttribute("data-auth-mode"));
+      return;
+    }
+    const logoutButton = event.target.closest("[data-logout]");
+    if (logoutButton) {
+      event.preventDefault();
+      await logout();
+      return;
+    }
+    const saveAccount = event.target.closest("[data-save-account]");
+    if (saveAccount) {
+      event.preventDefault();
+      if (!currentUser) return openAuth("login");
+      try {
+        let avatar = currentUser.avatar_url || "";
+        const file = $("#accountAvatar")?.files?.[0];
+        if (file) {
+          if (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 563200) throw new Error("Аватар должен быть PNG, JPG или WebP размером до 550 КБ.");
+          avatar = await new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error("Не удалось прочитать аватар."));
+            reader.readAsDataURL(file);
+          });
+        }
+        const email = $("#accountEmail").value.trim();
+        const payload = {
+          display_name: $("#nm").value.trim(),
+          email,
+          bio: $("#bio").value.trim(),
+          avatar_url: avatar
+        };
+        if (email.toLowerCase() !== currentUser.email.toLowerCase()) {
+          payload.current_password = $("#accountCurrentPassword").value;
+        }
+        const result = await biblioApi("/api/account", { method: "PATCH", body: jsonBody(payload) });
+        currentUser = result.user;
+        S.me = currentUser.display_name;
+        S.bio = currentUser.bio || "";
+        accountReady = true;
+        await loadRemoteDataAfterProfileChange();
+        render();
+        toast("Профиль сохранён");
+      } catch (error) { toast(error.message); }
+      return;
+    }
+    const deleteAccount = event.target.closest("[data-delete-account]");
+    if (deleteAccount) {
+      event.preventDefault();
+      const password = $("#accountCurrentPassword")?.value || "";
+      if (!password) return toast("Введи текущий пароль для подтверждения.");
+      if (!confirm("Удалить аккаунт и связанные с ним данные? Это действие нельзя отменить.")) return;
+      try {
+        await biblioApi("/api/account", { method: "DELETE", body: jsonBody({ current_password: password }) });
+        currentUser = null;
+        accountReady = false;
+        localStorage.removeItem("biblio");
+        location.reload();
+      } catch (error) { toast(error.message); }
+    }
+  });
+
+  async function loadRemoteDataAfterProfileChange() {
+    const result = await biblioApi("/api/achievements");
+    serverAchievements = result.achievements || [];
+  }
+
+  document.addEventListener("submit", async event => {
+    const form = event.target;
+    if (form.id === "biblio-auth-form") {
+      event.preventDefault();
+      const data = new FormData(form);
+      const isRegister = !!data.get("display_name");
+      const payload = {
+        email: String(data.get("email") || "").trim(),
+        password: String(data.get("password") || "")
+      };
+      if (isRegister) payload.display_name = String(data.get("display_name") || "").trim();
+      try {
+        const result = await biblioApi(isRegister ? "/api/register" : "/api/login", { method: "POST", body: jsonBody(payload) });
+        if (result.verification_required) {
+          showVerification(result.email || payload.email);
+          return;
+        }
+        closeAll();
+        await finishLogin(result.user);
+      } catch (error) { toast(error.message); }
+      return;
+    }
+    if (form.id === "biblio-verify-form") {
+      event.preventDefault();
+      const code = new FormData(form).get("code");
+      try {
+        const result = await biblioApi("/api/verify-email", { method: "POST", body: jsonBody({ email: pendingVerifyEmail, code: String(code || "").trim() }) });
+        closeAll();
+        await finishLogin(result.user);
+      } catch (error) { toast(error.message); }
+    }
+  });
+
+  document.addEventListener("submit", async event => {
+    if (event.target.id !== "publishForm") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!currentUser) {
+      closeAll();
+      openAuth("login");
+      toast("Войди в аккаунт, чтобы публиковать материалы.");
+      return;
+    }
+    const form = event.target;
+    const data = new FormData(form);
+    const title = String(data.get("title") || "").trim();
+    try {
+      if (data.has("content")) {
+        const content = String(data.get("content") || "").trim();
+        if (content.length < 80) throw new Error("Добавьте текст книги (не менее 80 символов).");
+        const result = await biblioApi("/api/books", {
+          method: "POST",
+          body: jsonBody({
+            title,
+            author: currentUser.display_name,
+            genre: String(data.get("genre") || "Другое"),
+            age_rating: "12+",
+            description: String(data.get("description") || ""),
+            language: "Русский",
+            tags: [],
+            status: "published",
+            chapters: [{ title: "Глава 1", content }]
+          })
+        });
+        closeAll();
+        await loadAccountData();
+        S.view = "create";
+        render();
+        toast("Книга сохранена в MongoDB и опубликована в каталоге.");
+      } else {
+        const input = $("#photoFile");
+        const image = input?.dataset.data || "";
+        if (!image) throw new Error("Выберите фотографию.");
+        if (image.length > 560000) throw new Error("Фото должно быть не больше 400 КБ. Уменьшите размер файла.");
+        await biblioApi("/api/photographers/photos", {
+          method: "POST",
+          body: jsonBody({
+            title,
+            description: String(data.get("description") || ""),
+            category: String(data.get("category") || "Другое"),
+            tags: [],
+            image_data: image
+          })
+        });
+        closeAll();
+        await loadAccountData();
+        S.view = "photos";
+        render();
+        toast("Фотография сохранена в MongoDB и опубликована.");
+      }
+    } catch (error) { toast(error.message); }
+  }, true);
+
+  document.addEventListener("change", event => {
+    if (event.target.id === "photoFile") {
+      const file = event.target.files?.[0];
+      if (file && file.size > 410000) {
+        event.target.value = "";
+        delete event.target.dataset.data;
+        toast("Фотография должна быть до 400 КБ.");
+      }
+    }
+  }, true);
+
+  document.addEventListener("click", async event => {
+    const saveProfile = event.target.closest("[data-saveprof]");
+    if (saveProfile) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser) return openAuth("login");
+      try {
+        const result = await biblioApi("/api/account", {
+          method: "PATCH",
+          body: jsonBody({
+            display_name: $("#nm").value.trim(),
+            email: currentUser.email,
+            bio: $("#bio").value.trim(),
+            avatar_url: currentUser.avatar_url || ""
+          })
+        });
+        currentUser = result.user;
+        S.me = currentUser.display_name;
+        S.bio = currentUser.bio || "";
+        await loadRemoteDataAfterProfileChange();
+        render();
+        toast("Профиль обновлён");
+      } catch (error) { toast(error.message); }
+      return;
+    }
+  }, true);
+
+  document.addEventListener("click", event => {
+    const compose = event.target.closest("[data-compose]");
+    if (compose && !currentUser) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openAuth("login");
+      toast("Сначала войди в аккаунт.");
+    }
+  }, true);
+
+  const originalSaveText = save;
+  // The existing save() persists the prototype's local cache. Its wrapper is intentionally
+  // installed through the global event pipeline; all state-changing UI actions schedule sync.
+  document.addEventListener("click", () => window.schedulePlatformSync(), false);
+  document.addEventListener("change", () => window.schedulePlatformSync(), false);
+
+  async function initAccountIntegration() {
+    try {
+      const me = await biblioApi("/api/me");
+      currentUser = me.user || null;
+      if (currentUser) {
+        S.me = currentUser.display_name || "Участник";
+        S.bio = currentUser.bio || "";
+        await loadAccountData();
+      } else {
+        await loadPublicContent();
+        render();
+      }
+    } catch (error) {
+      console.warn("Biblio account init:", error.message);
+      await loadPublicContent().catch(() => {});
+      render();
+    }
+  }
+
+  initAccountIntegration();
+})();
