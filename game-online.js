@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const st={dnd:[],dg:null,dm:[],after:0,bunker:[],br:null,chess:[],cr:null,sel:null,timer:null};
+const st={dnd:[],dg:null,dm:[],after:0,uid:null,bunker:[],br:null,chess:[],cr:null,sel:null,timer:null};
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api=async(p,m="GET",b=null)=>{const r=await fetch(p,{method:m,credentials:"same-origin",headers:b?{"Content-Type":"application/json"}:{},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Ошибка запроса");return d};
 const say=m=>window.toast?window.toast(m):alert(m);
@@ -8,7 +8,7 @@ const races=["Человек","Эльф","Высший эльф","Лесной �
 const box=(h,b)=>`<section class="card" style="cursor:default;margin:12px 0"><h2 style="margin-top:0">`+h+`</h2>`+b+`</section>`;
 const tabs=()=>`<div class="tabs"><button data-on-tab="dnd">D&D</button><button data-on-tab="bunker">BunkerOnline</button><button data-on-tab="chess">Шахматы</button></div>`;
 function poll(fn,ms){clearInterval(st.timer);if(fn)st.timer=setInterval(()=>{if(S.view==="games")fn().catch(()=>{})},ms||2500)}
-async function loadD(){const z=await Promise.all([api("/api/games"),api("/api/my/games")]);const map=new Map();[...(z[0].games||[]),...(z[1].games||[])].filter(x=>x.catalog_game_slug==="dnd").forEach(x=>map.set(x.id,x));st.dnd=[...map.values()]}
+async function loadD(){const z=await Promise.all([api("/api/games"),api("/api/my/games"),api("/api/me")]);st.uid=z[2].user?Number(z[2].user.id):null;const map=new Map();[...(z[0].games||[]),...(z[1].games||[])].filter(x=>x.catalog_game_slug==="dnd").forEach(x=>map.set(x.id,x));st.dnd=[...map.values()]}
 async function openD(id){const x=await api("/api/games/"+id),m=await api("/api/games/"+id+"/messages");st.dg=x.game;st.dm=m.messages||[];st.after=st.dm.reduce((a,x)=>Math.max(a,x.id),0);draw()}
 async function syncD(){if(!st.dg)return;const [x,m]=await Promise.all([api("/api/games/"+st.dg.id),api("/api/games/"+st.dg.id+"/messages?after="+st.after)]);st.dg=x.game;if(m.messages?.length){st.dm.push(...m.messages);st.after=st.dm.reduce((a,x)=>Math.max(a,x.id),st.after)}draw()}
 async function loadB(){st.bunker=(await api("/api/bunker/rooms")).rooms||[]}
@@ -24,7 +24,7 @@ function dnd(){
  const create=box("Создать кампанию",`<div class="row"><input id="d-name" placeholder="Название приключения"><input id="d-desc" placeholder="Описание"></div><div class="row"><select id="d-access"><option value="public">Публичная</option><option value="private">По коду</option></select><button class="btn" data-on="d-create">Создать — я Game Master</button></div>`);
  if(!g)return create+box("Кампании",`<div class="grid">`+rooms+`</div><div class="row"><input id="d-code" placeholder="Код приватной комнаты"><button class="btn o" data-on="d-code">Войти по коду</button></div>`);
  const gm=!!g.is_owner, heroes=g.heroes||[];
- const hero=heroes.find(x=>Number(x.user_id)===Number(window.BIBLIO_USER_ID));
+ const hero=heroes.find(x=>Number(x.user_id)===Number(st.uid));
  const heroUi=gm?`<p class="mu">Ведущий не создаёт персонажа. Игроки создают героев после вступления.</p>`:hero?`<div class="card"><b>`+esc(hero.name)+`</b> · `+esc(hero.race)+` · ур. `+hero.level+` · `+hero.xp+` XP<p class="mu">HP `+hero.hp+`/`+hero.max_hp+` · AC `+hero.armor_class+`</p></div>`:`<div class="row"><input id="d-hero" placeholder="Имя героя"><select id="d-race">`+races.map(x=>`<option>`+esc(x)+`</option>`).join("")+`</select><button class="btn" data-on="d-hero-create">Создать персонажа</button></div>`;
  const msgs=st.dm.map(x=>`<p><b>`+esc(x.display_name)+ (x.role==="gm"?" · GM":"")+`:</b> `+esc(x.message)+`</p>`).join("")||`<p class="mu">Журнал пуст.</p>`;
  const session=gm?`<div class="row"><input id="d-session" placeholder="Название завершённой сессии"><button class="btn sm" data-on="d-session">Начислить 100 XP героям</button></div>`:"";
@@ -58,9 +58,14 @@ function draw(){
  clearInterval(st.timer);
  $("#main").innerHTML=`<h1>Игры</h1><p class="sub">Комнаты и действия синхронизируются через сервер Biblio</p>`+tabs()+(tab.g==="dnd"?dnd():tab.g==="bunker"?bunker():chess());
  document.querySelectorAll("[data-on-tab]").forEach(x=>x.classList.toggle("on",x.dataset.onTab===tab.g));
- if(tab.g==="dnd"&&st.dg)poll(syncD,2500);if(tab.g==="bunker"&&st.br)poll(syncB,2200);if(tab.g==="chess"&&st.cr)poll(syncC,1600);
+ if(tab.g==="dnd")poll(st.dg?syncD:()=>loadD().then(draw),st.dg?2500:5000);if(tab.g==="bunker")poll(st.br?syncB:()=>loadB().then(draw),st.br?2200:5000);if(tab.g==="chess")poll(st.cr?syncC:()=>loadC().then(draw),st.cr?1600:5000);
 }
 V.games=()=>`<h1>Игры</h1><p class="sub">Загрузка комнат…</p>`;
+document.addEventListener("click",e=>{
+ const go=e.target.closest('[data-go="games"]');
+ if(!go)return;
+ setTimeout(async()=>{try{tab.g="dnd";st.dg=st.br=st.cr=null;await loadD();draw()}catch(x){say(x.message)}},0);
+},true);
 document.addEventListener("click",async e=>{
  const tb=e.target.closest("[data-on-tab]");
  if(tb){e.preventDefault();e.stopImmediatePropagation();tab.g=tb.dataset.onTab;st.dg=st.br=st.cr=null;clearInterval(st.timer);try{if(tab.g==="dnd")await loadD();if(tab.g==="bunker")await loadB();if(tab.g==="chess")await loadC();draw()}catch(x){say(x.message)}return}
