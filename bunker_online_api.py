@@ -182,6 +182,17 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
     avatar = str(user.get("avatar_url") or "")[:500]
     now = int(time.time())
     parts = path.strip("/").split("/")
+    if method == "GET" and path == "/api/bunker/rooms":
+        rooms = list(db.bunker_rooms.find({"status": "lobby"}).sort("created_at", -1).limit(50))
+        return {"rooms": [{
+            "code": room["code"],
+            "host_id": room["host_id"],
+            "status": room.get("status", "lobby"),
+            "max_players": room.get("max_players", 10),
+            "member_count": len(human_members(room.get("members", []))),
+            "host_name": next((m.get("name", "Ведущий") for m in room.get("members", []) if int(m.get("user_id", 0)) == int(room["host_id"])), "Ведущий"),
+            "created_at": room.get("created_at"),
+        } for room in rooms]}, HTTPStatus.OK, []
     if method == "POST" and path == "/api/bunker/rooms":
         data = handler.read_json()
         try:
