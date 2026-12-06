@@ -321,17 +321,7 @@
   };
 
   const originalNav = nav;
-  nav = function () {
-    originalNav();
-    const host = $("#nav");
-    if (!host) return;
-    const button = document.createElement("div");
-    button.style.cssText = "margin-top:auto;padding:10px 8px 0";
-    button.innerHTML = currentUser
-      ? '<button class="btn o" style="width:100%" data-go="profile">' + escText(currentUser.display_name) + '</button>'
-      : '<button class="btn" style="width:100%" data-auth-open="login">Войти / Регистрация</button>';
-    host.append(button);
-  };
+  nav = function () { originalNav(); };
 
   const originalOpenBook = openBook;
   openBook = async function (id) {
