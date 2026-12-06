@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8">
+<html lang="ru" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Biblio — книжная социальная платформа</title>
 <style>
@@ -129,6 +129,70 @@ nav a.on{box-shadow:var(--ins)}
 .bside{position:sticky;top:8px}.bt{font:700 34px/1 ui-monospace,monospace;text-align:center;margin:6px 0}.slot{display:flex;justify-content:space-between;gap:6px;align-items:center;padding:3px 0;font-size:13px;border-bottom:1px dashed var(--bd)}
 .slot b{font-weight:600;color:var(--mu);flex:none}.slot span{text-align:right}.pk .card.imm{outline:2px solid #4a7bd8}.vt{font-size:12px}
 @media(max-width:900px){.bgrid{grid-template-columns:1fr}.bside{position:static}}
+
+/* BIBLIO DARK PALETTE — fixed dark theme */
+:root{
+ color-scheme:dark;
+ --bg:#0d0b16;
+ --sf:#151222;
+ --tx:#f1eefb;
+ --mu:#a49db9;
+ --ac:#a78bfa;
+ --ac2:#d6b779;
+ --bd:#302a43;
+ --rd:#211b32;
+ --nl:#201a30;
+ --nd:#090711;
+ --raise:8px 8px 18px #080610,-8px -8px 18px #1b1628;
+ --rs:4px 4px 9px #080610,-4px -4px 9px #1b1628;
+ --ins:inset 4px 4px 9px #080610,inset -4px -4px 9px #1b1628;
+}
+html,body{background:var(--bg);color:var(--tx);color-scheme:dark}
+body{background:radial-gradient(ellipse at 12% 0%,#211936 0%,transparent 38%),var(--bg)}
+nav,.card,.stat,.box,.tabs button,.t:not(.hero){background-color:var(--sf);color:var(--tx)}
+nav{box-shadow:0 0 0 1px var(--bd),0 14px 36px #0005}
+nav a{color:var(--tx)}
+nav a:hover{background:#28213c}
+nav a.on,.tabs .on{background:linear-gradient(135deg,#8b6be8,#a78bfa);color:#100c1c;border-color:#a78bfa}
+main{color:var(--tx)}
+.card,.stat,.box{box-shadow:0 0 0 1px var(--bd),0 12px 30px #0003}
+.card:hover{border-color:#62518a}
+input,select,textarea{background:#100e1b;color:var(--tx);border-color:var(--bd)}
+input::placeholder,textarea::placeholder{color:#77708c}
+select option{background:#151222;color:var(--tx)}
+.btn{background:linear-gradient(135deg,#8b6be8,#a78bfa);color:#100c1c;font-weight:700}
+.btn.o{background:#211b32;color:#c7b6ff;border-color:#62518a}
+.btn:hover,.tabs button:hover{filter:brightness(1.12)}
+.tag{background:#29213e;color:#c5b7e9}
+.hero,.t.hero{background:linear-gradient(125deg,#33234f,#5a438c 58%,#8b6be8);color:#fff}
+.t1,.t2,.t3,.t4,.t5,.t6{background:#211b32}
+.t .big{color:#c3adff}
+#reader .box{background:#171326;color:#f1eefb;border:1px solid #39304f}
+#reader .txt{color:#e9e4f7}
+#modal,#reader{background:#05040bdc;backdrop-filter:blur(8px)}
+.bar{background:#302a43}
+.bar i{background:linear-gradient(90deg,#8b6be8,#c4a9ff)}
+table{color:var(--tx)}
+td,th{border-color:var(--bd)}
+.board .l{background:#b9a5e8;color:#171020}
+.board .d{background:#59466f;color:#fff}
+.board .s{outline-color:#e5c477}
+.tcb,.crow button{background:#211b32;color:var(--tx);box-shadow:var(--rs)}
+.tcb.on{color:#d6c5ff;box-shadow:var(--ins)}
+.gbtn{background:#33264b!important;border-bottom-color:#1d1530!important;color:#f1eefb!important}
+.gbtn.s{background:#28213a!important;border-bottom-color:#171222!important}
+.mvl{background:#100e1b;color:var(--tx)}
+.mc.on{background:#8b6be855;color:#eee6ff}
+.pk .card.imm{outline-color:#a78bfa}
+#toast{background:#8b6be8;color:#100c1c}
+a{color:#c2aaff}
+hr{border-color:var(--bd)}
+*{scrollbar-color:#51436f #100e1b}
+@media(max-width:760px){
+ body{background:var(--bg)}
+ nav{background:var(--sf)}
+}
+
 </style></head>
 
 <body>
@@ -176,7 +240,7 @@ lib:()=>{const l=BOOKS.filter(b=>S.lib.includes(b.id)),f=BOOKS.filter(b=>S.fav.i
  return `<h1>Моя библиотека</h1><div class="stats"><div class="stat"><b>${l.length}</b>сохранено</div><div class="stat"><b>${f.length}</b>избранное</div><div class="stat"><b>${rd}</b>в процессе</div><div class="stat"><b>${Object.values(S.bm).flat().length}</b>закладок</div></div><h2>Сохранённые</h2><div class="grid">${l.map(bookCard).join('')||'<p class="mu">Пока пусто — добавьте книги из каталога.</p>'}</div><h2>Избранное</h2><div class="grid">${f.map(bookCard).join('')||'<p class="mu">Нет избранного.</p>'}</div>`},
 ach:()=>`<h1>Достижения</h1><p class="sub">Получено ${S.ach.length} из ${ACH.length} · очков: ${S.ach.reduce((s,i)=>s+ACH[i].r,0)}</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${ACH.map(a=>`<div class="card ach ${S.ach.includes(a.id)?'':'lock'}" style="cursor:default"><span class="ico">${a.ic}</span><div><b>${esc(a.n)}</b><div class="mu">${a.d}</div><span class="tag">ур. ${a.lv}</span> <span class="tag">+${a.r}</span> ${S.ach.includes(a.id)?'<span class="tag">✓ получено</span>':''}</div></div>`).join('')}</div>`,
 games:()=>`<h1>Игры</h1><div class="tabs">${[['dnd','Dungeons & Dragons'],['bunker','Bunker Online'],['chess','Шахматы']].map(t=>`<button class="${tab.g==t[0]?'on':''}" data-g="${t[0]}">${t[1]}</button>`).join('')}</div>${G[tab.g]()}`,
-settings:()=>`<h1>Настройки</h1><div class="card" style="cursor:default;max-width:520px"><p><b>Имя пользователя</b><br><input id="nm" value="${esc(S.me)}"></p><p><b>Биография</b><br><textarea id="bio" rows="3" style="width:100%">${esc(S.bio)}</textarea></p><p class="mu">Почта подтверждается при регистрации на сервере.</p><div class="row"><button class="btn" data-saveprof>Сохранить</button><button class="btn o" data-theme>Сменить тему</button><button class="btn o" data-adm>${S.admin?'Выйти из режима админа':'Демо: режим администратора'}</button><button class="btn o" data-reset>Удалить аккаунт и данные</button></div></div>`,
+settings:()=>`<h1>Настройки</h1><div class="card" style="cursor:default;max-width:520px"><p><b>Имя пользователя</b><br><input id="nm" value="${esc(S.me)}"></p><p><b>Биография</b><br><textarea id="bio" rows="3" style="width:100%">${esc(S.bio)}</textarea></p><p class="mu">Почта подтверждается при регистрации на сервере.</p><div class="row"><button class="btn" data-saveprof>Сохранить</button><button class="btn o" data-adm>${S.admin?'Выйти из режима админа':'Демо: режим администратора'}</button><button class="btn o" data-reset>Удалить аккаунт и данные</button></div></div>`,
 admin:()=>`<h1>Панель администратора</h1><p class="sub">Права должны проверяться на сервере; здесь — демонстрация интерфейса.</p><h2>Пользователи</h2><table>${S.users.map((u,i)=>`<tr><td><b>${u.n}</b><div class="mu">${u.mail}</div></td><td>${u.f}</td><td><button class="btn sm o" data-deluser="${i}">Удалить</button></td></tr>`).join('')}</table><h2>Жалобы</h2>${S.reps.length?S.reps.map((r,i)=>`<div class="card" style="cursor:default;margin-bottom:8px">${esc(r)} <button class="btn sm o" data-delrep="${i}">Закрыть</button></div>`).join(''):'<p class="mu">Жалоб нет.</p>'}<h2>Top 100 по подписчикам</h2><table>${[...S.users].sort((a,b)=>b.f-a.f).map((u,i)=>`<tr><td>${i+1}</td><td>${u.n}</td><td>${u.f}</td></tr>`).join('')}</table>`};
 V.home=()=>{const as=[0,1,2,3].map(i=>`<div class="mini" data-auth="${i}"><div class="ava" style="width:40px;height:40px;font-size:16px;margin:0;background:${col(i+9)}">${AUTH[i][0]}</div><div><b>${AUTH[i]}</b><div class="mu">${S.users[i].f} подписчиков</div></div></div>`).join('');
 const ph=shuffle(S.photos).slice(0,4).map(p=>`<div data-photo="${p.id}" style="background:${col(p.id+20)}"></div>`).join('');const nb=BOOKS[BOOKS.length-1],pc=Math.round(S.ach.length/ACH.length*100);
@@ -379,7 +443,6 @@ document.addEventListener('click',e=>{const t=e.target,d=n=>t.closest('['+n+']')
  if(d('data-newchess')){delete S.cb;S.sel=null;S.cw=0;sec=600;return render()}
  if((v=g('data-sq'))!==null&&d('data-sq')){v=+v;if(S.sel==null){if(S.cb[v]!='.')S.sel=v}else{if(S.sel!=v){S.cb[v]=S.cb[S.sel];S.cb[S.sel]='.';S.cw=1-(S.cw||0);sec=600}S.sel=null}save();return render()}
  if(d('data-saveprof')){S.me=$('#nm').value||'Гость';S.bio=$('#bio').value;give(25);save();return toast('Профиль сохранён')}
- if(d('data-theme')){const r=document.documentElement;r.dataset.theme=(r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches))?'light':'dark';return}
  if(d('data-adm')){S.admin=!S.admin;save();return render()}
  if(d('data-reset')){if(confirm('Удалить все данные?')){try{localStorage.removeItem('biblio')}catch(x){}location.reload()}return}
  if((v=g('data-deluser'))){S.users.splice(+v,1);AUTH.splice(+v,1);save();return render()}
