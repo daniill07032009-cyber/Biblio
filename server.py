@@ -172,6 +172,7 @@ def initialize_db():
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.user_achievements.create_index([("user_id", ASCENDING), ("achievement_id", ASCENDING)], unique=True)
+        db.platform_user_state.create_index([("user_id", ASCENDING)], unique=True)
         db.user_activity_days.create_index([("user_id", ASCENDING), ("activity_date", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("book_id", ASCENDING)], unique=True)
         db.user_book_library.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
@@ -1850,6 +1851,54 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
             )
+        if path == "/api/platform/state":
+            user = self.current_user_mongo(db, required=True)
+            selector = {"user_id": user["id"]}
+            if method == "GET":
+                state = db.platform_user_state.find_one(selector, {"_id": 0}) or {}
+                return {"state": {
+                    "game_progress": state.get("game_progress", {}),
+                    "achievement_ids": state.get("achievement_ids", []),
+                    "reading_progress": state.get("reading_progress", {}),
+                    "bookmarks": state.get("bookmarks", {}),
+                    "library_ids": state.get("library_ids", []),
+                    "favorite_ids": state.get("favorite_ids", []),
+                    "following_ids": state.get("following_ids", []),
+                    "updated_at": state.get("updated_at", ""),
+                }}, HTTPStatus.OK, []
+            if method == "PUT":
+                data = self.read_json()
+                game_progress = data.get("game_progress", {})
+                achievement_ids = data.get("achievement_ids", [])
+                reading_progress = data.get("reading_progress", {})
+                bookmarks = data.get("bookmarks", {})
+                library_ids = data.get("library_ids", [])
+                favorite_ids = data.get("favorite_ids", [])
+                following_ids = data.get("following_ids", [])
+                if not isinstance(game_progress, dict) or len(json.dumps(game_progress, ensure_ascii=False)) > 900_000:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Слишком большой объём игрового прогресса.")
+                if not isinstance(achievement_ids, list) or len(achievement_ids) > 200 or any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in achievement_ids):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный список достижений.")
+                if not isinstance(reading_progress, dict) or not isinstance(bookmarks, dict):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные данные чтения.")
+                for name, values in (("library_ids", library_ids), ("favorite_ids", favorite_ids), ("following_ids", following_ids)):
+                    if not isinstance(values, list) or len(values) > 5000:
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный список: " + name)
+                now = utc_timestamp()
+                document = {
+                    "user_id": user["id"], "game_progress": game_progress,
+                    "achievement_ids": sorted(set(achievement_ids)),
+                    "reading_progress": reading_progress, "bookmarks": bookmarks,
+                    "library_ids": library_ids, "favorite_ids": favorite_ids,
+                    "following_ids": following_ids, "updated_at": now,
+                }
+                db.platform_user_state.update_one(
+                    selector,
+                    {"$set": document, "$setOnInsert": {"created_at": now}},
+                    upsert=True,
+                )
+                return {"ok": True, "updated_at": now}, HTTPStatus.OK, []
+
         if method == "GET" and path == "/api/achievements":
             user=self.current_user_mongo(db,required=True); uid=user["id"]
             library=list(db.user_book_library.find({"user_id":uid})); reading=[x for x in library if x.get("status") in ("reading","completed")]
