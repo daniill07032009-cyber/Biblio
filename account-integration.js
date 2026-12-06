@@ -276,6 +276,7 @@
     toast("Вы вышли из аккаунта");
   }
 
+  IC.profile = "👤";
   VIEWS.push(["profile", "Профиль"]);
   V.profile = () => {
     if (!currentUser) return '<h1>Профиль</h1><div class="card"><p>Войдите или зарегистрируйтесь, чтобы открыть личный кабинет Biblio.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button></div>';
