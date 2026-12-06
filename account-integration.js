@@ -410,10 +410,12 @@
     const book = BOOKS.find(item => String(item.id) === String(id));
     if (book && currentUser && book.status === "published") {
       try {
-        await biblioApi("/api/library/" + encodeURIComponent(id), {
+        const saved = await biblioApi("/api/library/" + encodeURIComponent(id), {
           method: "PUT",
           body: jsonBody({ status: "reading", chapter: Math.max(0, Number(page || 0)), is_favorite: S.fav.includes(Number(id)) })
         });
+        serverLibrary.set(Number(id), saved.item || { book_id: Number(id), status: "reading", chapter: Math.max(0, Number(page || 0)), is_favorite: S.fav.includes(Number(id)) });
+        if (!S.lib.includes(Number(id))) S.lib.push(Number(id));
       } catch (error) {
         console.warn("Reading progress:", error.message);
       }
