@@ -405,11 +405,43 @@
     return originalOpenPhoto(id);
   };
 
+  let bookAutosaveTimer = null;
+  function bookAutosaveKey(form) {
+    return "biblio_book_autosave_" + (form.dataset.bookId || "new");
+  }
+  function saveBookAutosave(form) {
+    try {
+      const read = name => form.querySelector('[name="' + name + '"]')?.value || "";
+      const saved = {title:read("title"),description:read("description"),genre:read("genre"),content:read("content"),status:form.dataset.bookStatus||"published",updatedAt:Date.now()};
+      localStorage.setItem(bookAutosaveKey(form), JSON.stringify(saved));
+      const label=$("#book-autosave-status"); if(label) label.textContent="Автосохранено в этом браузере · "+new Date(saved.updatedAt).toLocaleTimeString("ru-RU");
+    } catch(error) {
+      const label=$("#book-autosave-status"); if(label) label.textContent="Автосохранение недоступно в этом браузере.";
+    }
+  }
+  function restoreBookAutosave(form, serverBook) {
+    try {
+      const raw=localStorage.getItem(bookAutosaveKey(form)); if(!raw)return;
+      const saved=JSON.parse(raw);
+      const serverUpdated=serverBook&&serverBook.updated_at?Date.parse(serverBook.updated_at):0;
+      if(Number(saved.updatedAt||0)<=serverUpdated)return;
+      ["title","description","genre","content"].forEach(name=>{const field=form.querySelector('[name="'+name+'"]');if(field&&typeof saved[name]==="string")field.value=saved[name];});
+      form.dataset.bookStatus=saved.status||form.dataset.bookStatus||"published";
+      const label=$("#book-autosave-status"); if(label) label.textContent="Восстановлена локальная копия · "+new Date(saved.updatedAt).toLocaleString("ru-RU");
+    } catch(error) {}
+  }
+  document.addEventListener("input", event => {
+    const form=event.target&&event.target.closest?event.target.closest("#publishForm"):null;
+    if(!form)return;
+    clearTimeout(bookAutosaveTimer);
+    bookAutosaveTimer=setTimeout(()=>saveBookAutosave(form),700);
+  }, true);
+
   const originalOpenComposer = openComposer;
   openComposer = function(kind) {
     originalOpenComposer(kind);
     const form=$("#publishForm");
-    if (form && kind==="book") { form.dataset.bookStatus="published"; form.dataset.bookId=""; form.dataset.existingCover=""; }
+    if (form && kind==="book") { form.dataset.bookStatus="published"; form.dataset.bookId=""; form.dataset.existingCover=""; restoreBookAutosave(form, null); }
   };
   async function openBookEditor(rawId) {
     const id=Number(rawId);
@@ -426,6 +458,7 @@
       form.querySelector('[name="description"]').value=book.description||"";
       form.querySelector('[name="genre"]').value=book.genre||"Другое";
       form.querySelector('[name="content"]').value=(book.chapters||[]).map(chapter=>(chapter.title||"Глава")+"\n\n"+(chapter.content||"")).join("\n\n");
+      restoreBookAutosave(form, book);
       const heading=$("#mb h2"); if(heading) heading.textContent="Редактировать книгу";
       const publish=form.querySelector("[data-book-publish]"); if(publish) publish.textContent=book.status==="draft"?"Опубликовать":"Сохранить изменения";
       const preview=$("#bookCoverPreview"); if(preview) preview.textContent=book.cover_url?"Текущая обложка сохранена. Выберите новый файл, чтобы заменить её.":"Обложка не загружена.";
@@ -1262,6 +1295,7 @@
         await loadNotificationBadge();
         S.view = "create";
         render();
+        try { localStorage.removeItem("biblio_book_autosave_" + (bookId || "new")); } catch(error) {}
         toast(bookStatus === "draft" ? "Черновик сохранён." : "Книга опубликована в каталоге.");
       } else {
         const input = $("#photoFile");
