@@ -1384,10 +1384,10 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
             raise error(HTTPStatus.BAD_REQUEST, "Некорректные параметры списка пользователей.")
         if mongo:
             total = db.users.count_documents({})
-            people = list(db.users.find({}, {"_id": 0, "id": 1, "display_name": 1, "email": 1, "created_at": 1}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).skip(offset).limit(limit))
+            people = list(db.users.find({}, {"_id": 0, "id": 1, "display_name": 1, "email": 1, "avatar_url": 1, "created_at": 1}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).skip(offset).limit(limit))
         else:
             total = db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
-            people = [dict(person) for person in db.execute("SELECT id, display_name, email, created_at FROM users ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()]
+            people = [dict(person) for person in db.execute("SELECT id, display_name, email, avatar_url, created_at FROM users ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()]
         return {"users": people, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
     if method == "GET" and path == "/api/admin/top-users":
         metric = (query.get("sort") or ["followers"])[0].strip().lower()
