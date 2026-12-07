@@ -289,6 +289,12 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             if int(notify_user) != int(u["id"]):
                 if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":notify_user,"actor_id":u["id"],"type":"new_photo_comment","target_id":pid,"created_at":t,"read_at":None})
                 else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(notify_user,u["id"],"new_photo_comment",pid,t))
+            for handle in list(dict.fromkeys(re.findall(r"@([A-Za-z0-9_.-]{2,60})",body)))[:5]:
+                mentioned=db.users.find_one({"display_name":{"$regex":"^"+re.escape(handle)+"$","$options":"i"}},{"id":1}) if mongo else db.execute("SELECT id FROM users WHERE display_name=? COLLATE NOCASE",(handle,)).fetchone()
+                mentioned_id=mentioned["id"] if mentioned else None
+                if mentioned_id and int(mentioned_id)!=int(u["id"]):
+                    if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":mentioned_id,"actor_id":u["id"],"type":"mention","target_id":pid,"created_at":t,"read_at":None})
+                    else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(mentioned_id,u["id"],"mention",pid,t))
             return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"parent_id":parent_id,"created_at":t}},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)/album",path)
     if m and method=="POST":
