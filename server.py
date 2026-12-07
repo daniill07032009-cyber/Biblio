@@ -2198,10 +2198,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 offset = max(0, int((query.get("offset") or ["0"])[0]))
             except (TypeError, ValueError):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
-            followed_ids = [
+            followed_ids = {
                 edge["followed_id"]
                 for edge in db.follows.find({"follower_id": viewer["id"]}, {"followed_id": 1})
-            ]
+            }
+            photographer_followed_ids = {
+                edge["target_user_id"]
+                for edge in db.photographer_follows.find({"user_id": viewer["id"]}, {"target_user_id": 1})
+            }
+            followed_ids = sorted(followed_ids | photographer_followed_ids)
             if not followed_ids:
                 return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
             book_selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
