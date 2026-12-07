@@ -219,6 +219,7 @@
     if (results[0].status === "fulfilled") {
       S.publishedBooks = (results[0].value.books || []).map(mapBook);
       for (const book of S.publishedBooks) {
+        if (book.status !== "published") continue;
         const index = BOOKS.findIndex(item => Number(item.id) === Number(book.id));
         if (index >= 0) BOOKS[index] = book;
         else BOOKS.unshift(book);
@@ -403,6 +404,33 @@
     }
     return originalOpenPhoto(id);
   };
+
+  const originalOpenComposer = openComposer;
+  openComposer = function(kind) {
+    originalOpenComposer(kind);
+    const form=$("#publishForm");
+    if (form && kind==="book") { form.dataset.bookStatus="published"; form.dataset.bookId=""; form.dataset.existingCover=""; }
+  };
+  async function openBookEditor(rawId) {
+    const id=Number(rawId);
+    if(!currentUser||!Number.isSafeInteger(id)||id<=0)return;
+    try {
+      const data=await biblioApi("/api/my/books");
+      const book=(data.books||[]).find(item=>Number(item.id)===id);
+      if(!book) throw new Error("Черновик или книга не найдены.");
+      openComposer("book");
+      const form=$("#publishForm");
+      if(!form) return;
+      form.dataset.bookId=String(id); form.dataset.bookStatus=book.status||"draft"; form.dataset.existingCover=book.cover_url||"";
+      form.elements.title.value=book.title||"";
+      form.elements.description.value=book.description||"";
+      form.elements.genre.value=book.genre||"Другое";
+      form.elements.content.value=(book.chapters||[]).map(chapter=>(chapter.title||"Глава")+"\n\n"+(chapter.content||"")).join("\n\n");
+      const heading=$("#mb h2"); if(heading) heading.textContent="Редактировать книгу";
+      const publish=form.querySelector("[data-book-publish]"); if(publish) publish.textContent=book.status==="draft"?"Опубликовать":"Сохранить изменения";
+      const preview=$("#bookCoverPreview"); if(preview) preview.textContent=book.cover_url?"Текущая обложка сохранена. Выберите новый файл, чтобы заменить её.":"Обложка не загружена.";
+    } catch(error) { toast(error.message||"Не удалось открыть редактор книги."); }
+  }
 
   const originalOpenBook = openBook;
   async function loadBookSocial(id) {
@@ -1145,8 +1173,9 @@
     try {
       if (data.has("content")) {
         const content = String(data.get("content") || "").trim();
-        if (content.length < 80) throw new Error("Добавьте текст книги (не менее 80 символов).");
-        const chunks = content.split(/\r?\n\s*(?=Глава\s+\d+\b)/i).map(part => part.trim()).filter(Boolean);
+        const bookStatus = form.dataset.bookStatus || "published";
+        if (bookStatus === "published" && content.length < 80) throw new Error("Добавьте текст книги (не менее 80 символов).");
+        const chunks = content ? content.split(/\r?\n\s*(?=Глава\s+\d+\b)/i).map(part => part.trim()).filter(Boolean) : [];
         const chapters = chunks.map((part, index) => {
           const lines = part.split(/\r?\n/);
           const heading = lines[0].match(/^Глава\s+\d+\s*[:—-]?\s*(.*)$/i);
@@ -1154,20 +1183,22 @@
           const chapterContent = lines.join("\n").trim() || (heading ? "" : part);
           return {title: chapterTitle, content: chapterContent};
         }).filter(chapter => chapter.content.length > 0);
-        if (!chapters.length) throw new Error("Добавьте текст хотя бы одной главы.");
-        const result = await biblioApi("/api/books", {
-          method: "POST",
+        if (bookStatus === "published" && !chapters.length) throw new Error("Добавьте текст хотя бы одной главы.");
+        if (bookStatus === "published" && chapters.some(chapter => !chapter.content.trim())) throw new Error("Заполните все главы перед публикацией.");
+        const bookId = form.dataset.bookId || "";
+        const result = await biblioApi(bookId ? "/api/books/" + encodeURIComponent(bookId) : "/api/books", {
+          method: bookId ? "PUT" : "POST",
           body: jsonBody({
             title,
             author: currentUser.display_name,
             genre: String(data.get("genre") || "Другое"),
             age_rating: "12+",
             description: String(data.get("description") || ""),
-            cover_data: $("#bookCoverFile")?.dataset.data || "",
+            cover_data: $("#bookCoverFile")?.dataset.data || form.dataset.existingCover || "",
             language: "Русский",
             tags: [],
-            status: "published",
-            chapters: [{ title: "Глава 1", content }]
+            status: bookStatus,
+            chapters
           })
         });
         closeAll();
@@ -1178,7 +1209,7 @@
         await loadNotificationBadge();
         S.view = "create";
         render();
-        toast("Книга сохранена в MongoDB и опубликована в каталоге.");
+        toast(bookStatus === "draft" ? "Черновик сохранён." : "Книга опубликована в каталоге.");
       } else {
         const input = $("#photoFile");
         const image = input?.dataset.data || "";
@@ -1288,6 +1319,21 @@
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    if (event.target.closest("[data-book-draft]")) {
+      const form=$("#publishForm");
+      if(form){form.dataset.bookStatus="draft";form.requestSubmit();}
+      return;
+    }
+    const editBook=event.target.closest("[data-edit-book]");
+    if(editBook){openBookEditor(editBook.getAttribute("data-edit-book"));return;}
+    const deleteDraft=event.target.closest("[data-delete-draft]");
+    if(deleteDraft){
+      const id=deleteDraft.getAttribute("data-delete-draft");
+      if(!confirm("Удалить этот черновик?"))return;
+      try{await biblioApi("/api/books/"+encodeURIComponent(id),{method:"DELETE"});await loadAccountData();S.view="create";render();toast("Черновик удалён.");}
+      catch(error){toast(error.message||"Не удалось удалить черновик.");}
+      return;
+    }
     const ratingButton = event.target.closest("[data-book-rating]");
     if (ratingButton) {
       const bookId=ratingButton.getAttribute("data-book-rating-id"), rating=Number(ratingButton.getAttribute("data-book-rating"));
