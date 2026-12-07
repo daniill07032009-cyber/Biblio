@@ -722,6 +722,7 @@
           const row = document.createElement("tr");
           const identity = document.createElement("td"); identity.style.padding = "10px";
           const avatar = document.createElement("button"); avatar.type = "button"; avatar.className = "ava"; avatar.style.width = "38px"; avatar.style.height = "38px"; avatar.style.margin = "0 0 7px"; avatar.textContent = String(user.display_name || "U").slice(0,1).toUpperCase(); avatar.setAttribute("data-admin-user-profile", String(user.id)); avatar.setAttribute("aria-label", "Открыть профиль пользователя");
+          if (user.avatar_url) { const image = document.createElement("img"); image.src = user.avatar_url; image.alt = ""; image.style.width = "100%"; image.style.height = "100%"; image.style.objectFit = "cover"; image.style.borderRadius = "50%"; avatar.replaceChildren(image); }
           const name = document.createElement("strong"); name.textContent = user.display_name || "Без имени";
           const email = document.createElement("div"); email.className = "mu"; email.textContent = user.email || "Почта не указана";
           identity.append(avatar, document.createElement("br"), name, email);
