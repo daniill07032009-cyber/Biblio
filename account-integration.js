@@ -1273,7 +1273,7 @@
     }, 0);
   });
 
-  document.addEventListener("click", event => {
+  document.addEventListener("click", async event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
     if (event.target.closest("[data-notifications-read]")) { markNotificationsRead(); return; }
     const startMessage = event.target.closest("[data-message-start]");
