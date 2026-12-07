@@ -393,7 +393,7 @@
     if (photo && currentUser) {
       try {
         const result = await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/comments");
-        photo.cm = (result.comments || []).map(item => item.body || "");
+        photo.cm = result.comments || [];
       } catch (error) {
         console.warn("Photo comments:", error.message);
       }
@@ -599,6 +599,21 @@
       } catch (error) { toast(error.message); }
       return;
     }
+    const replyButton = event.target.closest("[data-cm-reply]");
+    if (replyButton) {
+      const parent = $("#cm-parent"), label = $("#cm-replying"), input = $("#cm");
+      if (parent) parent.value = replyButton.getAttribute("data-cm-reply");
+      if (label) { label.hidden = false; label.replaceChildren(document.createTextNode("Ответ пользователю " + (replyButton.getAttribute("data-cm-reply-name") || "Участник") + " "), (() => { const cancel=document.createElement("button"); cancel.type="button"; cancel.className="btn sm o"; cancel.textContent="Отмена"; cancel.setAttribute("data-cm-reply-cancel","1"); return cancel; })()); }
+      if (input) { input.placeholder = "Напишите ответ…"; input.focus(); }
+      return;
+    }
+    if (event.target.closest("[data-cm-reply-cancel]")) {
+      const parent=$("#cm-parent"), label=$("#cm-replying"), input=$("#cm");
+      if(parent) parent.value="";
+      if(label){label.hidden=true;label.textContent="";}
+      if(input) input.placeholder="Комментарий…";
+      return;
+    }
     const commentButton = event.target.closest("[data-cm]");
     if (commentButton) {
       event.preventDefault();
@@ -606,9 +621,10 @@
       if (!currentUser) { openAuth("login"); toast("Войди, чтобы комментировать фотографии."); return; }
       const id = commentButton.getAttribute("data-cm");
       const body = $("#cm")?.value.trim() || "";
+      const parentValue = $("#cm-parent")?.value || "";
       if (!body) return toast("Напиши комментарий.");
       try {
-        await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/comments", { method: "POST", body: jsonBody({ body }) });
+        await biblioApi("/api/photographers/photos/" + encodeURIComponent(id) + "/comments", { method: "POST", body: jsonBody({ body, parent_id: parentValue ? Number(parentValue) : null }) });
         await openPhoto(id);
         toast("Комментарий сохранён");
       } catch (error) { toast(error.message); }
