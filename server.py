@@ -2274,7 +2274,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     })
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
-        message_match = re.fullmatch(r"/api/messages(?:/(\\d+))?", path)
+        message_match = re.fullmatch(r"/api/messages(?:/(\d+))?", path)
         if message_match:
             viewer = self.current_user_mongo(db, required=True)
             peer_raw = message_match.group(1)
