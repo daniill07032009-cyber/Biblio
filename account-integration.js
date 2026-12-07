@@ -301,6 +301,7 @@
     S.me = user.display_name || "Участник";
     S.bio = user.bio || "";
     await loadAccountData();
+    installPrivateViews();
     await loadCommunityUsers();
     await loadCommunityFeed();
     await loadNotificationBadge();
@@ -320,6 +321,8 @@
     S.xp = 0; S.chr = null; S.rooms = []; S.gs = {}; S.bn = null; S.cb = null; S.cw = 0; S.sel = null;
     S.publishedBooks = [];
     await loadPublicContent();
+    installPrivateViews();
+    activeMessagePeerId = null;
     communityFeedItems = [];
     await loadCommunityUsers();
     installCommunityFeedView();
@@ -777,6 +780,12 @@
     try { const data = await biblioApi("/api/feed?limit=50"); communityFeedItems = data.items || []; installCommunityFeedView(); if (S.view === "club") render(); }
     catch (error) { console.warn("Community feed:", error.message); }
   }
+  function installPrivateViews() {
+    if (typeof V === "undefined") return;
+    if (!V._biblioNotificationsView) { V._biblioNotificationsView = V.notifications; V._biblioMessagesView = V.messages; }
+    V.notifications = () => currentUser ? V._biblioNotificationsView() : `<h1>Уведомления</h1><div class="card" style="cursor:default"><p>Войдите в аккаунт, чтобы просматривать уведомления.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button></div>`;
+    V.messages = () => currentUser ? V._biblioMessagesView() : `<h1>Сообщения</h1><div class="card" style="cursor:default"><p>Войдите в аккаунт, чтобы отправлять и получать личные сообщения.</p><button class="btn" data-auth-open="login">Войти / Регистрация</button></div>`;
+  }
   let activeMessagePeerId = null;
   async function loadMessageConversations() {
     const target = $("#biblio-message-conversations"); if (!target) return;
@@ -1081,6 +1090,7 @@
         });
         closeAll();
         await loadAccountData();
+        installPrivateViews();
         await loadCommunityUsers();
         await loadCommunityFeed();
         await loadNotificationBadge();
@@ -1221,6 +1231,7 @@
         await loadNotificationBadge();
       } else {
         await loadPublicContent();
+        installPrivateViews();
         await loadCommunityUsers();
         installCommunityFeedView();
         render();
