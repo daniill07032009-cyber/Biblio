@@ -422,10 +422,10 @@
       const form=$("#publishForm");
       if(!form) return;
       form.dataset.bookId=String(id); form.dataset.bookStatus=book.status||"draft"; form.dataset.existingCover=book.cover_url||"";
-      form.elements.title.value=book.title||"";
-      form.elements.description.value=book.description||"";
-      form.elements.genre.value=book.genre||"Другое";
-      form.elements.content.value=(book.chapters||[]).map(chapter=>(chapter.title||"Глава")+"\n\n"+(chapter.content||"")).join("\n\n");
+      form.querySelector('[name="title"]').value=book.title||"";
+      form.querySelector('[name="description"]').value=book.description||"";
+      form.querySelector('[name="genre"]').value=book.genre||"Другое";
+      form.querySelector('[name="content"]').value=(book.chapters||[]).map(chapter=>(chapter.title||"Глава")+"\n\n"+(chapter.content||"")).join("\n\n");
       const heading=$("#mb h2"); if(heading) heading.textContent="Редактировать книгу";
       const publish=form.querySelector("[data-book-publish]"); if(publish) publish.textContent=book.status==="draft"?"Опубликовать":"Сохранить изменения";
       const preview=$("#bookCoverPreview"); if(preview) preview.textContent=book.cover_url?"Текущая обложка сохранена. Выберите новый файл, чтобы заменить её.":"Обложка не загружена.";
