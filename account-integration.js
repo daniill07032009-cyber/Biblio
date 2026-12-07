@@ -297,6 +297,7 @@
 
   async function finishLogin(user) {
     currentUser = user;
+    S.admin = String(user.email || "").trim().toLowerCase() === "daniill07032009@gmail.com";
     S.me = user.display_name || "Участник";
     S.bio = user.bio || "";
     await loadAccountData();
@@ -306,6 +307,7 @@
   async function logout() {
     try { await biblioApi("/api/logout", { method: "POST", body: "{}" }); } catch (_) {}
     currentUser = null;
+    S.admin = false;
     accountReady = false;
     serverAchievements = [];
     serverGames = [];
@@ -684,6 +686,48 @@
     }
   });
 
+  let adminUsersOffset = 0;
+  const ADMIN_USERS_PAGE_SIZE = 50;
+  async function loadAdminUsers(offset = 0) {
+    const list = $("#admin-users-list"), count = $("#admin-users-count"), pager = $("#admin-users-pagination");
+    if (!list || !S.admin) return;
+    adminUsersOffset = Math.max(0, offset);
+    list.textContent = "Загружаем аккаунты из MongoDB…";
+    if (pager) pager.replaceChildren();
+    try {
+      const data = await biblioApi("/api/admin/users?limit=" + ADMIN_USERS_PAGE_SIZE + "&offset=" + adminUsersOffset);
+      const users = data.users || [];
+      if (count) count.textContent = "Всего аккаунтов: " + Number(data.total || 0);
+      if (!users.length) list.textContent = "Пользователей пока нет.";
+      else {
+        const table = document.createElement("table"); table.style.width = "100%"; table.style.borderCollapse = "collapse";
+        const head = document.createElement("tr");
+        ["Пользователь", "Дата регистрации", "ID"].forEach(label => { const th = document.createElement("th"); th.textContent = label; th.style.textAlign = "left"; th.style.padding = "10px"; head.append(th); });
+        const thead = document.createElement("thead"); thead.append(head); table.append(thead);
+        const tbody = document.createElement("tbody");
+        users.forEach(user => {
+          const row = document.createElement("tr");
+          const identity = document.createElement("td"); identity.style.padding = "10px";
+          const name = document.createElement("strong"); name.textContent = user.display_name || "Без имени";
+          const email = document.createElement("div"); email.className = "mu"; email.textContent = user.email || "Почта не указана";
+          identity.append(name, email);
+          const created = document.createElement("td"); created.style.padding = "10px"; created.textContent = user.created_at ? new Date(user.created_at).toLocaleDateString("ru-RU") : "—";
+          const id = document.createElement("td"); id.style.padding = "10px"; id.textContent = "#" + Number(user.id);
+          row.append(identity, created, id); tbody.append(row);
+        });
+        table.append(tbody); list.replaceChildren(table);
+      }
+      if (pager) {
+        const prev = document.createElement("button"); prev.className = "btn o"; prev.type = "button"; prev.textContent = "Назад"; prev.disabled = adminUsersOffset <= 0;
+        prev.addEventListener("click", () => loadAdminUsers(Math.max(0, adminUsersOffset - ADMIN_USERS_PAGE_SIZE)));
+        const next = document.createElement("button"); next.className = "btn o"; next.type = "button"; next.textContent = "Далее"; next.disabled = adminUsersOffset + users.length >= Number(data.total || 0);
+        next.addEventListener("click", () => loadAdminUsers(adminUsersOffset + ADMIN_USERS_PAGE_SIZE));
+        const page = document.createElement("span"); page.className = "mu"; page.textContent = (data.total ? Math.floor(adminUsersOffset / ADMIN_USERS_PAGE_SIZE) + 1 : 0) + " / " + Math.max(1, Math.ceil(Number(data.total || 0) / ADMIN_USERS_PAGE_SIZE));
+        pager.append(prev, page, next);
+      }
+    } catch (error) { list.textContent = error.message || "Не удалось загрузить список аккаунтов."; if (count) count.textContent = "Нет доступа или ошибка загрузки"; }
+  }
+
   async function loadRemoteDataAfterProfileChange() {
     const result = await biblioApi("/api/achievements");
     serverAchievements = result.achievements || [];
@@ -853,6 +897,12 @@
     }, 0);
   });
 
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
+    const adminLink = event.target.closest('[data-go="admin"]');
+    if (adminLink && S.admin) setTimeout(() => loadAdminUsers(0), 0);
+  });
+
   async function initAccountIntegration() {
     try {
       const me = await biblioApi("/api/me");
@@ -860,6 +910,7 @@
       if (currentUser) {
         S.me = currentUser.display_name || "Участник";
         S.bio = currentUser.bio || "";
+        S.admin = String(currentUser.email || "").trim().toLowerCase() === "daniill07032009@gmail.com";
         await loadAccountData();
       } else {
         await loadPublicContent();
