@@ -728,6 +728,102 @@
     } catch (error) { list.textContent = error.message || "Не удалось загрузить список аккаунтов."; if (count) count.textContent = "Нет доступа или ошибка загрузки"; }
   }
 
+  function adminText(tag, value, className) {
+    const node = document.createElement(tag);
+    node.textContent = value == null ? "" : String(value);
+    if (className) node.className = className;
+    return node;
+  }
+
+  async function loadAdminSearch(term) {
+    const target = $("#admin-search-results");
+    if (!target || !S.admin) return;
+    const q = String(term || "").trim();
+    if (q.length < 2) { target.textContent = "Введите минимум 2 символа для поиска."; return; }
+    target.textContent = "Ищем…";
+    try {
+      const data = await biblioApi("/api/admin/search?q=" + encodeURIComponent(q));
+      const results = data.results || [];
+      if (!results.length) { target.textContent = "Совпадений не найдено."; return; }
+      const list = document.createElement("div"); list.style.display = "grid"; list.style.gap = "8px";
+      results.forEach(item => {
+        const row = document.createElement("div"); row.className = "card"; row.style.padding = "12px"; row.style.cursor = "default";
+        const type = item.type === "user" ? "Пользователь" : item.type === "book" ? "Книга" : "Фотография";
+        row.append(adminText("strong", type + " · " + (item.title || "Без названия")));
+        row.append(adminText("div", item.subtitle || ""));
+        row.append(adminText("small", "ID #" + Number(item.id) + (item.status ? " · " + item.status : ""), "mu"));
+        list.append(row);
+      });
+      target.replaceChildren(list);
+    } catch (error) { target.textContent = error.message || "Не удалось выполнить поиск."; }
+  }
+
+  async function loadAdminTopUsers() {
+    const target = $("#admin-top-users");
+    if (!target || !S.admin) return;
+    target.textContent = "Загружаем рейтинг…";
+    try {
+      const sort = $("#admin-top-sort") ? $("#admin-top-sort").value : "followers";
+      const data = await biblioApi("/api/admin/top-users?sort=" + encodeURIComponent(sort));
+      const users = data.users || [];
+      if (!users.length) { target.textContent = "Пока нет данных для рейтинга."; return; }
+      const table = document.createElement("table"); table.style.width = "100%"; table.style.borderCollapse = "collapse";
+      const head = document.createElement("tr");
+      ["#", "Пользователь", "Подписчики", "Книги", "Фото"].forEach(label => { const th=adminText("th",label); th.style.textAlign="left"; th.style.padding="8px"; head.append(th); });
+      const thead=document.createElement("thead"); thead.append(head); table.append(thead);
+      const tbody=document.createElement("tbody");
+      users.forEach((user,index)=>{
+        const tr=document.createElement("tr");
+        [String(index+1),user.display_name||"Без имени",String(Number(user.followers_count||0)),String(Number(user.books_count||0)),String(Number(user.photos_count||0))].forEach(value=>{const td=adminText("td",value);td.style.padding="8px";tr.append(td);});
+        tbody.append(tr);
+      });
+      table.append(tbody); target.replaceChildren(table);
+    } catch(error) { target.textContent = error.message || "Не удалось загрузить рейтинг."; }
+  }
+
+  async function loadAdminReports() {
+    const target = $("#admin-reports-list"), count = $("#admin-reports-count");
+    if (!target || !S.admin) return;
+    target.textContent = "Загружаем жалобы…";
+    try {
+      const data = await biblioApi("/api/admin/reports");
+      const reports = data.reports || [];
+      if (count) count.textContent = "Всего обращений: " + reports.length + " · отображаются последние 100";
+      if (!reports.length) { target.textContent = "Новых жалоб пока нет."; return; }
+      const list=document.createElement("div"); list.style.display="grid"; list.style.gap="10px";
+      reports.forEach(report=>{
+        const card=document.createElement("article"); card.className="card"; card.style.padding="12px"; card.style.cursor="default";
+        const kind=report.target_type==="user"?"Аккаунт":report.target_type==="book"?"Книга":report.target_type==="photo"?"Фотография":"Объект";
+        card.append(adminText("strong",kind+" · "+(report.target_title||"Объект удалён")));
+        card.append(adminText("div","Причина: "+(report.reason||"Не указана")));
+        if(report.details) card.append(adminText("p",report.details));
+        card.append(adminText("small","Отправитель: "+(report.reporter||"Неизвестен")+" · "+(report.created_at?new Date(report.created_at).toLocaleString("ru-RU"):"Дата неизвестна"),"mu"));
+        card.append(adminText("small","Статус: "+(report.status||"new"),"mu"));
+        const actions=document.createElement("div"); actions.className="row"; actions.style.gap="8px"; actions.style.marginTop="10px";
+        [["reviewed","Отметить рассмотренной"],["dismissed","Отклонить"]].forEach(([status,label])=>{
+          const button=adminText("button",label,"btn o"); button.type="button"; button.setAttribute("data-admin-report-status",status); button.setAttribute("data-admin-report-id",String(report.id)); actions.append(button);
+        });
+        card.append(actions); list.append(card);
+      });
+      target.replaceChildren(list);
+    } catch(error) { target.textContent = error.message || "Не удалось загрузить жалобы."; }
+  }
+
+  async function updateAdminReport(reportId, status) {
+    try {
+      await biblioApi("/api/admin/reports/" + encodeURIComponent(reportId), {method:"PATCH",body:JSON.stringify({status})});
+      toast("Статус жалобы обновлён.");
+      await loadAdminReports();
+    } catch(error) { toast(error.message || "Не удалось обновить жалобу."); }
+  }
+
+  function loadAdminDashboard() { loadAdminUsers(0); loadAdminTopUsers(); loadAdminReports(); }
+
+  document.addEventListener("submit", event => {
+    if (!event.target || event.target.id !== "admin-search-form") return;
+    event.preventDefault();
+    loadAdminSearch($("#admin-search-query") ? $("#admin-search-query").value : "");
+  });
   async function loadRemoteDataAfterProfileChange() {
     const result = await biblioApi("/api/achievements");
     serverAchievements = result.achievements || [];
@@ -899,8 +995,12 @@
 
   document.addEventListener("click", event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
+    if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    if (event.target.closest("[data-admin-reports-refresh]")) { loadAdminReports(); return; }
+    const reportButton = event.target.closest("[data-admin-report-status]");
+    if (reportButton) { updateAdminReport(reportButton.getAttribute("data-admin-report-id"), reportButton.getAttribute("data-admin-report-status")); return; }
     const adminLink = event.target.closest('[data-go="admin"]');
-    if (adminLink && S.admin) setTimeout(() => loadAdminUsers(0), 0);
+    if (adminLink && S.admin) setTimeout(loadAdminDashboard, 0);
   });
 
   async function initAccountIntegration() {
