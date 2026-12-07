@@ -1077,6 +1077,15 @@
   });
 
   document.addEventListener("submit", event => {
+    if (event.target && event.target.id === "book-review-form") {
+      event.preventDefault();
+      const form=event.target, bookId=form.getAttribute("data-book-review-id"), content=new FormData(form).get("content");
+      if (!currentUser) { openAuth("login"); return; }
+      biblioApi("/api/books/"+encodeURIComponent(bookId)+"/reviews",{method:"POST",body:jsonBody({content:String(content||"").trim()})})
+        .then(async()=>{toast("Отзыв опубликован.");await openBook(bookId);})
+        .catch(error=>toast(error.message||"Не удалось опубликовать отзыв."));
+      return;
+    }
     if (event.target && event.target.id === "biblio-message-form") { sendDirectMessage(event); return; }
     if (!event.target || event.target.id !== "admin-search-form") return;
     event.preventDefault();
@@ -1279,6 +1288,22 @@
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    const ratingButton = event.target.closest("[data-book-rating]");
+    if (ratingButton) {
+      const bookId=ratingButton.getAttribute("data-book-rating-id"), rating=Number(ratingButton.getAttribute("data-book-rating"));
+      if (!currentUser) { openAuth("login"); return; }
+      try { await biblioApi("/api/books/"+encodeURIComponent(bookId)+"/rating",{method:"POST",body:jsonBody({rating})}); toast("Оценка сохранена."); await openBook(bookId); }
+      catch(error) { toast(error.message||"Не удалось сохранить оценку."); }
+      return;
+    }
+    const reviewDelete = event.target.closest("[data-book-review-delete]");
+    if (reviewDelete) {
+      const bookId=reviewDelete.getAttribute("data-book-review-delete");
+      if (!confirm("Удалить ваш отзыв?")) return;
+      try { await biblioApi("/api/books/"+encodeURIComponent(bookId)+"/reviews",{method:"DELETE"}); toast("Отзыв удалён."); await openBook(bookId); }
+      catch(error) { toast(error.message||"Не удалось удалить отзыв."); }
+      return;
+    }
     const profileButton = event.target.closest("[data-admin-user-profile]");
     if (profileButton) { loadAdminUserDetail(profileButton.getAttribute("data-admin-user-profile")); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
