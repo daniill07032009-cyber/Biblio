@@ -742,7 +742,7 @@
   let communityUsers = [];
   function installCommunityAuthorsView() {
     if (typeof V === "undefined") return;
-    V.authors = () => `<h1>Авторы</h1><p class="sub">Знакомьтесь с участниками сообщества и подписывайтесь на них</p><div class="grid">${communityUsers.map(user => `<div class="card" style="cursor:default"><div class="row" style="align-items:center;gap:10px"><div class="ava">${user.avatar_url ? `<img src="${esc(user.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : esc((user.display_name||"U").slice(0,1).toUpperCase())}</div><div><b>${esc(user.display_name||"Участник")}</b><div class="mu">${Number(user.followers_count||0)} подписчиков</div></div></div><p class="mu">${esc(user.bio||"")}</p><div class="row"><button class="btn o" type="button" data-follow-user="${Number(user.id)}" data-following="${user.is_following?"true":"false"}" ${user.is_self?"disabled":""}>${user.is_self?"Это вы":user.is_following?"Вы подписаны":"Подписаться"}</button><button class="btn o" type="button" data-message-peer="${Number(user.id)}" ${user.is_self?"disabled":""}>Написать</button></div></div>`).join("") || `<p class="mu">Пока нет участников для отображения.</p>`}</div>`;
+    V.authors = () => `<h1>Авторы</h1><p class="sub">Знакомьтесь с участниками сообщества и подписывайтесь на них</p><div class="grid">${communityUsers.map(user => `<div class="card" style="cursor:default"><div class="row" style="align-items:center;gap:10px"><div class="ava">${user.avatar_url ? `<img src="${esc(user.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : esc((user.display_name||"U").slice(0,1).toUpperCase())}</div><div><b>${esc(user.display_name||"Участник")}</b><div class="mu">${Number(user.followers_count||0)} подписчиков</div></div></div><p class="mu">${esc(user.bio||"")}</p><div class="row"><button class="btn o" type="button" data-follow-user="${Number(user.id)}" data-following="${user.is_following?"true":"false"}" ${user.is_self?"disabled":""}>${user.is_self?"Это вы":user.is_following?"Вы подписаны":"Подписаться"}</button><button class="btn o" type="button" data-message-start="${Number(user.id)}" ${user.is_self?"disabled":""}>Написать</button></div></div>`).join("") || `<p class="mu">Пока нет участников для отображения.</p>`}</div>`;
   }
   async function loadCommunityUsers() {
     try { const data = await biblioApi("/api/users?limit=50"); communityUsers = data.users || []; installCommunityAuthorsView(); if (S.view === "authors") render(); }
@@ -1134,12 +1134,15 @@
   document.addEventListener("click", event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
     if (event.target.closest("[data-notifications-read]")) { markNotificationsRead(); return; }
+    const startMessage = event.target.closest("[data-message-start]");
+    if (startMessage) { const peerId = startMessage.getAttribute("data-message-start"); S.view = "messages"; render(); setTimeout(() => loadMessageThread(peerId), 0); return; }
     const messagePeer = event.target.closest("[data-message-peer]");
     if (messagePeer) { loadMessageThread(messagePeer.getAttribute("data-message-peer")); return; }
     if (event.target.closest("[data-message-open]")) { const peer = $("#biblio-message-peer"); loadMessageThread(peer ? peer.value : ""); return; }
     if (event.target.closest('[data-go="messages"]')) setTimeout(loadMessageConversations, 0);
     if (event.target.closest('[data-go="authors"]')) setTimeout(loadCommunityUsers, 0);
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
+    if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
     if (deleteButton) { deleteAdminItem(deleteButton.getAttribute("data-admin-delete-type"), deleteButton.getAttribute("data-admin-delete-id")); return; }
