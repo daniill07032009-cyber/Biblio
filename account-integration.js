@@ -1325,6 +1325,8 @@
       if(form){form.dataset.bookStatus="draft";form.requestSubmit();}
       return;
     }
+    const openOwnedBook=event.target.closest("[data-book-open]");
+    if(openOwnedBook){openBook(openOwnedBook.getAttribute("data-book-open"));return;}
     const editBook=event.target.closest("[data-edit-book]");
     if(editBook){openBookEditor(editBook.getAttribute("data-edit-book"));return;}
     const deleteDraft=event.target.closest("[data-delete-draft]");
