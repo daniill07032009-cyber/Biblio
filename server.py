@@ -3483,36 +3483,64 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
-                title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
-                xp_awarded = int(payload.get("xp_awarded", 0) or 0)
+                if payload.get("action") == "complete":
+                    try:
+                        session_id = int(payload.get("session_id"))
+                    except (TypeError, ValueError):
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная сессия.")
+                    session = db.game_sessions.find_one({"id": session_id, "game_id": game_id, "host_user_id": user["id"]})
+                    if session is None:
+                        raise APIError(HTTPStatus.NOT_FOUND, "Сессия не найдена.")
+                    if int(session.get("xp_awarded", 0)) > 0:
+                        raise APIError(HTTPStatus.CONFLICT, "За эту сессию награда уже начислена.")
+                    try:
+                        started_at = datetime.datetime.fromisoformat(str(session.get("created_at", "")).replace("Z", "+00:00"))
+                        if started_at.tzinfo is None:
+                            started_at = started_at.replace(tzinfo=datetime.timezone.utc)
+                    except (TypeError, ValueError):
+                        raise APIError(HTTPStatus.CONFLICT, "Не удалось проверить время начала сессии.")
+                    elapsed = (datetime.datetime.now(datetime.timezone.utc) - started_at).total_seconds()
+                    if elapsed < 10800:
+                        remaining = max(1, int(10800 - elapsed))
+                        raise APIError(HTTPStatus.CONFLICT, "Трёхчасовая сессия ещё не завершена. Осталось примерно " + str(remaining // 60) + " мин.")
+                    character = db.game_characters.find_one({"game_id": game_id, "user_id": session["user_id"]})
+                    if character is None:
+                        raise APIError(HTTPStatus.NOT_FOUND, "Герой участника не найден.")
+                    new_xp = int(character.get("xp", 0)) + 100
+                    completed_at = utc_timestamp()
+                    db.game_characters.update_one({"game_id": game_id, "user_id": session["user_id"]}, {"$set": {"xp": new_xp, "level": calculate_character_level(new_xp), "updated_at": completed_at}})
+                    db.xp_history.insert_one({"id": next_mongo_id(db, "xp_history"), "game_id": game_id, "user_id": session["user_id"], "amount": 100, "reason": session.get("title", "Игровая сессия"), "created_at": completed_at})
+                    db.game_sessions.update_one({"id": session_id, "xp_awarded": 0}, {"$set": {"xp_awarded": 100, "completed_at": completed_at}})
+                    updated_session = db.game_sessions.find_one({"id": session_id})
+                    return {"session": {key: value for key, value in updated_session.items() if key != "_id"}}, HTTPStatus.OK, []
+                title = self.valid_text(payload.get("title") or "Трёхчасовая сессия", "Название сессии", 1, 120)
                 target_user_id = payload.get("user_id")
-                if target_user_id is not None:
+                if target_user_id is None:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Укажи участника с персонажем.")
+                try:
                     target_user_id = int(target_user_id)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный участник.")
+                participant = db.game_participants.find_one({"game_id": game_id, "user_id": target_user_id})
+                character = db.game_characters.find_one({"game_id": game_id, "user_id": target_user_id})
+                if participant is None or character is None:
+                    raise APIError(HTTPStatus.NOT_FOUND, "Участник с персонажем не найден.")
+                active = db.game_sessions.find_one({"game_id": game_id, "user_id": target_user_id, "xp_awarded": 0})
+                if active:
+                    raise APIError(HTTPStatus.CONFLICT, "У этого героя уже идёт сессия.")
                 note = self.valid_text(payload.get("notes", ""), "Заметки", 0, 500)
-                session_id = next_mongo_id(db, "game_sessions")
                 session = {
-                    "id": session_id,
+                    "id": next_mongo_id(db, "game_sessions"),
                     "game_id": game_id,
                     "host_user_id": user["id"],
-                    "user_id": target_user_id if target_user_id is not None else user["id"],
+                    "user_id": target_user_id,
                     "title": title,
-                    "xp_awarded": xp_awarded,
+                    "xp_awarded": 0,
                     "notes": note,
                     "created_at": utc_timestamp(),
                 }
                 db.game_sessions.insert_one(session)
-                if xp_awarded > 0 and target_user_id is not None:
-                    db.game_characters.update_one({"game_id": game_id, "user_id": target_user_id}, {"$inc": {"xp": xp_awarded}, "$set": {"level": calculate_character_level((db.game_characters.find_one({"game_id": game_id, "user_id": target_user_id}) or {}).get("xp", 0) + xp_awarded), "updated_at": utc_timestamp()}})
-                    db.xp_history.insert_one({
-                        "id": next_mongo_id(db, "xp_history"),
-                        "game_id": game_id,
-                        "user_id": target_user_id,
-                        "amount": xp_awarded,
-                        "reason": title,
-                        "created_at": utc_timestamp(),
-                    })
-                session_response = {key: value for key, value in session.items() if key != "_id"}
-                return {"session": session_response}, HTTPStatus.CREATED, []
+                return {"session": session}, HTTPStatus.CREATED, []
             if game_action_match.group(2) == "xp":
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может выдавать XP.")
