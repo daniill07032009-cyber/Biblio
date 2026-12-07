@@ -2603,6 +2603,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 )
                 if review_result.upserted_id is not None:
                     db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": book["owner_id"], "actor_id": user["id"], "type": "new_book_review", "target_id": book_id, "created_at": now, "read_at": None})
+                for handle in list(dict.fromkeys(re.findall(r"@([A-Za-z0-9_.-]{2,60})", content)))[:5]:
+                    mentioned = db.users.find_one({"display_name": {"$regex": "^" + re.escape(handle) + "$", "$options": "i"}}, {"id": 1})
+                    if mentioned and int(mentioned["id"]) != int(user["id"]):
+                        db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": mentioned["id"], "actor_id": user["id"], "type": "mention", "target_id": book_id, "created_at": now, "read_at": None})
                 return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
             if method == "DELETE":
                 user = self.current_user_mongo(db, required=True)
