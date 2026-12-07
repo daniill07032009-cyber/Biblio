@@ -384,7 +384,7 @@ function photoCommentsMarkup(comments,photoId){
  const roots=items.filter(item=>!item.parent_id||!items.some(parent=>Number(parent.id)===Number(item.parent_id)));
  return roots.map(root=>{
   const replies=items.filter(item=>Number(item.parent_id)===Number(root.id));
-  const one=item=>`<div class="mu" style="padding:8px 10px;border-radius:10px;background:var(--sf);margin:6px 0"><b>${esc(item.display_name||"Участник")}</b><div>${esc(item.body||"")}</div><button class="btn sm o" type="button" data-cm-reply="${esc(item.id)}" data-cm-reply-name="${esc(item.display_name||"Участник")}">Ответить</button></div>`;
+  const one=item=>`<div class="mu" style="padding:8px 10px;border-radius:10px;background:var(--sf);margin:6px 0"><b>${esc(item.display_name||"Участник")}</b><div>${esc(item.body||"")}</div>${item.parent_id ? "" : `<button class="btn sm o" type="button" data-cm-reply="${esc(item.id)}" data-cm-reply-name="${esc(item.display_name||"Участник")}">Ответить</button>`}</div>`;
   return one(root)+replies.map(reply=>`<div style="margin-left:22px">${one(reply)}</div>`).join("");
  }).join("");
 }
