@@ -5074,51 +5074,59 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
-                title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
-                xp_awarded = int(payload.get("xp_awarded", 0) or 0)
-                target_user_id = payload.get("user_id")
-                if target_user_id is not None:
-                    target_user_id = int(target_user_id)
-                else:
-                    target_user_id = user["id"]
-                note = self.valid_text(payload.get("notes", ""), "Заметки", 0, 500)
-                participant = db.execute(
-                    "SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?",
-                    (game_id, target_user_id),
-                ).fetchone()
-                if participant is None and game["owner_id"] != target_user_id:
-                    raise APIError(HTTPStatus.NOT_FOUND, "Участник комнаты не найден.")
-                cursor = db.execute(
-                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-                    (game_id, user["id"], target_user_id, title, xp_awarded, note),
-                )
-                session_id = cursor.lastrowid
-                if xp_awarded > 0:
-                    character = db.execute(
-                        "SELECT * FROM game_characters WHERE game_id = ? AND user_id = ?",
-                        (game_id, target_user_id),
-                    ).fetchone()
+                if payload.get("action") == "complete":
+                    try:
+                        session_id = int(payload.get("session_id"))
+                    except (TypeError, ValueError):
+                        raise APIError(HTTPStatus.BAD_REQUEST, "Некорректная сессия.")
+                    session = db.execute("SELECT * FROM game_sessions WHERE id = ? AND game_id = ? AND host_user_id = ?", (session_id, game_id, user["id"])).fetchone()
+                    if session is None:
+                        raise APIError(HTTPStatus.NOT_FOUND, "Сессия не найдена.")
+                    if int(session["xp_awarded"]) > 0:
+                        raise APIError(HTTPStatus.CONFLICT, "За эту сессию награда уже начислена.")
+                    try:
+                        started_at = datetime.datetime.fromisoformat(str(session["created_at"]).replace("Z", "+00:00"))
+                        if started_at.tzinfo is None:
+                            started_at = started_at.replace(tzinfo=datetime.timezone.utc)
+                    except (TypeError, ValueError):
+                        raise APIError(HTTPStatus.CONFLICT, "Не удалось проверить время начала сессии.")
+                    elapsed = (datetime.datetime.now(datetime.timezone.utc) - started_at).total_seconds()
+                    if elapsed < 10800:
+                        remaining = max(1, int(10800 - elapsed))
+                        raise APIError(HTTPStatus.CONFLICT, "Трёхчасовая сессия ещё не завершена. Осталось примерно " + str(remaining // 60) + " мин.")
+                    character = db.execute("SELECT * FROM game_characters WHERE game_id = ? AND user_id = ?", (game_id, session["user_id"])).fetchone()
                     if character is None:
                         raise APIError(HTTPStatus.NOT_FOUND, "Герой участника не найден.")
-                    new_xp = int(character["xp"]) + xp_awarded
-                    db.execute(
-                        "UPDATE game_characters SET xp = ?, level = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-                        (new_xp, calculate_character_level(new_xp), character["id"]),
-                    )
-                    db.execute(
-                        "INSERT INTO xp_history (game_id, user_id, amount, reason, created_at) VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-                        (game_id, target_user_id, xp_awarded, title),
-                    )
+                    new_xp = int(character["xp"]) + 100
+                    completed_at = utc_timestamp()
+                    db.execute("UPDATE game_characters SET xp = ?, level = ?, updated_at = ? WHERE id = ?", (new_xp, calculate_character_level(new_xp), completed_at, character["id"]))
+                    db.execute("INSERT INTO xp_history (game_id, user_id, amount, reason, created_at) VALUES (?, ?, 100, ?, ?)", (game_id, session["user_id"], session["title"], completed_at))
+                    db.execute("UPDATE game_sessions SET xp_awarded = 100, notes = ?, created_at = created_at WHERE id = ?", (session["notes"], session_id))
+                    updated = db.execute("SELECT * FROM game_sessions WHERE id = ?", (session_id,)).fetchone()
+                    return {"session": {"id": updated["id"], "game_id": updated["game_id"], "user_id": updated["user_id"], "title": updated["title"], "xp_awarded": updated["xp_awarded"], "notes": updated["notes"], "created_at": updated["created_at"]}}, HTTPStatus.OK, []
+                title = self.valid_text(payload.get("title") or "Трёхчасовая сессия", "Название сессии", 1, 120)
+                target_user_id = payload.get("user_id")
+                if target_user_id is None:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Укажи участника с персонажем.")
+                try:
+                    target_user_id = int(target_user_id)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Некорректный участник.")
+                participant = db.execute("SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?", (game_id, target_user_id)).fetchone()
+                character = db.execute("SELECT 1 FROM game_characters WHERE game_id = ? AND user_id = ?", (game_id, target_user_id)).fetchone()
+                if participant is None or character is None:
+                    raise APIError(HTTPStatus.NOT_FOUND, "Участник с персонажем не найден.")
+                active = db.execute("SELECT 1 FROM game_sessions WHERE game_id = ? AND user_id = ? AND xp_awarded = 0", (game_id, target_user_id)).fetchone()
+                if active:
+                    raise APIError(HTTPStatus.CONFLICT, "У этого героя уже идёт сессия.")
+                note = self.valid_text(payload.get("notes", ""), "Заметки", 0, 500)
+                cursor = db.execute(
+                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, 0, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+                    (game_id, user["id"], target_user_id, title, note),
+                )
+                session_id = cursor.lastrowid
                 session = db.execute("SELECT * FROM game_sessions WHERE id = ?", (session_id,)).fetchone()
-                return {"session": {
-                    "id": session["id"],
-                    "game_id": session["game_id"],
-                    "user_id": session["user_id"],
-                    "title": session["title"],
-                    "xp_awarded": session["xp_awarded"],
-                    "notes": session["notes"],
-                    "created_at": session["created_at"],
-                }}, HTTPStatus.CREATED, []
+                return {"session": {"id": session["id"], "game_id": session["game_id"], "user_id": session["user_id"], "title": session["title"], "xp_awarded": session["xp_awarded"], "notes": session["notes"], "created_at": session["created_at"]}}, HTTPStatus.CREATED, []
             if action == "xp":
                 if game["owner_id"] != user["id"]:
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может выдавать XP.")
