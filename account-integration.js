@@ -1126,6 +1126,18 @@
 
   document.addEventListener("submit", async event => {
     const form = event.target;
+    if (form.id === "photo-page-form") {
+      event.preventDefault();
+      if (!currentUser) { openAuth("login"); toast("Войдите, чтобы публиковать фотографии."); return; }
+      const data=new FormData(form), input=$("#photoPageFile"), image=input?.dataset.data||"";
+      if(!image){toast("Выберите фотографию.");return;}
+      if(image.length>560000){toast("Фотография должна быть до 400 КБ.");return;}
+      try {
+        await biblioApi("/api/photographers/photos",{method:"POST",body:jsonBody({title:String(data.get("title")||"").trim(),description:String(data.get("description")||""),category:String(data.get("category")||"Другое"),tags:[],image_data:image})});
+        await loadAccountData(); S.view="photos"; render(); toast("Фотография опубликована в фотоленте.");
+      } catch(error) { toast(error.message||"Не удалось опубликовать фотографию."); }
+      return;
+    }
     if (form.id === "biblio-auth-form") {
       event.preventDefault();
       const data = new FormData(form);
@@ -1235,6 +1247,16 @@
   }, true);
 
   document.addEventListener("change", event => {
+    if (event.target && event.target.id === "photoPageFile") {
+      const input=event.target, file=input.files && input.files[0], preview=$("#photo-page-preview");
+      if(!file)return;
+      if(!["image/jpeg","image/png","image/webp"].includes(file.type)){input.value="";delete input.dataset.data;toast("Поддерживаются JPG, PNG и WebP.");return;}
+      if(file.size>410000){input.value="";delete input.dataset.data;toast("Фотография должна быть до 400 КБ.");return;}
+      const reader=new FileReader();
+      reader.onload=()=>{input.dataset.data=reader.result;if(preview){preview.replaceChildren();const image=document.createElement("img");image.src=reader.result;image.alt="Предпросмотр фотографии";image.style.maxWidth="100%";image.style.maxHeight="320px";image.style.objectFit="contain";image.style.borderRadius="12px";preview.append(image);}};
+      reader.readAsDataURL(file);
+      return;
+    }
     if (event.target.id === "photoFile") {
       const file = event.target.files?.[0];
       if (file && file.size > 410000) {
@@ -1313,6 +1335,7 @@
     if (messagePeer) { loadMessageThread(messagePeer.getAttribute("data-message-peer")); return; }
     if (event.target.closest("[data-message-open]")) { const peer = $("#biblio-message-peer"); loadMessageThread(peer ? peer.value : ""); return; }
     if (event.target.closest('[data-go="messages"]')) setTimeout(loadMessageConversations, 0);
+    if (event.target.closest("[data-photo-upload-page]")) { S.view="photo-upload"; render(); return; }
     if (event.target.closest('[data-go="authors"]')) setTimeout(loadCommunityUsers, 0);
     if (event.target.closest('[data-go="club"]')) setTimeout(loadCommunityFeed, 0);
     if (event.target.closest("[data-community-feed-refresh]")) { loadCommunityFeed(); return; }
