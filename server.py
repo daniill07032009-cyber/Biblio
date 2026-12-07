@@ -176,6 +176,7 @@ def initialize_db():
         db.users.create_index([("id", ASCENDING)], unique=True)
         db.users.create_index([("email", ASCENDING)], unique=True)
         db.auth_attempts.create_index([("email", ASCENDING), ("created_at", ASCENDING)])
+        db.auth_attempts.create_index("created_at", expireAfterSeconds=86400)
         db.follows.create_index([("follower_id", ASCENDING), ("followed_id", ASCENDING)], unique=True)
         db.follows.create_index([("followed_id", ASCENDING), ("created_at", DESCENDING)])
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
@@ -2752,11 +2753,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
-            cutoff = int(time.time()) - 900
-            db.auth_attempts.delete_many({"created_at": {"$lt": cutoff}})
+            cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=15)
             if db.auth_attempts.count_documents({"email": email, "created_at": {"$gte": cutoff}}) >= 10:
                 raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток входа. Попробуйте через 15 минут.")
-            db.auth_attempts.insert_one({"email": email, "created_at": int(time.time())})
+            db.auth_attempts.insert_one({"email": email, "created_at": datetime.datetime.now(datetime.timezone.utc)})
             user = db.users.find_one({"email": email})
             if user is None or not verify_password(password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
