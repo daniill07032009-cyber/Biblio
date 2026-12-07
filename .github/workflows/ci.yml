@@ -47,12 +47,14 @@ jobs:
           python - <<'PY'
           import re, pathlib, subprocess, tempfile
           html = pathlib.Path('index.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?![^>]*type=[\"\'](?:application/json|application/ld\\+json))[^^>]*>(.*?)</script>', html, re.I | re.S)
-          for index, source in enumerate(scripts):
+          for index, match in enumerate(re.finditer(r'<script\b([^>]*)>(.*?)</script>', html, re.I | re.S)):
+              attrs, source = match.groups()
+              if re.search(r'type=["\'](?:application/json|application/ld\+json)', attrs, re.I):
+                  continue
               path = pathlib.Path(tempfile.gettempdir()) / f'biblio-inline-{index}.js'
               path.write_text(source, encoding='utf-8')
               subprocess.run(['node', '--check', str(path)], check=True)
-          PY
+          PYY
 
       - name: Build Docker image
         run: docker build --tag biblio:ci .
