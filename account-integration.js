@@ -450,7 +450,7 @@
       const data=await biblioApi("/api/my/books");
       const book=(data.books||[]).find(item=>Number(item.id)===id);
       if(!book) throw new Error("Черновик или книга не найдены.");
-      openComposer("book");
+      originalOpenComposer("book");
       const form=$("#publishForm");
       if(!form) return;
       form.dataset.bookId=String(id); form.dataset.bookStatus=book.status||"draft"; form.dataset.existingCover=book.cover_url||"";
