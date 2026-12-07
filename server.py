@@ -2562,12 +2562,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 if not isinstance(content, str) or not 5 <= len(content.strip()) <= 1500:
                     raise APIError(HTTPStatus.BAD_REQUEST, "Отзыв должен содержать от 5 до 1500 символов.")
                 now = utc_timestamp()
-                db.book_reviews.update_one(
+                review_result = db.book_reviews.update_one(
                     {"book_id": book_id, "user_id": user["id"]},
                     {"$set": {"content": content.strip(), "updated_at": now},
                      "$setOnInsert": {"id": f"{book_id}:{user['id']}", "book_id": book_id, "user_id": user["id"], "created_at": now}},
                     upsert=True,
                 )
+                if review_result.upserted_id is not None:
+                    db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": book["owner_id"], "actor_id": user["id"], "type": "new_book_review", "target_id": book_id, "created_at": now, "read_at": None})
                 return {"ok": True, "content": content.strip()}, HTTPStatus.OK, []
             if method == "DELETE":
                 user = self.current_user_mongo(db, required=True)
@@ -2589,14 +2591,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             rating = self.read_json().get("rating")
             if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Оценка должна быть от 1 до 5.")
-            db.book_ratings.update_one(
+            rating_time = utc_timestamp()
+            rating_result = db.book_ratings.update_one(
                 {"book_id": book_id, "user_id": user["id"]},
                 {
-                    "$set": {"rating": rating, "created_at": utc_timestamp()},
+                    "$set": {"rating": rating, "created_at": rating_time},
                     "$setOnInsert": {"book_id": book_id, "user_id": user["id"]},
                 },
                 upsert=True,
             )
+            if rating_result.upserted_id is not None:
+                db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": book["owner_id"], "actor_id": user["id"], "type": "new_book_rating", "target_id": book_id, "created_at": rating_time, "read_at": None})
             rating_summary = next(
                 db.book_ratings.aggregate(
                     [
