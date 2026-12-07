@@ -825,7 +825,8 @@
       items.forEach(item => {
         const card = document.createElement("article"); card.className = "card"; card.style.cursor = "default"; card.style.padding = "14px";
         const actor = item.actor && item.actor.display_name ? item.actor.display_name : "Пользователь";
-        const title = document.createElement("strong"); title.textContent = item.type === "new_follower" ? actor + " подписался на вас." : item.type === "new_message" ? actor + " отправил вам сообщение." : actor + " · новое уведомление"; card.append(title);
+        const notificationText = {new_follower:"подписался на вас.",new_message:"отправил вам сообщение.",new_photo_like:"поставил отметку «Нравится» вашей фотографии.",new_photo_comment:"оставил комментарий к вашей фотографии.",new_book_review:"оставил отзыв на вашу книгу.",new_book_rating:"оценил вашу книгу."};
+        const title = document.createElement("strong"); title.textContent = actor + " " + (notificationText[item.type] || "· новое уведомление"); card.append(title);
         const date = document.createElement("div"); date.className = "mu"; date.style.marginTop = "6px"; date.textContent = item.created_at ? new Date(item.created_at).toLocaleString("ru-RU") : ""; card.append(date);
         if (!item.read_at) card.style.borderLeft = "3px solid var(--ac)";
         list.append(card);
