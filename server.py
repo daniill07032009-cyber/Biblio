@@ -2204,9 +2204,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ]
             if not followed_ids:
                 return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
-            selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
-            total = db.books.count_documents(selector)
-            books = list(db.books.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            book_selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
+            photo_selector = {"user_id": {"$in": followed_ids}, "status": "published"}
+            total = db.books.count_documents(book_selector) + db.photographer_photos.count_documents(photo_selector)
+            fetch_count = limit + offset
+            books = list(db.books.find(book_selector).sort("created_at", DESCENDING).limit(fetch_count))
+            photos = list(db.photographer_photos.find(photo_selector, {"image_data": 0}).sort("created_at", DESCENDING).limit(fetch_count))
             authors = {
                 person["id"]: person
                 for person in db.users.find({"id": {"$in": followed_ids}})
@@ -2233,6 +2236,27 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "avatar_url": author.get("avatar_url", ""),
                     },
                 })
+            for photo in photos:
+                author = authors.get(photo["user_id"])
+                if not author:
+                    continue
+                items.append({
+                    "type": "photo_published",
+                    "created_at": photo.get("created_at", ""),
+                    "photo": {
+                        "id": photo["id"],
+                        "title": photo.get("title", "Фотография"),
+                        "description": photo.get("description", ""),
+                        "category": photo.get("category", "Другое"),
+                    },
+                    "user": {
+                        "id": author["id"],
+                        "display_name": author["display_name"],
+                        "avatar_url": author.get("avatar_url", ""),
+                    },
+                })
+            items.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+            items = items[offset:offset + limit]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
         if method == "POST" and path == "/api/notifications/read":
