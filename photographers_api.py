@@ -238,6 +238,10 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             found=db.execute("SELECT 1 FROM photographer_follows WHERE user_id=? AND target_user_id=?",(u["id"],target)).fetchone()
             if found: db.execute("DELETE FROM photographer_follows WHERE user_id=? AND target_user_id=?",(u["id"],target)); active=False
             else: db.execute("INSERT INTO photographer_follows(user_id,target_user_id,created_at) VALUES(?,?,?)",(u["id"],target,now())); active=True
+        if active:
+            created=now()
+            if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":target,"actor_id":u["id"],"type":"new_follower","target_id":u["id"],"created_at":created,"read_at":None})
+            else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(target,u["id"],"new_follower",u["id"],created))
         return {"is_following":active},HTTPStatus.OK,[]
     m=re.fullmatch(root+r"/photos/(\d+)/(like|favorite|comments)",path)
     if m:
