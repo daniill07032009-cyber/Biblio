@@ -320,6 +320,10 @@
     S.xp = 0; S.chr = null; S.rooms = []; S.gs = {}; S.bn = null; S.cb = null; S.cw = 0; S.sel = null;
     S.publishedBooks = [];
     await loadPublicContent();
+    communityFeedItems = [];
+    await loadCommunityUsers();
+    installCommunityFeedView();
+    updateNotificationBadge(0);
     render();
     toast("Вы вышли из аккаунта");
   }
