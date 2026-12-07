@@ -272,13 +272,22 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             else:items=[dict(x) for x in db.execute("SELECT c.*,u.display_name,u.avatar_url FROM photographer_comments c JOIN users u ON u.id=c.user_id WHERE photo_id=? ORDER BY created_at LIMIT 100",(pid,)).fetchall()]
             return {"comments":items},HTTPStatus.OK,[]
         if action=="comments" and method=="POST":
-            body=clean(h.read_json().get("body"),"Комментарий",1000,True); t=now(); cid=next_id(db,"photographer_comments") if mongo else None
-            if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
-            else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
-            if int(p["user_id"]) != int(u["id"]):
-                if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":p["user_id"],"actor_id":u["id"],"type":"new_photo_comment","target_id":pid,"created_at":t,"read_at":None})
-                else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(p["user_id"],u["id"],"new_photo_comment",pid,t))
-            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
+            payload=h.read_json()
+            body=clean(payload.get("body"),"Комментарий",1000,True)
+            parent_id=payload.get("parent_id")
+            if parent_id is not None:
+                try: parent_id=int(parent_id)
+                except (TypeError,ValueError): raise error(HTTPStatus.BAD_REQUEST,"Некорректный родительский комментарий.")
+                parent=one("photographer_comments",{"id":parent_id,"photo_id":pid},"SELECT * FROM photographer_comments WHERE id=? AND photo_id=?",(parent_id,pid))
+                if not parent: raise error(HTTPStatus.NOT_FOUND,"Комментарий для ответа не найден.")
+            t=now(); cid=next_id(db,"photographer_comments") if mongo else None
+            if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"parent_id":parent_id,"created_at":t})
+            else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at,parent_id) VALUES(?,?,?,?,?)",(pid,u["id"],body,t,parent_id)).lastrowid
+            notify_user=parent["user_id"] if parent_id is not None else p["user_id"]
+            if int(notify_user) != int(u["id"]):
+                if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":notify_user,"actor_id":u["id"],"type":"new_photo_comment","target_id":pid,"created_at":t,"read_at":None})
+                else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(notify_user,u["id"],"new_photo_comment",pid,t))
+            return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"parent_id":parent_id,"created_at":t}},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)/album",path)
     if m and method=="POST":
         u=auth(); pid=int(m.group(1)); d=h.read_json(); aid=d.get("album_id")
