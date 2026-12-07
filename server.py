@@ -171,6 +171,8 @@ def initialize_db():
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.direct_messages.create_index([("conversation_id", ASCENDING), ("created_at", DESCENDING)])
+        db.direct_messages.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
         db.user_achievements.create_index([("user_id", ASCENDING), ("achievement_id", ASCENDING)], unique=True)
         db.platform_user_state.create_index([("user_id", ASCENDING)], unique=True)
         db.user_activity_days.create_index([("user_id", ASCENDING), ("activity_date", ASCENDING)], unique=True)
@@ -271,6 +273,17 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
+            CREATE TABLE IF NOT EXISTS direct_messages (
+                id INTEGER PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                read_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS direct_messages_conversation_idx ON direct_messages(conversation_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx ON direct_messages(recipient_id, read_at);
             CREATE TABLE IF NOT EXISTS user_achievements (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, achievement_id INTEGER NOT NULL, unlocked_at TEXT NOT NULL, PRIMARY KEY (user_id, achievement_id));
             CREATE TABLE IF NOT EXISTS user_activity_days (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, activity_date TEXT NOT NULL, PRIMARY KEY (user_id, activity_date));
             CREATE TABLE IF NOT EXISTS pending_email_verifications (
@@ -2260,6 +2273,56 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         },
                     })
             return {"notifications": notifications, "total": total, "unread": unread, "limit": limit, "offset": offset}, HTTPStatus.OK, []
+
+        message_match = re.fullmatch(r"/api/messages(?:/(\\d+))?", path)
+        if message_match:
+            viewer = self.current_user_mongo(db, required=True)
+            peer_raw = message_match.group(1)
+            if method == "GET" and peer_raw is None:
+                recent = list(db.direct_messages.find({"$or":[{"sender_id":viewer["id"]},{"recipient_id":viewer["id"]}] }).sort("created_at", DESCENDING).limit(300))
+                latest = {}
+                for item in recent:
+                    peer_id = item["recipient_id"] if item["sender_id"] == viewer["id"] else item["sender_id"]
+                    if peer_id not in latest: latest[peer_id] = item
+                peers = list(db.users.find({"id":{"$in":list(latest.keys())}}, {"id":1,"display_name":1,"avatar_url":1})) if latest else []
+                peer_map = {person["id"]:person for person in peers}
+                conversations = []
+                for peer_id, item in latest.items():
+                    person = peer_map.get(peer_id)
+                    if not person: continue
+                    conversations.append({"user":{"id":peer_id,"display_name":person.get("display_name",""),"avatar_url":person.get("avatar_url","")},"last_message":{"content":item["content"],"created_at":item["created_at"],"sender_id":item["sender_id"]},"unread":db.direct_messages.count_documents({"sender_id":peer_id,"recipient_id":viewer["id"],"read_at":None})})
+                conversations.sort(key=lambda item:item["last_message"]["created_at"], reverse=True)
+                return {"conversations":conversations[:50]}, HTTPStatus.OK, []
+            if peer_raw is None:
+                raise APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Метод не поддерживается.")
+            peer_id = int(peer_raw)
+            if peer_id == viewer["id"]:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя отправлять сообщения самому себе.")
+            peer = db.users.find_one({"id":peer_id}, {"id":1,"display_name":1,"avatar_url":1})
+            if peer is None:
+                raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            conversation_id = str(min(viewer["id"],peer_id)) + ":" + str(max(viewer["id"],peer_id))
+            if method == "POST":
+                payload = self.read_json()
+                content = str(payload.get("content","")).strip()
+                if not content: raise APIError(HTTPStatus.BAD_REQUEST, "Сообщение не может быть пустым.")
+                if len(content) > 4000: raise APIError(HTTPStatus.BAD_REQUEST, "Сообщение слишком длинное (максимум 4000 символов).")
+                now = utc_timestamp()
+                item = {"id":next_mongo_id(db,"direct_messages"),"conversation_id":conversation_id,"sender_id":viewer["id"],"recipient_id":peer_id,"content":content,"created_at":now,"read_at":None}
+                db.direct_messages.insert_one(item)
+                db.notifications.insert_one({"id":next_mongo_id(db,"notifications"),"recipient_id":peer_id,"actor_id":viewer["id"],"type":"new_message","target_id":item["id"],"created_at":now,"read_at":None})
+                return {"message":{"id":item["id"],"sender_id":item["sender_id"],"recipient_id":item["recipient_id"],"content":item["content"],"created_at":item["created_at"],"read_at":None}}, HTTPStatus.CREATED, []
+            if method == "GET":
+                try:
+                    limit = min(100,max(1,int((query.get("limit") or ["50"])[0])))
+                    offset = max(0,int((query.get("offset") or ["0"])[0]))
+                except (TypeError,ValueError): raise APIError(HTTPStatus.BAD_REQUEST,"Некорректные параметры сообщений.")
+                db.direct_messages.update_many({"conversation_id":conversation_id,"recipient_id":viewer["id"],"read_at":None},{"$set":{"read_at":utc_timestamp()}})
+                total = db.direct_messages.count_documents({"conversation_id":conversation_id})
+                items = list(db.direct_messages.find({"conversation_id":conversation_id}).sort("created_at",ASCENDING).skip(offset).limit(limit))
+                messages = [{"id":item["id"],"sender_id":item["sender_id"],"recipient_id":item["recipient_id"],"content":item["content"],"created_at":item["created_at"],"read_at":item.get("read_at"),"is_mine":item["sender_id"]==viewer["id"]} for item in items]
+                return {"peer":{"id":peer_id,"display_name":peer.get("display_name",""),"avatar_url":peer.get("avatar_url","")},"messages":messages,"total":total,"limit":limit,"offset":offset}, HTTPStatus.OK, []
+            raise APIError(HTTPStatus.METHOD_NOT_ALLOWED,"Метод не поддерживается.")
 
         if method == "GET" and path == "/api/reading/stats":
             user = self.current_user_mongo(db, required=True)
