@@ -702,7 +702,7 @@
       else {
         const table = document.createElement("table"); table.style.width = "100%"; table.style.borderCollapse = "collapse";
         const head = document.createElement("tr");
-        ["Пользователь", "Дата регистрации", "ID"].forEach(label => { const th = document.createElement("th"); th.textContent = label; th.style.textAlign = "left"; th.style.padding = "10px"; head.append(th); });
+        ["Пользователь", "Дата регистрации", "ID", "Действия"].forEach(label => { const th = document.createElement("th"); th.textContent = label; th.style.textAlign = "left"; th.style.padding = "10px"; head.append(th); });
         const thead = document.createElement("thead"); thead.append(head); table.append(thead);
         const tbody = document.createElement("tbody");
         users.forEach(user => {
@@ -713,7 +713,12 @@
           identity.append(name, email);
           const created = document.createElement("td"); created.style.padding = "10px"; created.textContent = user.created_at ? new Date(user.created_at).toLocaleDateString("ru-RU") : "—";
           const id = document.createElement("td"); id.style.padding = "10px"; id.textContent = "#" + Number(user.id);
-          row.append(identity, created, id); tbody.append(row);
+          const actions = document.createElement("td"); actions.style.padding = "10px";
+          const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn o"; remove.textContent = "Удалить";
+          remove.setAttribute("data-admin-delete-type", "users"); remove.setAttribute("data-admin-delete-id", String(user.id));
+          if (String(user.email || "").trim().toLowerCase() === "daniill07032009@gmail.com") { remove.disabled = true; remove.title = "Нельзя удалить аккаунт владельца"; }
+          actions.append(remove);
+          row.append(identity, created, id, actions); tbody.append(row);
         });
         table.append(tbody); list.replaceChildren(table);
       }
@@ -752,6 +757,14 @@
         row.append(adminText("strong", type + " · " + (item.title || "Без названия")));
         row.append(adminText("div", item.subtitle || ""));
         row.append(adminText("small", "ID #" + Number(item.id) + (item.status ? " · " + item.status : ""), "mu"));
+        if (["user","book","photo"].includes(item.type)) {
+          const actions = document.createElement("div"); actions.className = "row"; actions.style.gap = "8px"; actions.style.marginTop = "8px";
+          const remove = adminText("button", item.type === "user" ? "Удалить аккаунт" : item.type === "book" ? "Удалить книгу" : "Удалить фото", "btn o");
+          remove.type = "button"; remove.setAttribute("data-admin-delete-type", item.type === "user" ? "users" : item.type === "book" ? "books" : "photos");
+          remove.setAttribute("data-admin-delete-id", String(item.id));
+          if (item.type === "user" && String(item.subtitle || "").trim().toLowerCase() === "daniill07032009@gmail.com") { remove.disabled = true; remove.title = "Нельзя удалить аккаунт владельца"; }
+          actions.append(remove); row.append(actions);
+        }
         list.append(row);
       });
       target.replaceChildren(list);
@@ -809,6 +822,20 @@
     } catch(error) { target.textContent = error.message || "Не удалось загрузить жалобы."; }
   }
 
+  async function deleteAdminItem(kind, rawId) {
+    const id = Number(rawId);
+    if (!S.admin || !Number.isSafeInteger(id) || id <= 0 || !["users","books","photos"].includes(kind)) return;
+    const labels = {users:"аккаунт пользователя вместе с его опубликованными книгами и фотографиями",books:"книгу",photos:"фотографию"};
+    if (!confirm("Удалить " + labels[kind] + " #" + id + "? Это действие нельзя отменить.")) return;
+    try {
+      await biblioApi("/api/admin/" + kind + "/" + id, {method:"DELETE"});
+      toast("Объект удалён.");
+      if (kind === "users") await loadAdminUsers(adminUsersOffset);
+      if ($("#admin-search-query") && $("#admin-search-query").value.trim().length >= 2) await loadAdminSearch($("#admin-search-query").value);
+      await loadAdminTopUsers();
+      await loadAdminReports();
+    } catch(error) { toast(error.message || "Не удалось удалить объект."); }
+  }
   async function updateAdminReport(reportId, status) {
     try {
       await biblioApi("/api/admin/reports/" + encodeURIComponent(reportId), {method:"PATCH",body:JSON.stringify({status})});
@@ -818,6 +845,10 @@
   }
 
   function loadAdminDashboard() { loadAdminUsers(0); loadAdminTopUsers(); loadAdminReports(); }
+
+  document.addEventListener("change", event => {
+    if (event.target && event.target.id === "admin-top-sort") loadAdminTopUsers();
+  });
 
   document.addEventListener("submit", event => {
     if (!event.target || event.target.id !== "admin-search-form") return;
@@ -996,6 +1027,8 @@
   document.addEventListener("click", event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    const deleteButton = event.target.closest("[data-admin-delete-type]");
+    if (deleteButton) { deleteAdminItem(deleteButton.getAttribute("data-admin-delete-type"), deleteButton.getAttribute("data-admin-delete-id")); return; }
     if (event.target.closest("[data-admin-reports-refresh]")) { loadAdminReports(); return; }
     const reportButton = event.target.closest("[data-admin-report-status]");
     if (reportButton) { updateAdminReport(reportButton.getAttribute("data-admin-report-id"), reportButton.getAttribute("data-admin-report-status")); return; }
