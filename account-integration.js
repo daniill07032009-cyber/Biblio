@@ -721,16 +721,18 @@
         users.forEach(user => {
           const row = document.createElement("tr");
           const identity = document.createElement("td"); identity.style.padding = "10px";
+          const avatar = document.createElement("button"); avatar.type = "button"; avatar.className = "ava"; avatar.style.width = "38px"; avatar.style.height = "38px"; avatar.style.margin = "0 0 7px"; avatar.textContent = String(user.display_name || "U").slice(0,1).toUpperCase(); avatar.setAttribute("data-admin-user-profile", String(user.id)); avatar.setAttribute("aria-label", "Открыть профиль пользователя");
           const name = document.createElement("strong"); name.textContent = user.display_name || "Без имени";
           const email = document.createElement("div"); email.className = "mu"; email.textContent = user.email || "Почта не указана";
-          identity.append(name, email);
+          identity.append(avatar, document.createElement("br"), name, email);
           const created = document.createElement("td"); created.style.padding = "10px"; created.textContent = user.created_at ? new Date(user.created_at).toLocaleDateString("ru-RU") : "—";
           const id = document.createElement("td"); id.style.padding = "10px"; id.textContent = "#" + Number(user.id);
           const actions = document.createElement("td"); actions.style.padding = "10px";
           const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn o"; remove.textContent = "Удалить";
           remove.setAttribute("data-admin-delete-type", "users"); remove.setAttribute("data-admin-delete-id", String(user.id));
           if (String(user.email || "").trim().toLowerCase() === "daniill07032009@gmail.com") { remove.disabled = true; remove.title = "Нельзя удалить аккаунт владельца"; }
-          actions.append(remove);
+          const profile = document.createElement("button"); profile.type = "button"; profile.className = "btn o"; profile.textContent = "Профиль"; profile.style.marginRight = "6px"; profile.setAttribute("data-admin-user-profile", String(user.id));
+          actions.append(profile, remove);
           row.append(identity, created, id, actions); tbody.append(row);
         });
         table.append(tbody); list.replaceChildren(table);
@@ -864,6 +866,24 @@
     try { await biblioApi("/api/notifications/read", {method:"POST"}); updateNotificationBadge(0); await loadNotifications(); toast("Уведомления отмечены прочитанными."); }
     catch (error) { toast(error.message || "Не удалось обновить уведомления."); }
   }
+  async function loadAdminUserDetail(rawId) {
+    const target=$("#admin-user-detail"), id=Number(rawId);
+    if(!target||!S.admin||!Number.isSafeInteger(id)||id<=0)return;
+    target.textContent="Загружаем профиль…";
+    try {
+      const data=await biblioApi("/api/users/"+id); const user=data.user;
+      if(!user) { target.textContent="Профиль не найден."; return; }
+      const card=document.createElement("section"); card.className="card"; card.style.cursor="default";
+      const title=adminText("h3",user.display_name||"Участник"); card.append(title);
+      if(user.avatar_url){const image=document.createElement("img");image.src=user.avatar_url;image.alt="";image.style.width="72px";image.style.height="72px";image.style.objectFit="cover";image.style.borderRadius="50%";card.append(image);}
+      card.append(adminText("p",user.bio||"Биография не указана."));
+      card.append(adminText("p","ID #"+user.id+" · Подписчики: "+Number(user.followers_count||0)+" · Подписки: "+Number(user.following_count||0)+" · Книги: "+Number(user.books_count||0)));
+      const books=user.books||[];
+      if(books.length){card.append(adminText("strong","Опубликованные книги"));const list=document.createElement("ul");books.forEach(book=>{const li=adminText("li",book.title||"Без названия");list.append(li);});card.append(list);}
+      target.replaceChildren(card);
+    } catch(error){target.textContent=error.message||"Не удалось загрузить профиль.";}
+  }
+
   function adminText(tag, value, className) {
     const node = document.createElement(tag);
     node.textContent = value == null ? "" : String(value);
@@ -890,6 +910,7 @@
         row.append(adminText("small", "ID #" + Number(item.id) + (item.status ? " · " + item.status : ""), "mu"));
         if (["user","book","photo"].includes(item.type)) {
           const actions = document.createElement("div"); actions.className = "row"; actions.style.gap = "8px"; actions.style.marginTop = "8px";
+          if (item.type === "user") { const profile=adminText("button","Открыть профиль","btn o"); profile.type="button"; profile.setAttribute("data-admin-user-profile",String(item.id)); actions.append(profile); }
           const remove = adminText("button", item.type === "user" ? "Удалить аккаунт" : item.type === "book" ? "Удалить книгу" : "Удалить фото", "btn o");
           remove.type = "button"; remove.setAttribute("data-admin-delete-type", item.type === "user" ? "users" : item.type === "book" ? "books" : "photos");
           remove.setAttribute("data-admin-delete-id", String(item.id));
@@ -1174,6 +1195,8 @@
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    const profileButton = event.target.closest("[data-admin-user-profile]");
+    if (profileButton) { loadAdminUserDetail(profileButton.getAttribute("data-admin-user-profile")); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
     if (deleteButton) { deleteAdminItem(deleteButton.getAttribute("data-admin-delete-type"), deleteButton.getAttribute("data-admin-delete-id")); return; }
     if (event.target.closest("[data-admin-reports-refresh]")) { loadAdminReports(); return; }
