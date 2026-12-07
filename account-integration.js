@@ -490,7 +490,13 @@
         save();
         const photo = S.photos.find(item => Number(item.user_id) === id);
         if (photo) photo.is_following = active;
-        openPhoto(followButton.getAttribute("data-photo-id") || (S.photos.find(item => Number(item.user_id) === id)?.id));
+        const photoId = followButton.getAttribute("data-photo-id");
+        if (photoId) openPhoto(photoId);
+        else {
+          communityUsers = communityUsers.map(user => Number(user.id) === id ? {...user, is_following: active, followers_count: Math.max(0, Number(user.followers_count || 0) + (active ? 1 : -1))} : user);
+          installCommunityAuthorsView();
+          if (S.view === "authors") render();
+        }
         toast(active ? "Вы подписались на автора." : "Подписка отменена.");
       } catch (error) {
         toast(error.message || "Не удалось изменить подписку.");
@@ -733,6 +739,15 @@
     } catch (error) { list.textContent = error.message || "Не удалось загрузить список аккаунтов."; if (count) count.textContent = "Нет доступа или ошибка загрузки"; }
   }
 
+  let communityUsers = [];
+  function installCommunityAuthorsView() {
+    if (typeof V === "undefined") return;
+    V.authors = () => `<h1>Авторы</h1><p class="sub">Знакомьтесь с участниками сообщества и подписывайтесь на них</p><div class="grid">${communityUsers.map(user => `<div class="card" style="cursor:default"><div class="row" style="align-items:center;gap:10px"><div class="ava">${user.avatar_url ? `<img src="${esc(user.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : esc((user.display_name||"U").slice(0,1).toUpperCase())}</div><div><b>${esc(user.display_name||"Участник")}</b><div class="mu">${Number(user.followers_count||0)} подписчиков</div></div></div><p class="mu">${esc(user.bio||"")}</p><div class="row"><button class="btn o" type="button" data-follow-user="${Number(user.id)}" data-following="${user.is_following?"true":"false"}" ${user.is_self?"disabled":""}>${user.is_self?"Это вы":user.is_following?"Вы подписаны":"Подписаться"}</button><button class="btn o" type="button" data-message-peer="${Number(user.id)}" ${user.is_self?"disabled":""}>Написать</button></div></div>`).join("") || `<p class="mu">Пока нет участников для отображения.</p>`}</div>`;
+  }
+  async function loadCommunityUsers() {
+    try { const data = await biblioApi("/api/users?limit=50"); communityUsers = data.users || []; installCommunityAuthorsView(); if (S.view === "authors") render(); }
+    catch (error) { console.warn("Community users:", error.message); }
+  }
   let activeMessagePeerId = null;
   async function loadMessageConversations() {
     const target = $("#biblio-message-conversations"); if (!target) return;
@@ -1017,6 +1032,7 @@
         });
         closeAll();
         await loadAccountData();
+        await loadCommunityUsers();
         await loadNotificationBadge();
         S.view = "create";
         render();
@@ -1122,6 +1138,7 @@
     if (messagePeer) { loadMessageThread(messagePeer.getAttribute("data-message-peer")); return; }
     if (event.target.closest("[data-message-open]")) { const peer = $("#biblio-message-peer"); loadMessageThread(peer ? peer.value : ""); return; }
     if (event.target.closest('[data-go="messages"]')) setTimeout(loadMessageConversations, 0);
+    if (event.target.closest('[data-go="authors"]')) setTimeout(loadCommunityUsers, 0);
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
@@ -1144,6 +1161,7 @@
         await loadAccountData();
       } else {
         await loadPublicContent();
+        await loadCommunityUsers();
         render();
       }
     } catch (error) {
