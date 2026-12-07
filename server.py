@@ -193,6 +193,7 @@ def initialize_db():
         db.games.create_index([("id", ASCENDING)], unique=True)
         db.games.create_index([("access", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.games.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
+        db.game_sessions.create_index([("game_id", ASCENDING), ("user_id", ASCENDING), ("xp_awarded", ASCENDING)])
         db.chess_rooms.create_index([("code", ASCENDING)], unique=True)
         db.chess_rooms.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
         db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
@@ -5101,7 +5102,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     completed_at = utc_timestamp()
                     db.execute("UPDATE game_characters SET xp = ?, level = ?, updated_at = ? WHERE id = ?", (new_xp, calculate_character_level(new_xp), completed_at, character["id"]))
                     db.execute("INSERT INTO xp_history (game_id, user_id, amount, reason, created_at) VALUES (?, ?, 100, ?, ?)", (game_id, session["user_id"], session["title"], completed_at))
-                    db.execute("UPDATE game_sessions SET xp_awarded = 100, notes = ?, created_at = created_at WHERE id = ?", (session["notes"], session_id))
+                    db.execute("UPDATE game_sessions SET xp_awarded = 100 WHERE id = ?", (session_id,))
                     updated = db.execute("SELECT * FROM game_sessions WHERE id = ?", (session_id,)).fetchone()
                     return {"session": {"id": updated["id"], "game_id": updated["game_id"], "user_id": updated["user_id"], "title": updated["title"], "xp_awarded": updated["xp_awarded"], "notes": updated["notes"], "created_at": updated["created_at"]}}, HTTPStatus.OK, []
                 title = self.valid_text(payload.get("title") or "Трёхчасовая сессия", "Название сессии", 1, 120)
