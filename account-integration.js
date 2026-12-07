@@ -77,6 +77,9 @@
       own: !!currentUser && Number(book.owner_id) === Number(currentUser.id),
       status: book.status || "published",
       page_count: book.page_count || 0,
+      rating: Number(book.rating || 0),
+      rating_count: Number(book.rating_count || 0),
+      user_rating: Number(book.user_rating || 0),
       cover: book.cover_url || ""
     };
   }
@@ -402,24 +405,69 @@
   };
 
   const originalOpenBook = openBook;
-  openBook = async function (id) {
-    const local = BOOKS.find(item => String(item.id) === String(id));
-    if (local && (!local.pages || !local.pages.length)) {
-      try {
-        const result = await biblioApi("/api/books/" + encodeURIComponent(id));
-        const detail = result.book || result;
-        const mapped = mapBook(detail);
-        const at = BOOKS.findIndex(item => String(item.id) === String(id));
-        if (at >= 0) BOOKS[at] = mapped;
-        if (mapped.own) {
-          const mine = S.publishedBooks.findIndex(item => String(item.id) === String(id));
-          if (mine >= 0) S.publishedBooks[mine] = mapped;
+  async function loadBookSocial(id) {
+    const book = BOOKS.find(item => String(item.id) === String(id));
+    const host = $("#mb");
+    if (!book || !host) return;
+    let reviews = [];
+    try {
+      const data = await biblioApi("/api/books/" + encodeURIComponent(id) + "/reviews");
+      reviews = data.reviews || [];
+      const section = document.createElement("section"); section.style.marginTop = "18px";
+      const title = document.createElement("h3"); title.textContent = "Оценки и отзывы"; section.append(title);
+      const rating = document.createElement("div"); rating.className = "row"; rating.style.alignItems = "center";
+      const summary = document.createElement("span"); summary.className = "mu"; summary.textContent = "Средняя оценка: " + Number(book.rating || 0).toFixed(1) + " / 5 · " + Number(book.rating_count || 0) + " оценок"; rating.append(summary);
+      if (currentUser && !book.own) {
+        for (let value=1; value<=5; value++) {
+          const star=document.createElement("button"); star.type="button"; star.className="btn sm o"; star.textContent=(value<=Number(book.user_rating||0)?"★":"☆")+" "+value; star.setAttribute("data-book-rating",String(value)); star.setAttribute("data-book-rating-id",String(id)); rating.append(star);
         }
-      } catch (error) {
-        toast(error.message);
       }
+      section.append(rating);
+      const list=document.createElement("div"); list.style.display="grid"; list.style.gap="8px"; list.style.marginTop="10px";
+      if (!reviews.length) list.append(adminText("p","Отзывов пока нет.","mu"));
+      reviews.forEach(review=>{
+        const card=document.createElement("article"); card.className="card"; card.style.padding="10px"; card.style.cursor="default";
+        card.append(adminText("strong",review.author?.display_name||"Читатель"));
+        card.append(adminText("p",review.content||""));
+        card.append(adminText("small",review.created_at?new Date(review.created_at).toLocaleString("ru-RU"):"","mu"));
+        if (currentUser && Number(review.author?.id)===Number(currentUser.id)) {
+          const remove=adminText("button","Удалить мой отзыв","btn sm o"); remove.type="button"; remove.setAttribute("data-book-review-delete",String(id)); card.append(remove);
+        }
+        list.append(card);
+      });
+      section.append(list);
+      if (currentUser && !book.own) {
+        const form=document.createElement("form"); form.id="book-review-form"; form.setAttribute("data-book-review-id",String(id)); form.style.marginTop="12px";
+        const textarea=document.createElement("textarea"); textarea.name="content"; textarea.rows=3; textarea.maxLength=1500; textarea.minLength=5; textarea.required=true; textarea.placeholder="Напишите отзыв (от 5 до 1500 символов)…";
+        const send=adminText("button","Опубликовать отзыв","btn"); send.type="submit";
+        form.append(textarea,send); section.append(form);
+      } else if (!currentUser) {
+        section.append(adminText("p","Войдите, чтобы оценить книгу и оставить отзыв.","mu"));
+      }
+      host.append(section);
+    } catch(error) {
+      const section=document.createElement("section"); section.style.marginTop="16px";
+      section.append(adminText("p","Отзывы временно недоступны: "+(error.message||"ошибка загрузки"),"mu")); host.append(section);
     }
-    return originalOpenBook(id);
+  }
+
+  openBook = async function (id) {
+    try {
+      const result = await biblioApi("/api/books/" + encodeURIComponent(id));
+      const detail = result.book || result;
+      const mapped = mapBook(detail);
+      const at = BOOKS.findIndex(item => String(item.id) === String(id));
+      if (at >= 0) BOOKS[at] = mapped;
+      if (mapped.own) {
+        const mine = S.publishedBooks.findIndex(item => String(item.id) === String(id));
+        if (mine >= 0) S.publishedBooks[mine] = mapped;
+      }
+    } catch (error) {
+      console.warn("Book details:", error.message);
+    }
+    const result = originalOpenBook(id);
+    await loadBookSocial(id);
+    return result;
   };
 
   const originalReadBook = readBook;
