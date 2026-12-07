@@ -136,6 +136,15 @@ def utc_timestamp():
         .replace("+00:00", "Z")
     )
 
+def dnd_session_elapsed_seconds(created_at, now=None):
+    started_at = datetime.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=datetime.timezone.utc)
+    current = now or datetime.datetime.now(datetime.timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=datetime.timezone.utc)
+    return (current - started_at).total_seconds()
+
 def calculate_account_age_days(created_at, today=None):
     if not created_at:
         return 0
@@ -3497,12 +3506,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     if int(session.get("xp_awarded", 0)) > 0:
                         raise APIError(HTTPStatus.CONFLICT, "За эту сессию награда уже начислена.")
                     try:
-                        started_at = datetime.datetime.fromisoformat(str(session.get("created_at", "")).replace("Z", "+00:00"))
-                        if started_at.tzinfo is None:
-                            started_at = started_at.replace(tzinfo=datetime.timezone.utc)
+                        elapsed = dnd_session_elapsed_seconds(session.get("created_at", ""))
                     except (TypeError, ValueError):
                         raise APIError(HTTPStatus.CONFLICT, "Не удалось проверить время начала сессии.")
-                    elapsed = (datetime.datetime.now(datetime.timezone.utc) - started_at).total_seconds()
                     if elapsed < 10800:
                         remaining = max(1, int(10800 - elapsed))
                         raise APIError(HTTPStatus.CONFLICT, "Трёхчасовая сессия ещё не завершена. Осталось примерно " + str(remaining // 60) + " мин.")
@@ -5088,12 +5094,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     if int(session["xp_awarded"]) > 0:
                         raise APIError(HTTPStatus.CONFLICT, "За эту сессию награда уже начислена.")
                     try:
-                        started_at = datetime.datetime.fromisoformat(str(session["created_at"]).replace("Z", "+00:00"))
-                        if started_at.tzinfo is None:
-                            started_at = started_at.replace(tzinfo=datetime.timezone.utc)
+                        elapsed = dnd_session_elapsed_seconds(session["created_at"])
                     except (TypeError, ValueError):
                         raise APIError(HTTPStatus.CONFLICT, "Не удалось проверить время начала сессии.")
-                    elapsed = (datetime.datetime.now(datetime.timezone.utc) - started_at).total_seconds()
                     if elapsed < 10800:
                         remaining = max(1, int(10800 - elapsed))
                         raise APIError(HTTPStatus.CONFLICT, "Трёхчасовая сессия ещё не завершена. Осталось примерно " + str(remaining // 60) + " мин.")
