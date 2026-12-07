@@ -853,6 +853,47 @@
     try { const data = await biblioApi("/api/users?limit=50"); communityUsers = data.users || []; installCommunityAuthorsView(); if (S.view === "authors") render(); }
     catch (error) { console.warn("Community users:", error.message); }
   }
+  async function loadReadingDashboard() {
+    const statsHost=$("#reading-stats"), recommendationsHost=$("#reading-recommendations");
+    if(!currentUser||!statsHost)return;
+    try {
+      const [statsResult,recommendationsResult]=await Promise.all([
+        biblioApi("/api/reading/stats"),
+        biblioApi("/api/reading/recommendations")
+      ]);
+      const stats=statsResult||{};
+      const values=[
+        ["В библиотеке",Number(stats.books_in_library||0)],
+        ["Прочитано",Number(stats.completed_books||0)],
+        ["В процессе",Number(stats.reading_books||0)],
+        ["В избранном",Number(stats.favorite_books||0)],
+        ["Глав прочитано",Number(stats.chapters_read||0)]
+      ];
+      const grid=document.createElement("div");grid.className="stats";
+      values.forEach(([label,value])=>{const card=document.createElement("div");card.className="stat";const number=document.createElement("b");number.textContent=String(value);card.append(number,document.createTextNode(label));grid.append(card);});
+      statsHost.replaceWith(grid);grid.id="reading-stats";
+      if(recommendationsHost){
+        const books=recommendationsResult.books||[];
+        const section=document.createElement("section");section.style.margin="18px 0";
+        section.append(adminText("h2","Рекомендации для вас"));
+        if(books.length){
+          const list=document.createElement("div");list.className="grid";
+          books.forEach(book=>{
+            const card=document.createElement("article");card.className="card";card.style.cursor="pointer";card.setAttribute("data-book",String(book.id));
+            card.append(adminText("strong",book.title||"Без названия"));
+            card.append(adminText("div",(book.author||"Автор Biblio")+" · "+(book.genre||"Другое"),"mu"));
+            if(Number(book.rating_count||0)>0)card.append(adminText("small","★ "+Number(book.rating||0).toFixed(1)+" · "+Number(book.rating_count)+" оценок","mu"));
+            list.append(card);
+          });
+          section.append(list);
+        } else section.append(adminText("p","Пока нет персональных рекомендаций. Сохраняйте книги и отмечайте прочитанное — подборка станет точнее.","mu"));
+        recommendationsHost.replaceChildren(section);
+      }
+    } catch(error) {
+      if(recommendationsHost)recommendationsHost.textContent=error.message||"Не удалось загрузить рекомендации.";
+    }
+  }
+
   let communityFeedItems = [];
   function installCommunityFeedView() {
     if (typeof V === "undefined") return;
@@ -1338,6 +1379,7 @@
     if (event.target.closest("[data-photo-upload-page]")) { S.view="photo-upload"; render(); return; }
     if (event.target.closest('[data-go="authors"]')) setTimeout(loadCommunityUsers, 0);
     if (event.target.closest('[data-go="club"]')) setTimeout(loadCommunityFeed, 0);
+    if (event.target.closest('[data-go="lib"]')) setTimeout(loadReadingDashboard, 0);
     if (event.target.closest("[data-community-feed-refresh]")) { loadCommunityFeed(); return; }
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
