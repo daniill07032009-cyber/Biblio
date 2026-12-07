@@ -152,7 +152,7 @@
             language: "Русский",
             tags: [],
             status: "published",
-            chapters: [{ title: "Глава 1", content }]
+            chapters
           })
         });
         completed.add(key);
@@ -1089,6 +1089,15 @@
       if (data.has("content")) {
         const content = String(data.get("content") || "").trim();
         if (content.length < 80) throw new Error("Добавьте текст книги (не менее 80 символов).");
+        const chunks = content.split(/\r?\n\s*(?=Глава\s+\d+\b)/i).map(part => part.trim()).filter(Boolean);
+        const chapters = chunks.map((part, index) => {
+          const lines = part.split(/\r?\n/);
+          const heading = lines[0].match(/^Глава\s+\d+\s*[:—-]?\s*(.*)$/i);
+          const chapterTitle = heading ? lines.shift().trim() : "Глава " + (index + 1);
+          const chapterContent = lines.join("\n").trim() || (heading ? "" : part);
+          return {title: chapterTitle, content: chapterContent};
+        }).filter(chapter => chapter.content.length > 0);
+        if (!chapters.length) throw new Error("Добавьте текст хотя бы одной главы.");
         const result = await biblioApi("/api/books", {
           method: "POST",
           body: jsonBody({
