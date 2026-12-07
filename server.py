@@ -194,6 +194,7 @@ def initialize_db():
         db.games.create_index([("access", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.games.create_index([("owner_id", ASCENDING), ("updated_at", DESCENDING), ("id", DESCENDING)])
         db.game_sessions.create_index([("game_id", ASCENDING), ("user_id", ASCENDING), ("xp_awarded", ASCENDING)])
+        db.game_sessions.create_index([("game_id", ASCENDING), ("user_id", ASCENDING)], unique=True, partialFilterExpression={"xp_awarded": 0})
         db.chess_rooms.create_index([("code", ASCENDING)], unique=True)
         db.chess_rooms.create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
         db.bunker_rooms.create_index([("code", ASCENDING)], unique=True)
@@ -483,6 +484,7 @@ def initialize_db():
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             );
+            CREATE UNIQUE INDEX IF NOT EXISTS game_sessions_active_unique ON game_sessions(game_id, user_id) WHERE xp_awarded = 0;
             CREATE TABLE IF NOT EXISTS xp_history (
                 id INTEGER PRIMARY KEY,
                 game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
