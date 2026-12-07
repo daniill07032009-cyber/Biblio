@@ -2350,7 +2350,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     limit = min(100,max(1,int((query.get("limit") or ["50"])[0])))
                     offset = max(0,int((query.get("offset") or ["0"])[0]))
                 except (TypeError,ValueError): raise APIError(HTTPStatus.BAD_REQUEST,"Некорректные параметры сообщений.")
-                db.direct_messages.update_many({"conversation_id":conversation_id,"recipient_id":viewer["id"],"read_at":None},{"$set":{"read_at":utc_timestamp()}})
+                read_time = utc_timestamp()
+                db.direct_messages.update_many({"conversation_id":conversation_id,"recipient_id":viewer["id"],"read_at":None},{"$set":{"read_at":read_time}})
+                db.notifications.update_many({"recipient_id":viewer["id"],"actor_id":peer_id,"type":"new_message","read_at":None},{"$set":{"read_at":read_time}})
                 total = db.direct_messages.count_documents({"conversation_id":conversation_id})
                 items = list(db.direct_messages.find({"conversation_id":conversation_id}).sort("created_at",ASCENDING).skip(offset).limit(limit))
                 messages = [{"id":item["id"],"sender_id":item["sender_id"],"recipient_id":item["recipient_id"],"content":item["content"],"created_at":item["created_at"],"read_at":item.get("read_at"),"is_mine":item["sender_id"]==viewer["id"]} for item in items]
