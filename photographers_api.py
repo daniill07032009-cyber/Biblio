@@ -256,6 +256,10 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 if found:db.execute("DELETE FROM "+table+" WHERE user_id=? AND photo_id=?",(u["id"],pid));active=False
                 else:db.execute("INSERT INTO "+table+"(user_id,photo_id,created_at) VALUES(?,?,?)",(u["id"],pid,now()));active=True
                 count=db.execute("SELECT COUNT(*) n FROM "+table+" WHERE photo_id=?",(pid,)).fetchone()["n"]
+            if active and action=="like" and int(p["user_id"]) != int(u["id"]):
+                created=now()
+                if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":p["user_id"],"actor_id":u["id"],"type":"new_photo_like","target_id":pid,"created_at":created,"read_at":None})
+                else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(p["user_id"],u["id"],"new_photo_like",pid,created))
             return {"active":active,"count":count},HTTPStatus.OK,[]
         if action=="comments" and method=="GET":
             if mongo:
@@ -267,6 +271,9 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             body=clean(h.read_json().get("body"),"Комментарий",1000,True); t=now(); cid=next_id(db,"photographer_comments") if mongo else None
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at) VALUES(?,?,?,?)",(pid,u["id"],body,t)).lastrowid
+            if int(p["user_id"]) != int(u["id"]):
+                if mongo: db.notifications.insert_one({"id":next_id(db,"notifications"),"recipient_id":p["user_id"],"actor_id":u["id"],"type":"new_photo_comment","target_id":pid,"created_at":t,"read_at":None})
+                else: db.execute("INSERT INTO notifications(recipient_id,actor_id,type,target_id,created_at) VALUES(?,?,?,?,?)",(p["user_id"],u["id"],"new_photo_comment",pid,t))
             return {"comment":{"id":cid,"photo_id":pid,"user_id":u["id"],"display_name":u["display_name"],"avatar_url":(u["avatar_url"] if "avatar_url" in u.keys() else ""),"body":body,"created_at":t}},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)/album",path)
     if m and method=="POST":
