@@ -748,6 +748,25 @@
     try { const data = await biblioApi("/api/users?limit=50"); communityUsers = data.users || []; installCommunityAuthorsView(); if (S.view === "authors") render(); }
     catch (error) { console.warn("Community users:", error.message); }
   }
+  let communityFeedItems = [];
+  function installCommunityFeedView() {
+    if (typeof V === "undefined") return;
+    V.club = () => {
+      if (!currentUser) return `<h1>Книжный клуб</h1><p class="sub">Лента публикаций авторов, на которых вы подписаны</p><div class="card" style="cursor:default"><p>Войдите в аккаунт, чтобы видеть ленту подписок.</p><button class="btn" data-auth-open="login">Войти</button></div>`;
+      const cards = communityFeedItems.map(item => {
+        const who = esc(item.user?.display_name || "Участник");
+        if (item.type === "book_published") return `<article class="card" data-book="${Number(item.book.id)}"><div class="mu">${who} опубликовал(а) книгу</div><h3>${esc(item.book.title || "Без названия")}</h3><p class="mu">${esc(item.book.genre || "")}</p><p>${esc(item.book.description || "")}</p><button class="btn o" type="button">Открыть книгу</button></article>`;
+        if (item.type === "photo_published") return `<article class="card" data-photo="${Number(item.photo.id)}"><div class="mu">${who} опубликовал(а) фотографию</div><h3>${esc(item.photo.title || "Фотография")}</h3><p class="mu">${esc(item.photo.category || "")}</p><p>${esc(item.photo.description || "")}</p><button class="btn o" type="button">Открыть фото</button></article>`;
+        return "";
+      }).join("");
+      return `<h1>Книжный клуб</h1><p class="sub">Публикации авторов, на которых вы подписаны</p><div class="row" style="justify-content:flex-end"><button class="btn o" type="button" data-community-feed-refresh>Обновить ленту</button></div><div class="grid" style="grid-template-columns:1fr">${cards || `<div class="card" style="cursor:default"><p>В ленте пока пусто.</p><p class="mu">Подпишитесь на авторов и фотографов — их новые книги и фотографии появятся здесь.</p><button class="btn o" data-go="authors">Найти авторов</button></div>`}</div>`;
+    };
+  }
+  async function loadCommunityFeed() {
+    if (!currentUser) { installCommunityFeedView(); if (S.view === "club") render(); return; }
+    try { const data = await biblioApi("/api/feed?limit=50"); communityFeedItems = data.items || []; installCommunityFeedView(); if (S.view === "club") render(); }
+    catch (error) { console.warn("Community feed:", error.message); }
+  }
   let activeMessagePeerId = null;
   async function loadMessageConversations() {
     const target = $("#biblio-message-conversations"); if (!target) return;
@@ -1034,6 +1053,7 @@
         closeAll();
         await loadAccountData();
         await loadCommunityUsers();
+        await loadCommunityFeed();
         await loadNotificationBadge();
         S.view = "create";
         render();
@@ -1142,6 +1162,8 @@
     if (event.target.closest("[data-message-open]")) { const peer = $("#biblio-message-peer"); loadMessageThread(peer ? peer.value : ""); return; }
     if (event.target.closest('[data-go="messages"]')) setTimeout(loadMessageConversations, 0);
     if (event.target.closest('[data-go="authors"]')) setTimeout(loadCommunityUsers, 0);
+    if (event.target.closest('[data-go="club"]')) setTimeout(loadCommunityFeed, 0);
+    if (event.target.closest("[data-community-feed-refresh]")) { loadCommunityFeed(); return; }
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
@@ -1166,6 +1188,7 @@
       } else {
         await loadPublicContent();
         await loadCommunityUsers();
+        installCommunityFeedView();
         render();
       }
     } catch (error) {
