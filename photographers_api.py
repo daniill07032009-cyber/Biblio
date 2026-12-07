@@ -280,6 +280,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
                 except (TypeError,ValueError): raise error(HTTPStatus.BAD_REQUEST,"Некорректный родительский комментарий.")
                 parent=one("photographer_comments",{"id":parent_id,"photo_id":pid},"SELECT * FROM photographer_comments WHERE id=? AND photo_id=?",(parent_id,pid))
                 if not parent: raise error(HTTPStatus.NOT_FOUND,"Комментарий для ответа не найден.")
+                parent_parent_id=parent.get("parent_id") if mongo else parent["parent_id"]
+                if parent_parent_id is not None: raise error(HTTPStatus.BAD_REQUEST,"Ответы доступны только к основным комментариям.")
             t=now(); cid=next_id(db,"photographer_comments") if mongo else None
             if mongo:db.photographer_comments.insert_one({"id":cid,"photo_id":pid,"user_id":u["id"],"body":body,"parent_id":parent_id,"created_at":t})
             else:cid=db.execute("INSERT INTO photographer_comments(photo_id,user_id,body,created_at,parent_id) VALUES(?,?,?,?,?)",(pid,u["id"],body,t,parent_id)).lastrowid
