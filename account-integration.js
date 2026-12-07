@@ -733,6 +733,61 @@
     } catch (error) { list.textContent = error.message || "Не удалось загрузить список аккаунтов."; if (count) count.textContent = "Нет доступа или ошибка загрузки"; }
   }
 
+  let activeMessagePeerId = null;
+  async function loadMessageConversations() {
+    const target = $("#biblio-message-conversations"); if (!target) return;
+    target.textContent = "Загружаем переписки…";
+    try {
+      const data = await biblioApi("/api/messages"); const items = data.conversations || [];
+      if (!items.length) { target.textContent = "Переписок пока нет. Начните диалог по ID пользователя."; return; }
+      const list = document.createElement("div"); list.style.display = "grid"; list.style.gap = "8px";
+      items.forEach(item => {
+        const button = document.createElement("button"); button.type = "button"; button.className = "btn o"; button.style.width = "100%"; button.style.textAlign = "left"; button.style.whiteSpace = "normal";
+        button.setAttribute("data-message-peer", String(item.user.id));
+        const name = item.user.display_name || "Пользователь #" + item.user.id;
+        const preview = item.last_message && item.last_message.content ? item.last_message.content : "";
+        button.textContent = name + (item.unread ? " · " + item.unread + " новых" : "") + "\n" + preview.slice(0,90);
+        list.append(button);
+      });
+      target.replaceChildren(list);
+    } catch(error) { target.textContent = error.message || "Не удалось загрузить переписки."; }
+  }
+  async function loadMessageThread(peerId) {
+    const id = Number(peerId); if (!Number.isSafeInteger(id) || id <= 0) return;
+    activeMessagePeerId = id;
+    const peerInput = $("#biblio-message-peer"); if (peerInput) peerInput.value = String(id);
+    const target = $("#biblio-message-thread"), heading = $("#biblio-message-heading");
+    if (target) target.textContent = "Загружаем сообщения…";
+    try {
+      const data = await biblioApi("/api/messages/" + id + "?limit=100");
+      if (heading) { heading.replaceChildren(); const h=document.createElement("h2"); h.textContent=data.peer.display_name || "Пользователь #"+id; heading.append(h); }
+      if (!target) return;
+      const items=data.messages||[];
+      if (!items.length) { target.textContent = "Сообщений пока нет. Напишите первым."; }
+      else {
+        const list=document.createElement("div"); list.style.display="grid"; list.style.gap="8px";
+        items.forEach(item=>{
+          const bubble=document.createElement("div"); bubble.style.padding="10px 12px"; bubble.style.borderRadius="12px"; bubble.style.maxWidth="90%"; bubble.style.justifySelf=item.is_mine?"end":"start"; bubble.style.background=item.is_mine?"var(--ac)":"var(--sf)"; bubble.style.color=item.is_mine?"#fff":"var(--tx)";
+          const body=document.createElement("div"); body.textContent=item.content; bubble.append(body);
+          const date=document.createElement("small"); date.textContent=item.created_at?new Date(item.created_at).toLocaleString("ru-RU"):""; date.style.display="block"; date.style.opacity=".7"; date.style.marginTop="5px"; bubble.append(date);
+          list.append(bubble);
+        });
+        target.replaceChildren(list); target.scrollTop=target.scrollHeight;
+      }
+      await loadMessageConversations(); await loadNotificationBadge();
+    } catch(error) { if(target) target.textContent=error.message||"Не удалось загрузить переписку."; }
+  }
+  async function sendDirectMessage(event) {
+    event.preventDefault();
+    const peerInput=$("#biblio-message-peer"), body=$("#biblio-message-content");
+    const peerId=Number(activeMessagePeerId || (peerInput && peerInput.value)); const content=body ? body.value.trim() : "";
+    if(!Number.isSafeInteger(peerId)||peerId<=0){toast("Укажите ID собеседника.");return;}
+    if(!content){toast("Введите текст сообщения.");return;}
+    const submit=event.target.querySelector('button[type="submit"]'); if(submit) submit.disabled=true;
+    try { await biblioApi("/api/messages/"+peerId,{method:"POST",body:jsonBody({content})}); if(body) body.value=""; await loadMessageThread(peerId); toast("Сообщение отправлено."); }
+    catch(error){toast(error.message||"Не удалось отправить сообщение.");}
+    finally {if(submit) submit.disabled=false;}
+  }
   function updateNotificationBadge(count) {
     const unread = Math.max(0, Number(count) || 0);
     const link = document.querySelector('#nav a[data-go="notifications"]');
@@ -755,7 +810,7 @@
       items.forEach(item => {
         const card = document.createElement("article"); card.className = "card"; card.style.cursor = "default"; card.style.padding = "14px";
         const actor = item.actor && item.actor.display_name ? item.actor.display_name : "Пользователь";
-        const title = document.createElement("strong"); title.textContent = item.type === "new_follower" ? actor + " подписался на вас." : actor + " · новое уведомление"; card.append(title);
+        const title = document.createElement("strong"); title.textContent = item.type === "new_follower" ? actor + " подписался на вас." : item.type === "new_message" ? actor + " отправил вам сообщение." : actor + " · новое уведомление"; card.append(title);
         const date = document.createElement("div"); date.className = "mu"; date.style.marginTop = "6px"; date.textContent = item.created_at ? new Date(item.created_at).toLocaleString("ru-RU") : ""; card.append(date);
         if (!item.read_at) card.style.borderLeft = "3px solid var(--ac)";
         list.append(card);
@@ -885,6 +940,7 @@
   });
 
   document.addEventListener("submit", event => {
+    if (event.target && event.target.id === "biblio-message-form") { sendDirectMessage(event); return; }
     if (!event.target || event.target.id !== "admin-search-form") return;
     event.preventDefault();
     loadAdminSearch($("#admin-search-query") ? $("#admin-search-query").value : "");
@@ -1062,6 +1118,10 @@
   document.addEventListener("click", event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
     if (event.target.closest("[data-notifications-read]")) { markNotificationsRead(); return; }
+    const messagePeer = event.target.closest("[data-message-peer]");
+    if (messagePeer) { loadMessageThread(messagePeer.getAttribute("data-message-peer")); return; }
+    if (event.target.closest("[data-message-open]")) { const peer = $("#biblio-message-peer"); loadMessageThread(peer ? peer.value : ""); return; }
+    if (event.target.closest('[data-go="messages"]')) setTimeout(loadMessageConversations, 0);
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
