@@ -1557,7 +1557,7 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                     ("photographer_albums","user_id"),("photographer_follows","user_id"),("photographer_follows","target_user_id"),
                     ("photographer_likes","user_id"),("photographer_favorites","user_id"),("photographer_comments","user_id"),
                     ("follows","follower_id"),("follows","followed_id"),("notifications","recipient_id"),
-                    ("notifications","actor_id"),("user_book_library","user_id"),("bookmarks","user_id"),
+                    ("notifications","actor_id"),("direct_messages","sender_id"),("direct_messages","recipient_id"),("user_book_library","user_id"),("bookmarks","user_id"),
                     ("book_ratings","user_id"),("book_reviews","user_id"),("games","owner_id")
                 ]:
                     try: db[collection].delete_many({field:item_id})
@@ -2792,6 +2792,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.books.delete_many({"owner_id": user["id"]})
             db.follows.delete_many({"$or": [{"follower_id": user["id"]}, {"followed_id": user["id"]}]})
             db.notifications.delete_many({"$or": [{"recipient_id": user["id"]}, {"actor_id": user["id"]}]})
+            db.direct_messages.delete_many({"$or": [{"sender_id": user["id"]}, {"recipient_id": user["id"]}]})
             db.user_book_library.delete_many({"user_id": user["id"]})
             db.bookmarks.delete_many({"user_id": user["id"]})
             db.book_reviews.delete_many({"user_id": user["id"]})
