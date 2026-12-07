@@ -175,6 +175,8 @@ def initialize_db():
         db = get_mongo_database()
         db.users.create_index([("id", ASCENDING)], unique=True)
         db.users.create_index([("email", ASCENDING)], unique=True)
+        db.auth_attempts.create_index([("email", ASCENDING), ("created_at", ASCENDING)])
+        db.auth_attempts.create_index("created_at", expireAfterSeconds=86400)
         db.follows.create_index([("follower_id", ASCENDING), ("followed_id", ASCENDING)], unique=True)
         db.follows.create_index([("followed_id", ASCENDING), ("created_at", DESCENDING)])
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
@@ -311,6 +313,12 @@ def initialize_db():
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 expires_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS auth_attempts (
+                id INTEGER PRIMARY KEY,
+                email TEXT NOT NULL COLLATE NOCASE,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS auth_attempts_email_created_idx ON auth_attempts(email, created_at);
             CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions(expires_at);
             CREATE TABLE IF NOT EXISTS books (
                 id INTEGER PRIMARY KEY,
@@ -2745,9 +2753,14 @@ class BiblioHandler(BaseHTTPRequestHandler):
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
+            cutoff = int(time.time()) - 900
+            if db.auth_attempts.count_documents({"email": email, "created_at": {"$gte": cutoff}}) >= 10:
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток входа. Попробуйте через 15 минут.")
+            db.auth_attempts.insert_one({"email": email, "created_at": int(time.time())})
             user = db.users.find_one({"email": email})
             if user is None or not verify_password(password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
+            db.auth_attempts.delete_many({"email": email})
             headers = self.create_mongo_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
 
@@ -4332,9 +4345,16 @@ class BiblioHandler(BaseHTTPRequestHandler):
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
+            cutoff = int(time.time()) - 900
+            db.execute("DELETE FROM auth_attempts WHERE created_at < ?", (cutoff,))
+            attempts = db.execute("SELECT COUNT(*) AS n FROM auth_attempts WHERE email = ? AND created_at >= ?", (email, cutoff)).fetchone()["n"]
+            if int(attempts) >= 10:
+                raise APIError(HTTPStatus.TOO_MANY_REQUESTS, "Слишком много попыток входа. Попробуйте через 15 минут.")
+            db.execute("INSERT INTO auth_attempts(email, created_at) VALUES(?, ?)", (email, int(time.time())))
             user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
             if user is None or not verify_password(password, user["password_hash"]):
                 raise APIError(HTTPStatus.UNAUTHORIZED, "Неверный email или пароль.")
+            db.execute("DELETE FROM auth_attempts WHERE email = ?", (email,))
             headers = self.create_session(db, user["id"])
             return {"user": public_user(user)}, HTTPStatus.OK, headers
 
