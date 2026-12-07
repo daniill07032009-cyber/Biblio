@@ -301,6 +301,9 @@
     S.me = user.display_name || "Участник";
     S.bio = user.bio || "";
     await loadAccountData();
+    await loadCommunityUsers();
+    await loadCommunityFeed();
+    await loadNotificationBadge();
     toast("Вы вошли в Biblio");
   }
 
@@ -1185,6 +1188,9 @@
         S.bio = currentUser.bio || "";
         S.admin = String(currentUser.email || "").trim().toLowerCase() === "daniill07032009@gmail.com";
         await loadAccountData();
+        await loadCommunityUsers();
+        await loadCommunityFeed();
+        await loadNotificationBadge();
       } else {
         await loadPublicContent();
         await loadCommunityUsers();
