@@ -569,7 +569,8 @@ def initialize_db():
                 photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 body TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                parent_id INTEGER REFERENCES photographer_comments(id) ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS photographer_comments_photo_idx
                 ON photographer_comments(photo_id, created_at);
@@ -584,6 +585,9 @@ def initialize_db():
             """,
             GAME_CATALOG_SEED,
         )
+        comment_columns = {row["name"] for row in db.execute("PRAGMA table_info(photographer_comments)")}
+        if "parent_id" not in comment_columns:
+            db.execute("ALTER TABLE photographer_comments ADD COLUMN parent_id INTEGER REFERENCES photographer_comments(id) ON DELETE CASCADE")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
         for name in ("bio", "avatar_url"):
             if name not in columns:
