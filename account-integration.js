@@ -733,6 +733,40 @@
     } catch (error) { list.textContent = error.message || "Не удалось загрузить список аккаунтов."; if (count) count.textContent = "Нет доступа или ошибка загрузки"; }
   }
 
+  function updateNotificationBadge(count) {
+    const unread = Math.max(0, Number(count) || 0);
+    const link = document.querySelector('#nav a[data-go="notifications"]');
+    if (!link) return;
+    let badge = link.querySelector("[data-notification-badge]");
+    if (!badge) { badge = document.createElement("span"); badge.setAttribute("data-notification-badge", "1"); badge.style.marginLeft = "auto"; badge.style.fontSize = "12px"; badge.style.fontWeight = "700"; link.append(badge); }
+    badge.textContent = unread ? String(unread > 99 ? "99+" : unread) : ""; badge.hidden = !unread;
+  }
+  async function loadNotificationBadge() {
+    try { const data = await biblioApi("/api/notifications?limit=1"); updateNotificationBadge(data.unread || 0); } catch (_) { updateNotificationBadge(0); }
+  }
+  async function loadNotifications() {
+    const target = $("#biblio-notifications-list"); if (!target) return;
+    target.textContent = "Загружаем уведомления…";
+    try {
+      const data = await biblioApi("/api/notifications?limit=50"); updateNotificationBadge(data.unread || 0);
+      const items = data.notifications || [];
+      if (!items.length) { target.textContent = "Пока нет уведомлений."; return; }
+      const list = document.createElement("div"); list.style.display = "grid"; list.style.gap = "10px";
+      items.forEach(item => {
+        const card = document.createElement("article"); card.className = "card"; card.style.cursor = "default"; card.style.padding = "14px";
+        const actor = item.actor && item.actor.display_name ? item.actor.display_name : "Пользователь";
+        const title = document.createElement("strong"); title.textContent = item.type === "new_follower" ? actor + " подписался на вас." : actor + " · новое уведомление"; card.append(title);
+        const date = document.createElement("div"); date.className = "mu"; date.style.marginTop = "6px"; date.textContent = item.created_at ? new Date(item.created_at).toLocaleString("ru-RU") : ""; card.append(date);
+        if (!item.read_at) card.style.borderLeft = "3px solid var(--ac)";
+        list.append(card);
+      });
+      target.replaceChildren(list);
+    } catch (error) { target.textContent = error.message || "Не удалось загрузить уведомления."; }
+  }
+  async function markNotificationsRead() {
+    try { await biblioApi("/api/notifications/read", {method:"POST"}); updateNotificationBadge(0); await loadNotifications(); toast("Уведомления отмечены прочитанными."); }
+    catch (error) { toast(error.message || "Не удалось обновить уведомления."); }
+  }
   function adminText(tag, value, className) {
     const node = document.createElement(tag);
     node.textContent = value == null ? "" : String(value);
@@ -927,6 +961,7 @@
         });
         closeAll();
         await loadAccountData();
+        await loadNotificationBadge();
         S.view = "create";
         render();
         toast("Книга сохранена в MongoDB и опубликована в каталоге.");
@@ -1026,6 +1061,8 @@
 
   document.addEventListener("click", event => {
     if (event.target.closest("[data-admin-users-refresh]")) { loadAdminUsers(0); return; }
+    if (event.target.closest("[data-notifications-read]")) { markNotificationsRead(); return; }
+    if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
     const deleteButton = event.target.closest("[data-admin-delete-type]");
     if (deleteButton) { deleteAdminItem(deleteButton.getAttribute("data-admin-delete-type"), deleteButton.getAttribute("data-admin-delete-id")); return; }
