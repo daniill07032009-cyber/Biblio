@@ -54,7 +54,7 @@ jobs:
               path = pathlib.Path(tempfile.gettempdir()) / f'biblio-inline-{index}.js'
               path.write_text(source, encoding='utf-8')
               subprocess.run(['node', '--check', str(path)], check=True)
-          PYY
+          PY
 
       - name: Build Docker image
         run: docker build --tag biblio:ci .
