@@ -1319,6 +1319,7 @@
     if (event.target.closest('[data-go="notifications"]')) setTimeout(loadNotifications, 0);
     if (event.target.closest("[data-go]")) setTimeout(loadNotificationBadge, 0);
     if (event.target.closest("[data-admin-top-refresh]")) { loadAdminTopUsers(); return; }
+    if (event.target.closest("[data-book-publish]")) { const form=$("#publishForm"); if(form) form.dataset.bookStatus="published"; return; }
     if (event.target.closest("[data-book-draft]")) {
       const form=$("#publishForm");
       if(form){form.dataset.bookStatus="draft";form.requestSubmit();}
