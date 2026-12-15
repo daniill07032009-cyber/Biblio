@@ -2225,6 +2225,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             row={"id":message_id,"topic_id":topic_id,"user_id":viewer["id"],"body":body,"created_at":stamp}
             db.club_messages.insert_one(row)
             db.club_topics.update_one({"id":topic_id},{"$set":{"updated_at":stamp}})
+            if topic["user_id"]!=viewer["id"]:
+                db.notifications.insert_one({"id":next_mongo_id(db,"notifications"),"recipient_id":topic["user_id"],"actor_id":viewer["id"],"type":"club_message","target_id":topic_id,"created_at":stamp,"read_at":None})
             return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer.get("avatar_url",""))}}},HTTPStatus.CREATED,[]
         if path == "/api/club/topics" and method == "GET":
@@ -2272,6 +2274,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             stamp=utc_timestamp(); message_id=next_id(db,"club_messages")
             db.execute("INSERT INTO club_messages(id,topic_id,user_id,body,created_at) VALUES(?,?,?,?,?)",(message_id,topic_id,viewer["id"],body,stamp))
             db.execute("UPDATE club_topics SET updated_at=? WHERE id=?",(stamp,topic_id))
+            topic_owner=db.execute("SELECT user_id FROM club_topics WHERE id=?",(topic_id,)).fetchone()["user_id"]
+            if topic_owner!=viewer["id"]:
+                db.execute("INSERT INTO notifications(id,recipient_id,actor_id,type,target_id,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)",(next_id(db,"notifications"),topic_owner,viewer["id"],"club_message",topic_id,stamp))
             return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
         if method == "GET" and path == "/api/achievements":
