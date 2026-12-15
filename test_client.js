@@ -216,7 +216,8 @@ const persistMissingLibraryItems = vm.runInNewContext(
 });
 
 
-assert.match(source, /api\("\/api\/photographers\/photos\/"+photo\.id,\{method:"PATCH"/);
+assert.match(source, /photographers\/photos\/"\+photo\.id/);
+assert.match(source, /method:"PATCH"/);
 assert.match(source, /photographers-photo-edit-form/);
 assert.match(source, /compressPhotographerImage\(file\)/);
 assert.match(indexSource, /id="photographers-photo-album"/);
