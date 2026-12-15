@@ -1360,7 +1360,6 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("GET", "/api/photographers/albums")
         self.assertEqual(status, 200)
         self.assertEqual(result["albums"][0]["photo_count"], 1)
-        self.assertEqual(result["photos"][0]["id"] if "photos" in result else 1, 1) if False else None
         status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
             "album_id": None
         })
