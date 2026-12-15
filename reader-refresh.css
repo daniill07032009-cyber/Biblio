@@ -30,6 +30,9 @@
   color-scheme: dark;
 }
 .reader-dialog[open] { display: grid; }
+.reader-dialog.reader-dialog--no-bookmarks { grid-template-columns: minmax(0, 1fr); }
+.reader-dialog #reader-title { color: var(--reader-text); }
+.reader-dialog #reader-description { color: var(--reader-muted); }
 .reader-dialog::backdrop { background: #08070dcc; backdrop-filter: blur(7px); }
 .reader-dialog [hidden] { display: none !important; }
 .reader-dialog > .dialog-close {
@@ -466,7 +469,7 @@ html[data-reader-theme="dark"] .reading-preview[data-reader-theme="dark"] { back
   .reader-navigation > span { min-width: 42px; font-size: 10px; }
 }
 @media (max-height: 650px) and (min-width: 561px) {
-  .reader-dialog { height: calc(100dvh - 20px); }
+  .reader-dialog { height: calc(100dvh - 20px); min-height: 0; }
   .reader-dialog > .reader-head { min-height: 82px; padding-block: 12px 10px; }
   .reader-dialog > .reader-description { max-height: 54px; padding-block: 6px; }
   .reader-dialog .reader-bookmarks { padding-block: 12px; }

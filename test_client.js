@@ -95,6 +95,45 @@ const readerCss = fs.readFileSync("reader-refresh.css", "utf8");
 assert.equal((readerCss.match(/^\.reader-dialog\s*\{/gm) || []).length, 1, "reader base layout must have one canonical rule");
 assert.match(readerCss, /grid-template-columns: minmax\(0, 1fr\) 272px/);
 assert.match(readerCss, /@media \(max-width: 560px\)/);
+assert.match(readerCss, /\.reader-dialog #reader-title\s*\{\s*color:\s*var\(--reader-text\)/);
+assert.match(readerCss, /\.reader-dialog #reader-description\s*\{\s*color:\s*var\(--reader-muted\)/);
+const readerIndexMatch = source.match(/function resolveReaderChapterIndex\(requestedChapter, chapterCount\) \{[\s\S]*?\n\}/);
+assert.ok(readerIndexMatch, "reader chapter index clamp must exist");
+const resolveReaderChapterIndex = vm.runInNewContext(
+  readerIndexMatch[0] + String.fromCharCode(10) + "resolveReaderChapterIndex",
+);
+assert.equal(resolveReaderChapterIndex(-5, 5), 0);
+assert.equal(resolveReaderChapterIndex(99, 5), 4);
+assert.equal(resolveReaderChapterIndex("2.9", 5), 2);
+assert.equal(resolveReaderChapterIndex("invalid", 5), 0);
+assert.equal(resolveReaderChapterIndex(null, 5), 0);
+assert.equal(resolveReaderChapterIndex(3, 0), 0);
+
+const renderReaderMatch = source.match(/function renderReaderChapter\(\) \{[\s\S]*?\n\}/);
+const openReaderMatch = source.match(/async function openReader\(book, updateHash = true, returnHash = null, chapterIndex = null\) \{[\s\S]*?\n\}/);
+assert.ok(renderReaderMatch && openReaderMatch, "reader rendering and opening handlers must exist");
+assert.match(renderReaderMatch[0], /resolveReaderChapterIndex/);
+assert.match(openReaderMatch[0], /resolveReaderChapterIndex/);
+
+const readerBookmarksMatch = source.match(/async function refreshReaderBookmarks\(\) \{[\s\S]*?\n\}/);
+assert.ok(readerBookmarksMatch, "reader bookmarks renderer must exist");
+assert.match(readerBookmarksMatch[0], /panel\.hidden = true;[\s\S]*readerDialog\.classList\.add\("reader-dialog--no-bookmarks"\)/);
+assert.match(readerBookmarksMatch[0], /panel\.hidden = false;[\s\S]*readerDialog\.classList\.remove\("reader-dialog--no-bookmarks"\)/);
+assert.match(readerCss, /\.reader-dialog\.reader-dialog--no-bookmarks\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+assert.match(readerCss, /@media \(max-height: 650px\) and \(min-width: 561px\)\s*\{[\s\S]*?min-height: 0;/);
+
+const indexSource = fs.readFileSync("index.html", "utf8");
+assert.ok(
+  indexSource.indexOf('href="/reader-refresh.css') > indexSource.indexOf('href="/styles.css'),
+  "reader stylesheet must load after global styles",
+);
+assert.match(indexSource, /id="reader-dialog" aria-labelledby="reader-title" aria-describedby="reader-description"/);
+assert.match(indexSource, /id="reader-progress-label" aria-live="polite" aria-atomic="true"/);
+assert.match(indexSource, /id="reader-progress" max="100" value="0" aria-label="Прогресс чтения книги"/);
+assert.match(indexSource, /id="reader-chapters" role="region" aria-label="Текст главы"/);
+assert.match(indexSource, /id="reader-bookmarks" aria-labelledby="reader-bookmarks-title"/);
+assert.match(indexSource, /class="reader-navigation" role="navigation" aria-label="Навигация по главам"/);
+
 
 const communityRequestMatch = source.match(/function isCurrentCommunityPeopleRequest\(requestId, latestRequestId, search, latestSearch\) \{[\s\S]*?\n\}/);
 assert.ok(communityRequestMatch, "community search race guard must exist");
