@@ -604,6 +604,10 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         game_id = result["game"]["id"]
+        status, _ = self.request("POST", f"/api/games/{game_id}/characters", {
+            "name": "Персонаж ведущего", "race": "Человек",
+        })
+        self.assertEqual(status, 403)
         status, result = self.request("GET", "/api/games")
         self.assertEqual(status, 200)
         self.assertNotIn(game_id, [game["id"] for game in result["games"]])
@@ -713,6 +717,17 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["game"]["heroes"][0]["xp"], 120)
         self.assertEqual(result["game"]["heroes"][0]["level"], 2)
+
+    def test_dnd_has_seventy_unique_races_and_random_stats_in_range(self):
+        races = server.DND_CHARACTER_RACES
+        self.assertEqual(len(races), 70)
+        self.assertEqual(len(set(races)), 70)
+        with patch("server.secrets.randbelow", return_value=5):
+            stats = server.generate_random_character_stats()
+        for ability in ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"):
+            self.assertTrue(3 <= stats[ability] <= 18)
+        self.assertEqual(stats["hp"], stats["max_hp"])
+        self.assertGreaterEqual(stats["armor_class"], 10)
 
     def test_dnd_session_defaults_to_100_xp_and_rejects_invalid_amounts(self):
         owner = self.register("dnd-session-owner@example.com")
@@ -1020,6 +1035,10 @@ class BiblioServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 201)
             game_id = result["game"]["id"]
+            status, _ = self.request("POST", f"/api/games/{game_id}/characters", {
+                "name": "Персонаж ведущего", "race": "Человек",
+            })
+            self.assertEqual(status, 403)
 
             status, result = self.request("POST", f"/api/games/{game_id}/join-code", {})
             self.assertEqual(status, 200)
@@ -1166,6 +1185,16 @@ class BiblioServerTests(unittest.TestCase):
                         title TEXT NOT NULL,
                         content TEXT NOT NULL DEFAULT ''
                     );
+                    CREATE TABLE game_sessions (
+                        id INTEGER PRIMARY KEY,
+                        game_id INTEGER NOT NULL,
+                        host_user_id INTEGER NOT NULL,
+                        user_id INTEGER NOT NULL,
+                        title TEXT NOT NULL DEFAULT '',
+                        xp_awarded INTEGER NOT NULL DEFAULT 0,
+                        notes TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL DEFAULT ''
+                    );
                     INSERT INTO users (id, email, display_name, password_hash)
                     VALUES (1, 'legacy@example.com', 'Legacy author', 'hash');
                     INSERT INTO books (id, owner_id, title, author, genre, age_rating, status)
@@ -1180,10 +1209,12 @@ class BiblioServerTests(unittest.TestCase):
             server.initialize_db()
             with sqlite3.connect(legacy_path) as db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(books)")}
+                session_columns = {row[1] for row in db.execute("PRAGMA table_info(game_sessions)")}
                 page_count = db.execute(
                     "SELECT page_count FROM books WHERE id = 1"
                 ).fetchone()[0]
             self.assertTrue({"language", "tags", "page_count"}.issubset(columns))
+            self.assertIn("duration_minutes", session_columns)
             self.assertEqual(page_count, 2)
         finally:
             server.DATABASE_PATH = original_path
