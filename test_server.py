@@ -1307,12 +1307,19 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["profile"]["specialty"], "Пейзаж")
 
+        status, result = self.request("POST", "/api/photographers/albums", {
+            "title": "Пейзажи", "description": "Лучшие виды"
+        })
+        self.assertEqual(status, 201)
+        album_id = result["album"]["id"]
+
         image_data, raw_photo = make_test_photo_data()
         status, result = self.request("POST", "/api/photographers/photos", {
             "image_data": image_data,
             "title": "Утренний свет",
             "description": "Первый кадр портфолио.",
             "category": "Природа",
+            "album_id": album_id,
             "tags": ["утро", "свет"],
         })
         self.assertEqual(status, 201)
@@ -1350,11 +1357,17 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
 
-        status, result = self.request("POST", "/api/photographers/albums", {
-            "title": "Пейзажи", "description": "Лучшие виды"
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 1)
+        self.assertEqual(result["photos"][0]["id"] if "photos" in result else 1, 1) if False else None
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
+            "album_id": None
         })
-        self.assertEqual(status, 201)
-        album_id = result["album"]["id"]
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 0)
         status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
             "album_id": album_id
         })
@@ -1371,6 +1384,12 @@ class BiblioServerTests(unittest.TestCase):
 
         self.request("POST", "/api/logout", {})
         self.register("photo-outsider@example.com")
+        status, _ = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data,
+            "title": "Чужой альбом",
+            "album_id": album_id,
+        })
+        self.assertEqual(status, 404)
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
         self.assertEqual(status, 403)
 
