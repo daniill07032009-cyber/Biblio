@@ -5701,7 +5701,7 @@ function openTargetReport(targetType, targetId, label, targetUser = null) {
   const userSelected=document.querySelector("#report-user-selected");
   const userHint=document.querySelector("#report-user-hint");
   const clearSearch=document.querySelector("#report-user-clear-search");
-  if(userSearch)userSearch.value="";
+  if(userSearch){userSearch.value="";userSearch.setAttribute("aria-expanded","false");userSearch.setAttribute("aria-busy","false");}
   if(userSelect)userSelect.replaceChildren(new Option("Не выбирать пользователя",""));
   if(userResults){userResults.replaceChildren();userResults.hidden=true;userSearch?.setAttribute("aria-expanded","false");}
   if(userSelected){userSelected.replaceChildren();userSelected.hidden=true;}
@@ -5755,7 +5755,7 @@ function selectReportUser(person){
     });
     reportUserSelected.append(name,remove);reportUserSelected.hidden=false;
   }
-  if(reportUserSearch)reportUserSearch.value="";
+  if(reportUserSearch){reportUserSearch.value="";reportUserSearch.setAttribute("aria-busy","false");}
   if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
   reportUserSearch?.setAttribute("aria-expanded","false");
   if(reportUserClearSearch)reportUserClearSearch.hidden=true;
