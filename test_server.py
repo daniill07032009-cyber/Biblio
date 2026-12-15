@@ -554,6 +554,11 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 201)
             self.request("POST", "/api/logout", {})
             second = self.register("mongo-social-second@example.com")
+            status, search = self.request("GET", "/api/users?limit=30&q=книжный")
+            self.assertEqual(status, 200)
+            self.assertEqual(search["total"], 2)
+            self.assertTrue(any(person["is_self"] for person in search["users"]))
+            self.assertTrue(all("email" not in person for person in search["users"]))
             status, result = self.request("POST", f"/api/users/{first['id']}/follow", {})
             self.assertEqual(status, 200)
             self.assertTrue(result["following"])
@@ -1652,6 +1657,11 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["total"], 2)
         self.assertTrue(all("email" not in user for user in result["users"]))
+        status, result = self.request("GET", "/api/users?q=книжный")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(any(user["is_self"] for user in result["users"]))
+        self.assertTrue(all("email" not in user for user in result["users"]))
         status, result = self.request("GET", "/api/users?q=not-a-real-name")
         self.assertEqual(status, 200)
         self.assertEqual(result["users"], [])
@@ -2228,6 +2238,116 @@ class BiblioServerTests(unittest.TestCase):
             server.game_combat_transition("start", {"monsters": ["Гоблин | 14 | 0/7"]}, [])
         with self.assertRaises(server.APIError):
             server.game_combat_transition("start", {"monsters": ["Гоблин | nope | 7"]}, [])
+
+    def test_report_targets_must_exist_and_be_public(self):
+        owner = self.register("report-target-owner@example.com")
+        published = self.request("POST", "/api/books", {
+            "title": "Книга для жалобы", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "status": "published",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        draft = self.request("POST", "/api/books", {
+            "title": "Черновик для жалобы", "author": "Автор", "genre": "Фантастика",
+            "age_rating": "12+", "status": "draft",
+            "chapters": [{"title": "Глава", "content": "Текст"}],
+        })[1]["book"]
+        image_data, _ = make_test_photo_data()
+        photo = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data, "title": "Фото для жалобы", "category": "Пейзаж",
+        })[1]["photo"]
+
+        self.request("POST", "/api/logout", {})
+        reporter = self.register("report-target-reporter@example.com")
+
+        def report(target_type, target_id, details="Проверка жалобы."):
+            return self.request("POST", "/api/reports", {
+                "target_type": target_type,
+                "target_id": target_id,
+                "reason": "other",
+                "details": details,
+            })
+
+        status, result = report("user", owner["id"])
+        self.assertEqual(status, 201, result)
+        status, result = report("user", reporter["id"])
+        self.assertEqual(status, 400)
+        status, result = report("book", published["id"])
+        self.assertEqual(status, 201, result)
+        status, result = report("book", draft["id"])
+        self.assertEqual(status, 404)
+        status, result = report("book", 999999)
+        self.assertEqual(status, 404)
+        status, result = report("photo", photo["id"])
+        self.assertEqual(status, 201, result)
+        status, result = report("photo", 999999)
+        self.assertEqual(status, 404)
+        status, result = report("site", 123456)
+        self.assertEqual(status, 201, result)
+        with server.connect_db() as db:
+            saved = db.execute(
+                "SELECT target_id FROM moderation_reports WHERE id=?",
+                (result["report_id"],),
+            ).fetchone()
+            self.assertEqual(saved["target_id"], 0)
+        status, result = report("site", 0, "")
+        self.assertEqual(status, 400)
+
+    def test_mongodb_report_targets_must_exist_and_be_public(self):
+        uri = "mongodb://biblio-report-targets-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            owner = self.register("mongo-report-owner@example.com")
+            published = self.request("POST", "/api/books", {
+                "title": "Mongo книга для жалобы", "author": "Автор", "genre": "Фантастика",
+                "age_rating": "12+", "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            draft = self.request("POST", "/api/books", {
+                "title": "Mongo черновик", "author": "Автор", "genre": "Фантастика",
+                "age_rating": "12+", "status": "draft",
+                "chapters": [{"title": "Глава", "content": "Текст"}],
+            })[1]["book"]
+            image_data, _ = make_test_photo_data()
+            photo = self.request("POST", "/api/photographers/photos", {
+                "image_data": image_data, "title": "Mongo фото для жалобы",
+                "category": "Пейзаж",
+            })[1]["photo"]
+            self.request("POST", "/api/logout", {})
+            reporter = self.register("mongo-report-reporter@example.com")
+
+            status, result = self.request("POST", "/api/reports", {
+                "target_type": "book", "target_id": published["id"],
+                "reason": "other", "details": "Проверка.",
+            })
+            self.assertEqual(status, 201, result)
+            status, result = self.request("POST", "/api/reports", {
+                "target_type": "book", "target_id": draft["id"],
+                "reason": "other", "details": "Проверка.",
+            })
+            self.assertEqual(status, 404)
+            status, result = self.request("POST", "/api/reports", {
+                "target_type": "photo", "target_id": photo["id"],
+                "reason": "other", "details": "Проверка.",
+            })
+            self.assertEqual(status, 201, result)
+            status, result = self.request("POST", "/api/reports", {
+                "target_type": "user", "target_id": owner["id"],
+                "reason": "other", "details": "Проверка.",
+            })
+            self.assertEqual(status, 201, result)
+            status, result = self.request("POST", "/api/reports", {
+                "target_type": "user", "target_id": reporter["id"],
+                "reason": "other", "details": "Проверка.",
+            })
+            self.assertEqual(status, 400)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
 
     def test_admin_moderation_search_reports_and_user_deletion(self):
         with patch.dict("os.environ", {"BIBLIO_ADMIN_EMAIL": "owner@example.com"}):
