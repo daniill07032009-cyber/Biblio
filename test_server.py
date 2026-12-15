@@ -2271,6 +2271,8 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 201, result)
         status, result = report("user", reporter["id"])
         self.assertEqual(status, 400)
+        status, result = report("user", 999999)
+        self.assertEqual(status, 404)
         status, result = report("book", published["id"])
         self.assertEqual(status, 201, result)
         status, result = report("book", draft["id"])
