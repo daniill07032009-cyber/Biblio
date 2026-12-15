@@ -746,6 +746,7 @@ class BiblioServerTests(unittest.TestCase):
         })
         self.assertEqual(status, 201)
         self.assertEqual(result["session"]["xp_awarded"], 100)
+        self.assertEqual(result["session"]["duration_minutes"], 180)
 
         for invalid_amount in (-1, 5001, "not-a-number"):
             with self.subTest(xp_awarded=invalid_amount):
@@ -756,11 +757,31 @@ class BiblioServerTests(unittest.TestCase):
                 })
                 self.assertEqual(status, 400)
 
+        status, _ = self.request("POST", f"/api/games/{game_id}/sessions", {
+            "user_id": guest["id"], "title": "Слишком короткая сессия",
+            "duration_minutes": 120, "xp_awarded": 100,
+        })
+        self.assertEqual(status, 400)
+        for invalid_duration in (0, 1441, 180.5):
+            status, _ = self.request("POST", f"/api/games/{game_id}/sessions", {
+                "user_id": guest["id"], "title": "Некорректная длительность",
+                "duration_minutes": invalid_duration, "xp_awarded": 0,
+            })
+            self.assertEqual(status, 400)
+        status, short_session = self.request("POST", f"/api/games/{game_id}/sessions", {
+            "user_id": guest["id"], "title": "Короткая сессия без XP",
+            "duration_minutes": 120, "xp_awarded": 0,
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(short_session["session"]["duration_minutes"], 120)
+        self.assertEqual(short_session["session"]["xp_awarded"], 0)
+
         status, result = self.request("GET", f"/api/games/{game_id}")
         self.assertEqual(status, 200)
         self.assertEqual(result["game"]["heroes"][0]["xp"], 100)
+        self.assertEqual(result["game"]["sessions"][0]["duration_minutes"], 120)
         with server.connect_db() as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM game_sessions").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM game_sessions").fetchone()[0], 2)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM xp_history").fetchone()[0], 1)
 
     def test_game_catalog_ratings_and_live_viewer_presence(self):
@@ -1095,6 +1116,12 @@ class BiblioServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 201)
             self.assertEqual(result["session"]["xp_awarded"], 100)
+            self.assertEqual(result["session"]["duration_minutes"], 180)
+            status, short_session = self.request("POST", f"/api/games/{game_id}/sessions", {
+                "user_id": guest["id"], "title": "Короткая сессия", "duration_minutes": 90,
+                "xp_awarded": 100,
+            })
+            self.assertEqual(status, 400)
             status, result = self.request("GET", f"/api/games/{game_id}")
             self.assertEqual(status, 200)
             self.assertEqual(result["game"]["heroes"][0]["xp"], 220)
