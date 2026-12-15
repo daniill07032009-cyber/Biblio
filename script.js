@@ -805,6 +805,15 @@ async function refreshReadingInsights() {
   }
 }
 
+function loadUserLibraryForPage(pagePath) {
+  const task = loadLibraryFromServer();
+  if (pagePath === "/library") return task;
+  task.catch((error) => {
+    console.warn("Не удалось синхронизировать личную библиотеку в фоне:", error);
+  });
+  return Promise.resolve();
+}
+
 async function loadLibraryFromServer() {
   if (!currentUser) return;
   const ownerKey = "biblio-library-owner-id";
@@ -5655,7 +5664,7 @@ async function initialize() {
       else openDialog("auth-dialog");
     }
     if (currentUser && pageNeedsBooks) {
-      await loadLibraryFromServer();
+      await loadUserLibraryForPage(pagePath);
     }
     if (pagePath === "/achievements") await loadAchievements();
     if (pagePath === "/games") await refreshGameCatalog();
