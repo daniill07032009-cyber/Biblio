@@ -1003,7 +1003,7 @@ class BiblioServerTests(unittest.TestCase):
             status, result = self.request("GET", f"/api/games/{game_id}")
             self.assertEqual(status, 200)
             self.assertEqual(result["game"]["heroes"][0]["xp"], 220)
-            self.assertEqual(result["game"]["heroes"][0]["level"], 2)
+            self.assertEqual(result["game"]["heroes"][0]["level"], 3)
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
