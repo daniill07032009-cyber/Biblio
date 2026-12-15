@@ -2500,6 +2500,57 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(refreshed["summary"]["unlocked"], streak_result["summary"]["unlocked"])
         self.assertEqual(refreshed["summary"]["points"], streak_result["summary"]["points"])
 
+    def test_achievements_derive_author_genre_photo_and_tier_metrics(self):
+        user = self.register("achievement-metrics@example.com")
+        book_ids = []
+        for index in range(5):
+            status, result = self.request("POST", "/api/books", {
+                "title": f"Книга для метрик {index + 1}",
+                "author": f"Автор метрик {index + 1}",
+                "genre": "Фантастика",
+                "age_rating": "12+",
+                "status": "published",
+                "chapters": [{"title": "Глава", "content": "Текст книги."}],
+            })
+            self.assertEqual(status, 201, result)
+            book_ids.append(result["book"]["id"])
+
+        image_data, _ = make_test_photo_data()
+        for category in ("Природа", "Город", "Портрет", "Архитектура", "Улица"):
+            status, result = self.request("POST", "/api/photographers/photos", {
+                "image_data": image_data,
+                "title": "Фото для достижения " + category,
+                "category": category,
+            })
+            self.assertEqual(status, 201, result)
+
+        tier_three_ids = [
+            item["id"] for item in server.ACHIEVEMENT_CATALOG if item["tier"] == 3
+        ]
+        with server.connect_db() as db:
+            for book_id in book_ids:
+                db.execute(
+                    "INSERT INTO user_book_library(user_id,book_id,status,chapter) VALUES(?,?,'completed',0)",
+                    (user["id"], book_id),
+                )
+            for achievement_id in tier_three_ids:
+                db.execute(
+                    "INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",
+                    (user["id"], achievement_id, server.utc_timestamp()),
+                )
+
+        status, result = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        achievements = {item["id"]: item for item in result["achievements"]}
+        for achievement_id, expected in (
+            (37, 5), (57, 5), (73, 5), (120, 30), (147, 30),
+        ):
+            with self.subTest(achievement_id=achievement_id):
+                self.assertTrue(achievements[achievement_id]["enabled"])
+                self.assertEqual(achievements[achievement_id]["current"], expected)
+        for achievement_id in (37, 57, 73, 120):
+            self.assertTrue(achievements[achievement_id]["unlocked"])
+
     def test_docker_image_includes_achievement_catalog(self):
         dockerfile = (Path(server.ROOT) / "Dockerfile").read_text(encoding="utf-8")
         self.assertRegex(dockerfile, r"COPY[^\n]*achievements\.json")
