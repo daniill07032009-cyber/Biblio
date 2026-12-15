@@ -250,7 +250,7 @@ assert.match(source, /reportUserSearch\?\.setAttribute\("aria-expanded","true"\)
 assert.match(source, /button\.setAttribute\("aria-pressed", String\(person\.is_following\)\)/);
 
 
-const libraryPageLoaderMatch = source.match(/function loadUserLibraryForPage\\(pagePath\\) \\{[\\s\\S]*?\\n\\}/);
+const libraryPageLoaderMatch = source.match(/function loadUserLibraryForPage\(pagePath\) \{[\s\S]*?\n\}/);
 assert.ok(libraryPageLoaderMatch, "page-aware library loading helper must exist");
 let releaseLibrarySync;
 const pendingLibrarySync = new Promise((resolve) => {
