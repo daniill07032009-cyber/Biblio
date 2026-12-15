@@ -1352,11 +1352,19 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
         target_type = str(data.get("target_type", "")).strip().lower()
         if target_type not in {"book", "photo", "user", "site"}:
             raise error(HTTPStatus.BAD_REQUEST, "Некорректный тип жалобы.")
-        try:
-            target_id = int(data.get("target_id") or 0)
-        except (TypeError, ValueError):
+        raw_target_id = data.get("target_id") or 0
+        if isinstance(raw_target_id, bool) or (
+            isinstance(raw_target_id, float) and not raw_target_id.is_integer()
+        ):
             target_id = 0
-        if target_type == "user":
+        else:
+            try:
+                target_id = int(raw_target_id)
+            except (TypeError, ValueError):
+                target_id = 0
+        if target_type == "site":
+            target_id = 0
+        elif target_type == "user":
             if target_id <= 0:
                 raise error(HTTPStatus.BAD_REQUEST, "Выбери пользователя, на которого подаётся жалоба.")
             target_user = db.users.find_one({"id": target_id}, {"id": 1}) if mongo else db.execute("SELECT id FROM users WHERE id=?", (target_id,)).fetchone()
@@ -1364,11 +1372,31 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
                 raise error(HTTPStatus.NOT_FOUND, "Выбранный пользователь не найден.")
             if int(user["id"]) == target_id:
                 raise error(HTTPStatus.BAD_REQUEST, "Нельзя пожаловаться на собственный аккаунт.")
+        elif target_type == "book":
+            if target_id <= 0:
+                raise error(HTTPStatus.BAD_REQUEST, "Выбери опубликованную книгу.")
+            target = db.books.find_one({"id": target_id, "status": "published"}, {"id": 1}) if mongo else db.execute(
+                "SELECT id FROM books WHERE id=? AND status='published'", (target_id,)
+            ).fetchone()
+            if target is None:
+                raise error(HTTPStatus.NOT_FOUND, "Опубликованная книга не найдена.")
+        elif target_type == "photo":
+            if target_id <= 0:
+                raise error(HTTPStatus.BAD_REQUEST, "Выбери опубликованную фотографию.")
+            target = db.photographer_photos.find_one(
+                {"id": target_id, "status": "published"}, {"id": 1}
+            ) if mongo else db.execute(
+                "SELECT id FROM photographer_photos WHERE id=? AND status='published'", (target_id,)
+            ).fetchone()
+            if target is None:
+                raise error(HTTPStatus.NOT_FOUND, "Опубликованная фотография не найдена.")
         reasons = {"spam", "abuse", "copyright", "inappropriate", "fraud", "other"}
         reason = str(data.get("reason", "")).strip().lower()
         details = str(data.get("details", "")).strip()[:1200]
         if reason not in reasons:
             raise error(HTTPStatus.BAD_REQUEST, "Выбери причину жалобы.")
+        if not details:
+            raise error(HTTPStatus.BAD_REQUEST, "Добавь описание проблемы.")
         created_at = utc_timestamp()
         item = {"reporter_id": user["id"], "target_type": target_type, "target_id": target_id,
                 "reason": reason, "details": details, "status": "new", "created_at": created_at}

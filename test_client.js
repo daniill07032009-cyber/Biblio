@@ -233,3 +233,18 @@ assert.match(source, /book-details-cover__image/);
 assert.match(source, /pagePath === "\/photographers\/create"[\s\S]*?await loadPhotographerUploadWorkspace\(\)/);
 assert.match(source, /location\.pathname === "\/photographers\/create"\) await loadPhotographerUploadWorkspace\(\)/);
 assert.match(source, /async function loadPhotographerUploadWorkspace\(\)[\s\S]*?await renderPhotographerAlbums\(\)/);
+
+
+assert.match(indexSource, /id="report-user-search"/);
+assert.match(indexSource, /id="report-user-results"[^>]*role="listbox"/);
+assert.match(source, /function openTargetReport\(targetType, targetId, label, targetUser = null\)/);
+assert.match(source, /selectReportUser\(targetUser \|\|/);
+assert.match(source, /api\("\/api\/users\?limit=30&q="/);
+assert.match(source, /reportUserResults\.hidden=true/);
+assert.match(source, /reportUserSearchRequest \+= 1/);
+assert.match(source, /reportUserSearch\.setAttribute\("aria-busy",String\(Boolean\(term\)\)\)/);
+assert.match(source, /person\.is_following \? "Отписаться" : "Подписаться"/);
+
+assert.match(source, /reportUserResults\.hidden=false/);
+assert.match(source, /reportUserSearch\?\.setAttribute\("aria-expanded","true"\)/);
+assert.match(source, /button\.setAttribute\("aria-pressed", String\(person\.is_following\)\)/);
