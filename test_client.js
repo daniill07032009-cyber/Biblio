@@ -230,6 +230,6 @@ assert.match(source, /payload\.cover_data = ""/);
 assert.match(source, /book-cover--custom/);
 assert.match(source, /book-details-cover__image/);
 
-assert.match(source, /pagePath === "\/photographers\/create"[\s\S]*?await renderPhotographerAlbums\(\)/);
+assert.match(source, /pagePath === "\/photographers\/create"[\s\S]*?await loadPhotographerUploadWorkspace\(\)/);
 assert.match(source, /location\.pathname === "\/photographers\/create"\) await loadPhotographerUploadWorkspace\(\)/);
 assert.match(source, /async function loadPhotographerUploadWorkspace\(\)[\s\S]*?await renderPhotographerAlbums\(\)/);
