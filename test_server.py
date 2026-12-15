@@ -974,19 +974,18 @@ class BiblioServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 200)
 
-            with server.connect_db() as mongo_db:
-                sessions_before = mongo_db.game_sessions.count_documents({"game_id": game_id})
+            status, before_invalid_session = self.request("GET", f"/api/games/{game_id}")
+            self.assertEqual(status, 200)
+            sessions_before = len(before_invalid_session["game"]["sessions"])
             status, _ = self.request(
                 "POST",
                 f"/api/games/{game_id}/sessions",
                 {"user_id": nohero["id"], "title": "Без персонажа", "xp_awarded": 100},
             )
             self.assertEqual(status, 404)
-            with server.connect_db() as mongo_db:
-                self.assertEqual(
-                    mongo_db.game_sessions.count_documents({"game_id": game_id}),
-                    sessions_before,
-                )
+            status, after_invalid_session = self.request("GET", f"/api/games/{game_id}")
+            self.assertEqual(status, 200)
+            self.assertEqual(len(after_invalid_session["game"]["sessions"]), sessions_before)
 
             status, result = self.request(
                 "POST",
