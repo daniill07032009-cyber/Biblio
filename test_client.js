@@ -169,9 +169,9 @@ assert.match(dndSessionForm[0], /завершённую сессию на 3 ча
 
 const librarySyncMatch = source.match(/async function persistMissingLibraryItems\(localIds, remoteIds, batchSize = 4\) \{[\s\S]*?\n\}/);
 assert.ok(librarySyncMatch, "library migration sync helper must exist");
-const libraryLoaderMatch = source.match(/async function loadLibraryFromServer\(\) \{[\s\S]*?\n\}/);
+const libraryLoaderMatch = source.match(/async function loadLibraryFromServer\(syncMissingItems = true\) \{[\s\S]*?\n\}/);
 assert.ok(libraryLoaderMatch, "server library loader must exist");
-assert.match(libraryLoaderMatch[0], /persistMissingLibraryItems\(localIds, remoteIds\)/);
+assert.match(libraryLoaderMatch[0], /if \(syncMissingItems\) await persistMissingLibraryItems\(localIds, remoteIds\)/);
 assert.match(libraryLoaderMatch[0], /shouldLoadReadingInsights\(location\.pathname\)/);
 
 const syncedLibraryKeys = [];
