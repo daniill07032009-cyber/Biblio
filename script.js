@@ -5116,10 +5116,48 @@ async function showPhotographerComments(card, photoId) {
 }
 
 async function renderPhotographerAlbums() {
-  const target=document.querySelector("#photographers-albums"); if(!target||!currentUser)return;
-  try{const r=await api("/api/photographers/albums");photographerAlbumsCache=r.albums||[];target.replaceChildren();if(!r.albums.length){target.append(photographerNode("small","","Альбомов пока нет."));return;}
-    r.albums.forEach(a=>{const row=photographerNode("div","photographers-album-row");row.append(photographerNode("span","",a.title+" · "+a.photo_count));const del=photographerNode("button","photographer-delete-button","Удалить");del.type="button";del.addEventListener("click",async()=>{if(!await askForConfirmation("Удалить альбом? Фотографии останутся в портфолио.","Удаление альбома","Удалить"))return;try{await api("/api/photographers/albums/"+a.id,{method:"DELETE"});renderPhotographerAlbums();}catch(e){showToast(e.message);}});row.append(del);target.append(row);});
-  }catch(e){target.textContent=e.message;}
+  const target = document.querySelector("#photographers-albums");
+  if (!target || !currentUser) return;
+  try {
+    const result = await api("/api/photographers/albums");
+    photographerAlbumsCache = result.albums || [];
+    const select = document.querySelector("#photographers-photo-album");
+    if (select) {
+      select.replaceChildren();
+      const none = photographerNode("option", "", "Без альбома");
+      none.value = "";
+      select.append(none);
+      photographerAlbumsCache.forEach((album) => {
+        const option = photographerNode("option", "", album.title);
+        option.value = String(album.id);
+        select.append(option);
+      });
+    }
+    target.replaceChildren();
+    if (!photographerAlbumsCache.length) {
+      target.append(photographerNode("small", "", "Альбомов пока нет."));
+      return;
+    }
+    photographerAlbumsCache.forEach((album) => {
+      const row = photographerNode("div", "photographers-album-row");
+      row.append(photographerNode("span", "", album.title + " · " + album.photo_count));
+      const remove = photographerNode("button", "photographer-delete-button", "Удалить");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        if (!await askForConfirmation("Удалить альбом? Фотографии останутся в портфолио.", "Удаление альбома", "Удалить")) return;
+        try {
+          await api("/api/photographers/albums/" + album.id, { method: "DELETE" });
+          await renderPhotographerAlbums();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      row.append(remove);
+      target.append(row);
+    });
+  } catch (error) {
+    target.textContent = error.message;
+  }
 }
 
 async function compressPhotographerImage(file) {
@@ -5146,7 +5184,7 @@ document.querySelector("#photographers-profile-form")?.addEventListener("submit"
 });
 document.querySelector("#photographers-photo-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const message=document.querySelector("#photographers-photo-message");const submit=form.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Публикуем…";
-  try{const image_data=await compressPhotographerImage(form.elements.image.files[0]);const tags=form.elements.tags.value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/photographers/photos",{method:"POST",body:JSON.stringify({image_data,title:form.elements.title.value,description:form.elements.description.value,category:form.elements.category.value,tags})});form.reset();message.textContent="Фотография опубликована.";await refreshPhotographers();await openPhotographer(currentUser.id);}catch(err){message.textContent=err.message;}finally{submit.disabled=false;submit.textContent="Опубликовать снимок";}
+  try{const image_data=await compressPhotographerImage(form.elements.image.files[0]);const tags=form.elements.tags.value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/photographers/photos",{method:"POST",body:JSON.stringify({image_data,title:form.elements.title.value,description:form.elements.description.value,category:form.elements.category.value,album_id:form.elements.album_id.value?Number(form.elements.album_id.value):null,tags})});form.reset();message.textContent="Фотография опубликована.";await refreshPhotographers();await openPhotographer(currentUser.id);}catch(err){message.textContent=err.message;}finally{submit.disabled=false;submit.textContent="Опубликовать снимок";}
 });
 document.querySelector("#photographers-album-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));try{await api("/api/photographers/albums",{method:"POST",body:JSON.stringify(data)});form.reset();await renderPhotographerAlbums();}catch(err){showToast(err.message);}
@@ -5462,6 +5500,18 @@ async function initialize() {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
+    }
+    if (pagePath === "/photographers/create") {
+      if (currentUser) {
+        const mine = await api("/api/photographers/me");
+        const form = document.querySelector("#photographers-profile-form");
+        ["bio", "specialty", "location", "website"].forEach((key) => {
+          form.elements[key].value = (mine.profile && mine.profile[key]) || "";
+        });
+        await renderPhotographerAlbums();
+      } else {
+        openDialog("auth-dialog");
+      }
     }
     if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
