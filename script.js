@@ -4657,6 +4657,7 @@ authForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
+    if (location.pathname === "/photographers/create") await refreshPhotographers();
     showToast(`Рады видеть тебя, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
@@ -4683,6 +4684,7 @@ emailVerificationForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
+    if (location.pathname === "/photographers/create") await refreshPhotographers();
     showToast(`Почта подтверждена! Добро пожаловать, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
