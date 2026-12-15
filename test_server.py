@@ -126,9 +126,17 @@ class BiblioServerTests(unittest.TestCase):
         self.register("first-stats@example.com")
         self.request("POST", "/api/logout", {})
         self.register("second-stats@example.com")
-        status, result = self.request("GET", "/api/stats")
+        request = Request(self.base_url + "/api/stats")
+        with self.client.open(request) as response:
+            status = response.status
+            cache_control = response.headers.get("Cache-Control")
+            result = json.loads(response.read())
         self.assertEqual(status, 200)
         self.assertEqual(result["registered_accounts"], 2)
+        self.assertEqual(
+            cache_control,
+            "public, max-age=10, stale-while-revalidate=20",
+        )
 
     def test_draft_is_private_and_published_book_is_public(self):
         self.register()
