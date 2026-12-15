@@ -20,7 +20,7 @@ vm.runInNewContext(match[0] + String.fromCharCode(10) + "persistFavorites();", {
 });
 
 assert.deepEqual(JSON.parse(savedValues.get("biblio-favorites")), ["book-12", "book-34"]);
-assert.ok(savedValues.has("biblio-favorites-updated-at"));
+assert.deepEqual([...savedValues.keys()], ["biblio-favorites"]);
 process.stdout.write("Favorite persistence test passed.\n");
 
 const createElementMatch = source.match(/function createElement\(tag, className, text\) \{[\s\S]*?\n\}/);
