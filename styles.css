@@ -3977,3 +3977,26 @@ button:active:not(:disabled):not([aria-disabled="true"]) {
     animation-duration: .01ms !important;
   }
 }
+
+
+/* Community directory pagination */
+.community-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 1.25rem 0 2rem;
+}
+.community-load-more-wrap #community-load-more {
+  min-width: min(240px, 100%);
+}
+.community-load-more-wrap #community-load-more[hidden] {
+  display: none;
+}
+@media (max-width: 560px) {
+  .community-load-more-wrap {
+    margin: 1rem 0 1.5rem;
+    padding: 0 12px;
+  }
+  .community-load-more-wrap #community-load-more {
+    width: 100%;
+  }
+}
