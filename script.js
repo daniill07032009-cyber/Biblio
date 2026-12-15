@@ -2712,7 +2712,7 @@ function renderGameDetail(game) {
     </div>
     <div class="game-detail__section">
       <strong>Недавние сессии</strong>
-      ${sessions.length ? `<ul>${sessions.map((session) => `<li>${escapeHtml(session.title || "Сессия")} · ${session.xp_awarded || 0} XP${session.notes ? ` · ${escapeHtml(session.notes)}` : ""}</li>`).join("")}</ul>` : "<p>Сессий ещё не было.</p>"}
+      ${sessions.length ? `<ul>${sessions.map((session) => `<li>${escapeHtml(session.title || "Сессия")} · ${session.duration_minutes || 180} мин · ${session.xp_awarded || 0} XP${session.notes ? ` · ${escapeHtml(session.notes)}` : ""}</li>`).join("")}</ul>` : "<p>Сессий ещё не было.</p>"}
     </div>
     ${(game.access !== "public" && currentUser && (game.is_member || game.is_owner)) ? `
       <div class="game-detail__section">
@@ -2756,7 +2756,8 @@ function renderGameDetail(game) {
             <select name="user_id" required>${ownerOptions}</select>
           </label>
           <label>Название сессии<input name="title" maxlength="120" value="Сессия" required /></label>
-          <label>XP <small>Стандартная награда за завершённую сессию на 3 часа — 100 XP.</small><input name="xp_awarded" type="number" min="0" max="5000" value="100" required /></label>
+          <label>Длительность, минут<input name="duration_minutes" type="number" min="1" max="1440" value="180" required /></label>
+          <label>XP <small>100 XP за завершённую сессию от 180 минут. Для более короткой сессии укажи 0 XP.</small><input name="xp_awarded" type="number" min="0" max="5000" value="100" required /></label>
           <label>Заметки<textarea name="notes" maxlength="500" rows="2" placeholder="Что произошло?"></textarea></label>
           <button class="button button--primary" type="submit" ${heroes.length ? "" : "disabled"}>Записать сессию</button>
         </form>
@@ -3312,6 +3313,7 @@ function renderGameDetail(game) {
         const payload = {
           user_id: userId ? Number(userId) : null,
           title: formData.get("title") || "Сессия",
+          duration_minutes: Number(formData.get("duration_minutes") || 180),
           xp_awarded: Number(formData.get("xp_awarded") || 0),
           notes: formData.get("notes") || "",
         };
@@ -3319,7 +3321,7 @@ function renderGameDetail(game) {
         if (result.session) {
           const refreshedGame = await api(`/api/games/${game.id}`);
           renderGameDetail(refreshedGame.game);
-          showToast("Сессия сохранена и XP начислен");
+          showToast(payload.xp_awarded > 0 ? "Сессия сохранена, XP начислен" : "Сессия сохранена без начисления XP");
         }
       } catch (error) {
         showToast(error.message);
