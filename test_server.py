@@ -126,9 +126,17 @@ class BiblioServerTests(unittest.TestCase):
         self.register("first-stats@example.com")
         self.request("POST", "/api/logout", {})
         self.register("second-stats@example.com")
-        status, result = self.request("GET", "/api/stats")
+        request = Request(self.base_url + "/api/stats")
+        with self.client.open(request) as response:
+            status = response.status
+            cache_control = response.headers.get("Cache-Control")
+            result = json.loads(response.read())
         self.assertEqual(status, 200)
         self.assertEqual(result["registered_accounts"], 2)
+        self.assertEqual(
+            cache_control,
+            "public, max-age=10, stale-while-revalidate=20",
+        )
 
     def test_draft_is_private_and_published_book_is_public(self):
         self.register()
@@ -1401,6 +1409,9 @@ class BiblioServerTests(unittest.TestCase):
         server._MONGO_CLIENTS[uri] = client
         try:
             server.initialize_db()
+            db = server.get_mongo_database()
+            self.assertIn("photo_id_1_user_id_1", db.photographer_likes.index_information())
+            self.assertIn("photo_id_1_user_id_1", db.photographer_favorites.index_information())
             photographer = self.register("mongo-photographer@example.com")
             status, result = self.request("PATCH", "/api/photographers/profile", {
                 "bio": "Снимаю город и природу.",
@@ -1451,6 +1462,25 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
+
+    def test_sqlite_photo_interaction_indexes_support_feed_queries(self):
+        with server.connect_db() as db:
+            for table, index_name in (
+                ("photographer_likes", "photographer_likes_photo_idx"),
+                ("photographer_favorites", "photographer_favorites_photo_idx"),
+            ):
+                index_names = {
+                    row["name"] for row in db.execute(f"PRAGMA index_list({table})")
+                }
+                self.assertIn(index_name, index_names)
+                plan = db.execute(
+                    f"EXPLAIN QUERY PLAN SELECT COUNT(*) FROM {table} WHERE photo_id = ?",
+                    (1,),
+                ).fetchall()
+                self.assertTrue(
+                    any(index_name in row["detail"] for row in plan),
+                    f"{table} feed count query should use {index_name}",
+                )
 
     def test_author_directory_links_account_and_lists_published_works(self):
         author = self.register("author-directory@example.com")

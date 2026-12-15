@@ -225,7 +225,9 @@ def initialize_db():
         db.photographer_follows.create_index([("user_id", ASCENDING), ("target_user_id", ASCENDING)], unique=True)
         db.photographer_follows.create_index([("target_user_id", ASCENDING), ("created_at", DESCENDING)])
         db.photographer_likes.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_likes.create_index([("photo_id", ASCENDING), ("user_id", ASCENDING)])
         db.photographer_favorites.create_index([("user_id", ASCENDING), ("photo_id", ASCENDING)], unique=True)
+        db.photographer_favorites.create_index([("photo_id", ASCENDING), ("user_id", ASCENDING)])
         db.photographer_comments.create_index([("photo_id", ASCENDING), ("created_at", ASCENDING)])
         for game in GAME_CATALOG_SEED:
             db.game_catalog.update_one(
@@ -571,6 +573,10 @@ def initialize_db():
                 created_at TEXT NOT NULL,
                 PRIMARY KEY(user_id, photo_id)
             );
+            CREATE INDEX IF NOT EXISTS photographer_likes_photo_idx
+                ON photographer_likes(photo_id, user_id);
+            CREATE INDEX IF NOT EXISTS photographer_favorites_photo_idx
+                ON photographer_favorites(photo_id, user_id);
             CREATE TABLE IF NOT EXISTS photographer_comments (
                 id INTEGER PRIMARY KEY,
                 photo_id INTEGER NOT NULL REFERENCES photographer_photos(id) ON DELETE CASCADE,
@@ -1943,11 +1949,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
             else:
                 with connect_db() as db:
                     result, status, headers = self.dispatch_api(db, method, path, parsed_query)
-            cache_control = (
-                "public, max-age=20, stale-while-revalidate=60"
-                if method == "GET" and path == "/api/books"
-                else "no-store"
-            )
+            if method == "GET" and path == "/api/books":
+                cache_control = "public, max-age=20, stale-while-revalidate=60"
+            elif method == "GET" and path == "/api/stats":
+                cache_control = "public, max-age=10, stale-while-revalidate=20"
+            else:
+                cache_control = "no-store"
             self.send_json(status, result, headers, cache_control=cache_control)
         except APIError as exc:
             self.send_json(exc.status, {"error": exc.message})
