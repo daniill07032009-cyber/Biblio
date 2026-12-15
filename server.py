@@ -486,6 +486,7 @@ def initialize_db():
                 host_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 title TEXT NOT NULL DEFAULT '',
+                duration_minutes INTEGER NOT NULL DEFAULT 180,
                 xp_awarded INTEGER NOT NULL DEFAULT 0,
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -625,6 +626,9 @@ def initialize_db():
                 db.execute(f"ALTER TABLE games ADD COLUMN {name} {declaration}")
         if "catalog_game_slug" not in game_columns:
             db.execute("ALTER TABLE games ADD COLUMN catalog_game_slug TEXT REFERENCES game_catalog(slug)")
+        session_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_sessions)")}
+        if "duration_minutes" not in session_columns:
+            db.execute("ALTER TABLE game_sessions ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 180")
         character_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_characters)")}
         for name in (
             "strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma",
@@ -3433,6 +3437,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "game_id": session["game_id"],
                         "user_id": session.get("user_id"),
                         "title": session.get("title", ""),
+                        "duration_minutes": session.get("duration_minutes", 180),
                         "xp_awarded": session.get("xp_awarded", 0),
                         "notes": session.get("notes", ""),
                         "created_at": session.get("created_at"),
@@ -3452,6 +3457,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_id": session["game_id"],
                     "user_id": session.get("user_id"),
                     "title": session.get("title", ""),
+                    "duration_minutes": session.get("duration_minutes", 180),
                     "xp_awarded": session.get("xp_awarded", 0),
                     "notes": session.get("notes", ""),
                     "created_at": session.get("created_at"),
@@ -3715,12 +3721,22 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
                 title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
+                raw_duration = payload.get("duration_minutes", 180)
+                if isinstance(raw_duration, bool) or (
+                    isinstance(raw_duration, float) and not raw_duration.is_integer()
+                ):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность должна быть целым числом минут.")
                 try:
+                    duration_minutes = int(raw_duration)
                     xp_awarded = int(payload.get("xp_awarded", 100) or 0)
                 except (TypeError, ValueError):
-                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность и XP должны быть целыми числами.")
+                if not 1 <= duration_minutes <= 1440:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность сессии должна быть от 1 до 1440 минут.")
                 if not 0 <= xp_awarded <= 5000:
                     raise APIError(HTTPStatus.BAD_REQUEST, "XP за сессию должно быть от 0 до 5000.")
+                if xp_awarded > 0 and duration_minutes < 180:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP начисляется за завершённую сессию продолжительностью не менее 180 минут.")
                 target_user_id = payload.get("user_id")
                 if target_user_id in (None, ""):
                     raise APIError(HTTPStatus.BAD_REQUEST, "Выбери участника с персонажем.")
@@ -3752,6 +3768,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "host_user_id": user["id"],
                     "user_id": target_user_id,
                     "title": title,
+                    "duration_minutes": duration_minutes,
                     "xp_awarded": xp_awarded,
                     "notes": note,
                     "created_at": utc_timestamp(),
@@ -5112,6 +5129,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_id": session["game_id"],
                     "user_id": session["user_id"],
                     "title": session["title"],
+                    "duration_minutes": session["duration_minutes"],
                     "xp_awarded": session["xp_awarded"],
                     "notes": session["notes"],
                     "created_at": session["created_at"],
@@ -5133,6 +5151,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_id": session["game_id"],
                     "user_id": session["user_id"],
                     "title": session["title"],
+                    "duration_minutes": session["duration_minutes"],
                     "xp_awarded": session["xp_awarded"],
                     "notes": session["notes"],
                     "created_at": session["created_at"],
@@ -5401,12 +5420,22 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
                 title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
+                raw_duration = payload.get("duration_minutes", 180)
+                if isinstance(raw_duration, bool) or (
+                    isinstance(raw_duration, float) and not raw_duration.is_integer()
+                ):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность должна быть целым числом минут.")
                 try:
+                    duration_minutes = int(raw_duration)
                     xp_awarded = int(payload.get("xp_awarded", 100) or 0)
                 except (TypeError, ValueError):
-                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность и XP должны быть целыми числами.")
+                if not 1 <= duration_minutes <= 1440:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Длительность сессии должна быть от 1 до 1440 минут.")
                 if not 0 <= xp_awarded <= 5000:
                     raise APIError(HTTPStatus.BAD_REQUEST, "XP за сессию должно быть от 0 до 5000.")
+                if xp_awarded > 0 and duration_minutes < 180:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP начисляется за завершённую сессию продолжительностью не менее 180 минут.")
                 target_user_id = payload.get("user_id")
                 if target_user_id in (None, ""):
                     raise APIError(HTTPStatus.BAD_REQUEST, "Выбери участника с персонажем.")
@@ -5430,8 +5459,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     if character is None:
                         raise APIError(HTTPStatus.NOT_FOUND, "Герой участника не найден.")
                 cursor = db.execute(
-                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-                    (game_id, user["id"], target_user_id, title, xp_awarded, note),
+                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, duration_minutes, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+                    (game_id, user["id"], target_user_id, title, duration_minutes, xp_awarded, note),
                 )
                 session_id = cursor.lastrowid
                 if xp_awarded > 0:
@@ -5450,6 +5479,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "game_id": session["game_id"],
                     "user_id": session["user_id"],
                     "title": session["title"],
+                    "duration_minutes": session["duration_minutes"],
                     "xp_awarded": session["xp_awarded"],
                     "notes": session["notes"],
                     "created_at": session["created_at"],
