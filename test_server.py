@@ -228,7 +228,7 @@ class BiblioServerTests(unittest.TestCase):
         with self.client.open(Request(self.base_url + published_cover_url)) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Content-Type"), "image/webp")
-            self.assertIn("public, max-age=604800", response.headers.get("Cache-Control", ""))
+            self.assertIn("public, max-age=3600", response.headers.get("Cache-Control", ""))
 
         status, result = self.request("GET", "/api/books")
         self.assertEqual(status, 200)
