@@ -23,6 +23,14 @@ import mongomock
 from PIL import Image
 
 
+def make_test_photo_data():
+    source = Image.new("RGB", (32, 24), (46, 92, 130))
+    encoded = io.BytesIO()
+    source.save(encoded, format="PNG")
+    raw = encoded.getvalue()
+    return "data:image/png;base64," + base64.b64encode(raw).decode("ascii"), raw
+
+
 class BiblioServerTests(unittest.TestCase):
     def setUp(self):
         server._RATE_LIMITS.clear()
@@ -1113,6 +1121,12 @@ class BiblioServerTests(unittest.TestCase):
         })
         self.assertEqual(status, 201, result)
         photo_id = result["photo"]["id"]
+        with server.connect_db() as db:
+            stored_thumbnail = db.execute(
+                "SELECT thumbnail_data FROM photographer_photos WHERE id=?",
+                (photo_id,),
+            ).fetchone()["thumbnail_data"]
+        self.assertTrue(stored_thumbnail.startswith("data:image/webp;base64,"))
 
         status, feed = self.request("GET", "/api/photographers/feed")
         self.assertEqual(status, 200)
@@ -1126,6 +1140,30 @@ class BiblioServerTests(unittest.TestCase):
             self.assertLessEqual(thumbnail.width, 640)
             self.assertLessEqual(thumbnail.height, 640)
             self.assertLess(thumbnail.width * thumbnail.height, 1600 * 1200)
+
+    def test_photographer_upload_rejects_invalid_or_mismatched_image_data(self):
+        self.register("invalid-photo@example.com")
+        invalid_images = (
+            "data:image/png;base64,aGVsbG8=",
+            "data:image/png;base64," + base64.b64encode(b"not-a-png").decode("ascii"),
+        )
+        for image_data in invalid_images:
+            with self.subTest(image_data=image_data[:32]):
+                status, result = self.request("POST", "/api/photographers/photos", {
+                    "image_data": image_data,
+                    "title": "Повреждённый файл",
+                    "category": "Тест",
+                })
+                self.assertEqual(status, 400, result)
+        with server.connect_db() as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM photographer_photos").fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM photographer_profiles").fetchone()[0],
+                0,
+            )
 
     def test_photographer_feed_cursor_pagination_is_stable(self):
         self.register("photo-pagination@example.com")
@@ -1174,7 +1212,7 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["profile"]["specialty"], "Пейзаж")
 
-        image_data = "data:image/png;base64,aGVsbG8="
+        image_data, _ = make_test_photo_data()
         status, result = self.request("POST", "/api/photographers/photos", {
             "image_data": image_data,
             "title": "Утренний свет",
@@ -1286,8 +1324,9 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(result["profile"]["specialty"], "Репортаж")
 
+            image_data, raw_photo = make_test_photo_data()
             status, result = self.request("POST", "/api/photographers/photos", {
-                "image_data": "data:image/png;base64,aGVsbG8=",
+                "image_data": image_data,
                 "title": "Город просыпается",
                 "description": "Утренний репортаж.",
                 "category": "Город",
@@ -1321,7 +1360,7 @@ class BiblioServerTests(unittest.TestCase):
             request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
             with self.client.open(request) as response:
                 self.assertEqual(response.status, 200)
-                self.assertEqual(response.read(), b"hello")
+                self.assertEqual(response.read(), raw_photo)
         finally:
             server.MONGODB_URI = original_uri
             server._MONGO_CLIENTS.pop(uri, None)
@@ -2348,7 +2387,7 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 201)
             status, photo = self.request(
                 "POST", "/api/photographers/photos",
-                {"title": "Удаляемое фото", "description": "", "category": "Тест", "tags": [], "image_data": "data:image/png;base64,YWJj"},
+                {"title": "Удаляемое фото", "description": "", "category": "Тест", "tags": [], "image_data": make_test_photo_data()[0]},
             )
             self.assertEqual(status, 201)
             photo_id = photo["photo"]["id"]
