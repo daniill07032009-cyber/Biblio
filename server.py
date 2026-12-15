@@ -3598,25 +3598,49 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
                 title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
-                xp_awarded = int(payload.get("xp_awarded", 0) or 0)
+                try:
+                    xp_awarded = int(payload.get("xp_awarded", 100) or 0)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                if not 0 <= xp_awarded <= 5000:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP за сессию должно быть от 0 до 5000.")
                 target_user_id = payload.get("user_id")
-                if target_user_id is not None:
+                if target_user_id in (None, ""):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Выбери участника с персонажем.")
+                try:
                     target_user_id = int(target_user_id)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Участник не найден.")
                 note = self.valid_text(payload.get("notes", ""), "Заметки", 0, 500)
+                participant = db.game_participants.find_one({"game_id": game_id, "user_id": target_user_id})
+                if participant is None and game["owner_id"] != target_user_id:
+                    raise APIError(HTTPStatus.NOT_FOUND, "Участник комнаты не найден.")
+                character = None
+                if xp_awarded > 0:
+                    character = db.game_characters.find_one({"game_id": game_id, "user_id": target_user_id})
+                    if character is None:
+                        raise APIError(HTTPStatus.NOT_FOUND, "Герой участника не найден.")
+                    current_xp = int(character.get("xp", 0) or 0)
+                    new_xp = current_xp + xp_awarded
+                    update = db.game_characters.update_one(
+                        {"game_id": game_id, "user_id": target_user_id, "xp": current_xp},
+                        {"$set": {"xp": new_xp, "level": calculate_character_level(new_xp), "updated_at": utc_timestamp()}},
+                    )
+                    if update.matched_count != 1:
+                        raise APIError(HTTPStatus.CONFLICT, "Опыт персонажа изменился. Повтори выдачу XP.")
                 session_id = next_mongo_id(db, "game_sessions")
                 session = {
                     "id": session_id,
                     "game_id": game_id,
                     "host_user_id": user["id"],
-                    "user_id": target_user_id if target_user_id is not None else user["id"],
+                    "user_id": target_user_id,
                     "title": title,
                     "xp_awarded": xp_awarded,
                     "notes": note,
                     "created_at": utc_timestamp(),
                 }
                 db.game_sessions.insert_one(session)
-                if xp_awarded > 0 and target_user_id is not None:
-                    db.game_characters.update_one({"game_id": game_id, "user_id": target_user_id}, {"$inc": {"xp": xp_awarded}, "$set": {"level": calculate_character_level((db.game_characters.find_one({"game_id": game_id, "user_id": target_user_id}) or {}).get("xp", 0) + xp_awarded), "updated_at": utc_timestamp()}})
+                if xp_awarded > 0:
                     db.xp_history.insert_one({
                         "id": next_mongo_id(db, "xp_history"),
                         "game_id": game_id,
@@ -3632,7 +3656,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может выдавать XP.")
                 payload = self.read_json()
                 target_user_id = int(payload.get("user_id"))
-                amount = max(0, int(payload.get("amount", 0) or 0))
+                try:
+                    amount = int(payload.get("amount", 0) or 0)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                if not 1 <= amount <= 5000:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Награда должна быть от 1 до 5000 XP.")
                 reason = self.valid_text(payload.get("reason", "Награда"), "Причина", 0, 200)
                 update = db.game_characters.find_one({"game_id": game_id, "user_id": target_user_id})
                 if update is None:
@@ -5253,12 +5282,19 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может вести сессию.")
                 payload = self.read_json()
                 title = self.valid_text(payload.get("title") or "Сессия", "Название сессии", 1, 120)
-                xp_awarded = int(payload.get("xp_awarded", 0) or 0)
+                try:
+                    xp_awarded = int(payload.get("xp_awarded", 100) or 0)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                if not 0 <= xp_awarded <= 5000:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP за сессию должно быть от 0 до 5000.")
                 target_user_id = payload.get("user_id")
-                if target_user_id is not None:
+                if target_user_id in (None, ""):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Выбери участника с персонажем.")
+                try:
                     target_user_id = int(target_user_id)
-                else:
-                    target_user_id = user["id"]
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Участник не найден.")
                 note = self.valid_text(payload.get("notes", ""), "Заметки", 0, 500)
                 participant = db.execute(
                     "SELECT 1 FROM game_participants WHERE game_id = ? AND user_id = ?",
@@ -5266,11 +5302,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 ).fetchone()
                 if participant is None and game["owner_id"] != target_user_id:
                     raise APIError(HTTPStatus.NOT_FOUND, "Участник комнаты не найден.")
-                cursor = db.execute(
-                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-                    (game_id, user["id"], target_user_id, title, xp_awarded, note),
-                )
-                session_id = cursor.lastrowid
+                character = None
                 if xp_awarded > 0:
                     character = db.execute(
                         "SELECT * FROM game_characters WHERE game_id = ? AND user_id = ?",
@@ -5278,6 +5310,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     ).fetchone()
                     if character is None:
                         raise APIError(HTTPStatus.NOT_FOUND, "Герой участника не найден.")
+                cursor = db.execute(
+                    "INSERT INTO game_sessions (game_id, host_user_id, user_id, title, xp_awarded, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+                    (game_id, user["id"], target_user_id, title, xp_awarded, note),
+                )
+                session_id = cursor.lastrowid
+                if xp_awarded > 0:
                     new_xp = int(character["xp"]) + xp_awarded
                     db.execute(
                         "UPDATE game_characters SET xp = ?, level = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
@@ -5302,7 +5340,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     raise APIError(HTTPStatus.FORBIDDEN, "Только ведущий может выдавать XP.")
                 payload = self.read_json()
                 target_user_id = int(payload.get("user_id"))
-                amount = max(0, int(payload.get("amount", 0) or 0))
+                try:
+                    amount = int(payload.get("amount", 0) or 0)
+                except (TypeError, ValueError):
+                    raise APIError(HTTPStatus.BAD_REQUEST, "XP должно быть целым числом.")
+                if not 1 <= amount <= 5000:
+                    raise APIError(HTTPStatus.BAD_REQUEST, "Награда должна быть от 1 до 5000 XP.")
                 reason = self.valid_text(payload.get("reason", "Награда"), "Причина", 0, 200)
                 character = db.execute(
                     "SELECT * FROM game_characters WHERE game_id = ? AND user_id = ?",
