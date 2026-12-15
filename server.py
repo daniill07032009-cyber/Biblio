@@ -4505,9 +4505,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             cursor = db.execute(
                 """
                 INSERT INTO books (
-                    owner_id, title, author, genre, age_rating, description, language, tags, status
+                    owner_id, title, author, genre, age_rating, description, cover_data, language, tags, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     user["id"],
@@ -4516,6 +4516,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     book["genre"],
                     book["age_rating"],
                     book["description"],
+                    book.get("cover_data", ""),
                     book["language"],
                     json.dumps(book["tags"], ensure_ascii=False),
                     book["status"],
@@ -4544,7 +4545,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 """
                 UPDATE books
                 SET title = ?, author = ?, genre = ?, age_rating = ?, description = ?,
-                    language = ?, tags = ?, status = ?,
+                    cover_data = ?, language = ?, tags = ?, status = ?,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                 WHERE id = ? AND owner_id = ?
                 """,
@@ -4554,6 +4555,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     book["genre"],
                     book["age_rating"],
                     book["description"],
+                    book.get("cover_data", row["cover_data"] or ""),
                     book["language"],
                     json.dumps(book["tags"], ensure_ascii=False),
                     book["status"],
