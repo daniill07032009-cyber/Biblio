@@ -2897,6 +2897,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/login":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit(
+                "login-email:" + email,
+                10,
+                900,
+                "Слишком много попыток входа для этого email. Подожди 15 минут.",
+            )
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
@@ -4570,6 +4576,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/login":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit(
+                "login-email:" + email,
+                10,
+                900,
+                "Слишком много попыток входа для этого email. Подожди 15 минут.",
+            )
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
