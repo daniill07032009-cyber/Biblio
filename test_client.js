@@ -132,7 +132,7 @@ assert.match(indexSource, /id="reader-progress-label" aria-live="polite" aria-at
 assert.match(indexSource, /id="reader-progress" max="100" value="0" aria-label="Прогресс чтения книги"/);
 assert.match(indexSource, /id="reader-chapters" role="region" aria-label="Текст главы"/);
 assert.match(indexSource, /id="reader-bookmarks" aria-labelledby="reader-bookmarks-title"/);
-assert.match(indexSource, /class="reader-navigation" aria-label="Навигация по главам"/);
+assert.match(indexSource, /class="reader-navigation" role="navigation" aria-label="Навигация по главам"/);
 
 
 const communityRequestMatch = source.match(/function isCurrentCommunityPeopleRequest\(requestId, latestRequestId, search, latestSearch\) \{[\s\S]*?\n\}/);
