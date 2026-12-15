@@ -4836,6 +4836,7 @@ bookForm.addEventListener("submit", async (event) => {
   const path = editingBookId ? `/api/books/${editingBookId}` : "/api/books";
   const submitButtons = [...bookForm.querySelectorAll('button[type="submit"]')];
   submitButtons.forEach((button) => { button.disabled = true; });
+  bookCoverInput.disabled = true;
 
   try {
     if (selectedBookCoverFile) {
@@ -4860,6 +4861,7 @@ bookForm.addEventListener("submit", async (event) => {
     showToast(error.message);
   } finally {
     submitButtons.forEach((button) => { button.disabled = false; });
+    bookCoverInput.disabled = false;
   }
 });
 
