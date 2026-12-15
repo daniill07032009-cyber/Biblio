@@ -1143,9 +1143,11 @@ class BiblioServerTests(unittest.TestCase):
 
     def test_photographer_upload_rejects_invalid_or_mismatched_image_data(self):
         self.register("invalid-photo@example.com")
+        jpeg = io.BytesIO()
+        Image.new("RGB", (24, 16), (70, 90, 120)).save(jpeg, format="JPEG")
         invalid_images = (
             "data:image/png;base64,aGVsbG8=",
-            "data:image/png;base64," + base64.b64encode(b"not-a-png").decode("ascii"),
+            "data:image/png;base64," + base64.b64encode(jpeg.getvalue()).decode("ascii"),
         )
         for image_data in invalid_images:
             with self.subTest(image_data=image_data[:32]):
