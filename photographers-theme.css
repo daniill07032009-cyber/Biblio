@@ -303,6 +303,12 @@ html[data-theme="light"] .photographer-person { background: #fff; color: #282722
 .photographers-photo-view__meta { margin:0; color:var(--muted); font-size:11px; }
 .photographers-photo-view__actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
 .photographers-photo-view__side { min-width:0; }
+.photographers-photo-edit-form { display:grid; gap:10px; margin:0 0 16px; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface,#fff); }
+.photographers-photo-edit-form[hidden] { display:none; }
+.photographers-photo-edit-field { display:grid; gap:6px; color:var(--muted); font-size:12px; }
+.photographers-photo-edit-field input,.photographers-photo-edit-field textarea { width:100%; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--background,#fff); color:var(--text); font:inherit; }
+.photographers-photo-edit-field textarea { min-height:82px; resize:vertical; }
+.photographers-photo-edit-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .photographers-photo-view__comments { padding:18px; border:1px solid var(--line); border-radius:14px; background:var(--surface,#fff); }
 .photographers-photo-view__comments h3 { margin:0 0 14px; font:500 21px var(--serif); }
 .photographers-photo-view__comments .photographer-comments { margin-top:12px; }
