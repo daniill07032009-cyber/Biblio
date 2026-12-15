@@ -5443,6 +5443,62 @@ async function openPhotographerPhotoView(photo, photos = photographerFeedCache, 
   favorite.addEventListener("click",async()=>{if(!currentUser){openDialog("auth-dialog");return;}const release=beginButtonAction(favorite);if(!release)return;try{const r=await api("/api/photographers/photos/"+photo.id+"/favorite",{method:"POST",body:"{}"});photo.is_favorite=r.active;favorite.textContent=r.active?"★ В избранном":"☆ В избранное";}catch(e){showToast(e.message);}finally{release();}});
   actions.append(favorite);
 
+  if(currentUser&&String(currentUser.id)===String(photo.user_id)){
+    const editButton=photographerNode("button","button button--secondary","Редактировать");
+    editButton.type="button";
+    actions.append(editButton);
+    const editForm=photographerNode("form","photographers-photo-edit-form");
+    editForm.hidden=true;
+    const field=(labelText,name,value,type="text")=>{
+      const label=photographerNode("label","photographers-photo-edit-field",labelText);
+      const input=document.createElement(type==="textarea"?"textarea":"input");
+      if(type!=="textarea")input.type=type;
+      input.name=name;
+      input.value=value||"";
+      if(type==="file")input.accept="image/jpeg,image/png,image/webp";
+      label.append(input);
+      return label;
+    };
+    editForm.append(
+      field("Название","title",photo.title),
+      field("Описание","description",photo.description,"textarea"),
+      field("Категория","category",photo.category),
+      field("Теги через запятую","tags",(photo.tags||[]).join(", ")),
+      field("Заменить фотографию (необязательно)","image","", "file")
+    );
+    const editActions=photographerNode("div","photographers-photo-edit-actions");
+    const save=photographerNode("button","button button--primary","Сохранить");
+    save.type="submit";
+    const cancel=photographerNode("button","button button--secondary","Отмена");
+    cancel.type="button";
+    cancel.addEventListener("click",()=>{editForm.hidden=true;editButton.hidden=false;});
+    editActions.append(save,cancel);
+    editForm.append(editActions);
+    editForm.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const submit=editForm.querySelector('button[type="submit"]');
+      submit.disabled=true;
+      try{
+        const file=editForm.querySelector('[name="image"]').files[0];
+        const payload={
+          title:editForm.querySelector('[name="title"]').value,
+          description:editForm.querySelector('[name="description"]').value,
+          category:editForm.querySelector('[name="category"]').value,
+          tags:editForm.querySelector('[name="tags"]').value.split(",").map(tag=>tag.trim()).filter(Boolean)
+        };
+        if(file)payload.image_data=await compressPhotographerImage(file);
+        const result=await api("/api/photographers/photos/"+photo.id,{method:"PATCH",body:JSON.stringify(payload)});
+        Object.assign(photo,result.photo);
+        photographerFeedCache=photographerFeedCache.map(item=>String(item.id)===String(photo.id)?photo:item);
+        showToast("Изменения фотографии сохранены.");
+        await openPhotographerPhotoView(photo,photos,activePhotographerOriginFeed);
+      }catch(error){showToast(error.message||"Не удалось сохранить фотографию.");}
+      finally{submit.disabled=false;}
+    });
+    side.append(editForm);
+    editButton.addEventListener("click",()=>{editForm.hidden=false;editButton.hidden=true;});
+  }
+
   const commentsCard=photographerNode("div","photographers-photo-view__comments");
   commentsCard.append(photographerNode("h3","","Комментарии"));
   const commentsButton=photographerNode("button","button button--secondary","Показать комментарии");commentsButton.type="button";commentsCard.append(commentsButton);

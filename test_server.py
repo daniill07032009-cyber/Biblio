@@ -1312,7 +1312,7 @@ class BiblioServerTests(unittest.TestCase):
 
         status, feed = self.request("GET", "/api/photographers/feed")
         self.assertEqual(status, 200)
-        self.assertTrue(feed["photos"][0]["thumbnail_url"].endswith("?size=thumb"))
+        self.assertIn("?size=thumb&v=", feed["photos"][0]["thumbnail_url"])
 
         request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image?size=thumb")
         with self.client.open(request) as response:
@@ -1415,7 +1415,7 @@ class BiblioServerTests(unittest.TestCase):
         photo_id = result["photo"]["id"]
         self.assertEqual(result["photo"]["album_id"], album_id)
         self.assertNotIn("image_data", result["photo"])
-        self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
+        self.assertIn(f"/{photo_id}/image?v=", result["photo"]["image_url"])
 
         status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
         self.assertEqual(status, 200)
@@ -1480,6 +1480,44 @@ class BiblioServerTests(unittest.TestCase):
         })
         self.assertEqual(status, 404)
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
+        self.assertEqual(status, 403)
+
+    def test_photographer_photo_can_be_edited_without_reuploading_image(self):
+        owner = self.register("photo-edit-owner@example.com")
+        image_data, raw_photo = make_test_photo_data()
+        status, created = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data, "title": "Исходный кадр",
+            "description": "Старое описание", "category": "Природа",
+            "tags": ["лес"],
+        })
+        self.assertEqual(status, 201, created)
+        photo_id = created["photo"]["id"]
+
+        status, updated = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+            "title": "Обновлённый кадр", "description": "Новое описание",
+            "category": "Пейзаж", "tags": ["горы", "закат"],
+        })
+        self.assertEqual(status, 200, updated)
+        self.assertEqual(updated["photo"]["title"], "Обновлённый кадр")
+        self.assertEqual(updated["photo"]["description"], "Новое описание")
+        self.assertEqual(updated["photo"]["category"], "Пейзаж")
+        self.assertEqual(updated["photo"]["tags"], ["горы", "закат"])
+        self.assertIn("?v=", updated["photo"]["image_url"])
+        self.assertIn("?size=thumb&v=", updated["photo"]["thumbnail_url"])
+        self.assertNotIn("image_data", updated["photo"])
+
+        status, profile = self.request("GET", f"/api/photographers/{owner['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(profile["photos"][0]["title"], "Обновлённый кадр")
+        with self.client.open(Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), raw_photo)
+
+        self.request("POST", "/api/logout", {})
+        self.register("photo-edit-outsider@example.com")
+        status, _ = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+            "title": "Чужое изменение",
+        })
         self.assertEqual(status, 403)
 
     def test_mongodb_author_directory_links_account_and_lists_published_works(self):
@@ -1547,6 +1585,14 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 201)
             photo_id = result["photo"]["id"]
             self.assertEqual(result["photo"]["album_id"], album_id)
+            status, edited = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+                "title": "Город просыпается — обновлено",
+                "description": "Отредактированный репортаж.",
+                "tags": ["город", "утро"],
+            })
+            self.assertEqual(status, 200, edited)
+            self.assertEqual(edited["photo"]["title"], "Город просыпается — обновлено")
+            self.assertEqual(edited["photo"]["tags"], ["город", "утро"])
             self.assertNotIn("image_data", result["photo"])
             status, result = self.request("GET", "/api/photographers/albums")
             self.assertEqual(status, 200)
@@ -1571,7 +1617,7 @@ class BiblioServerTests(unittest.TestCase):
 
             status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
             self.assertEqual(status, 200)
-            self.assertEqual(result["photos"][0]["title"], "Город просыпается")
+            self.assertEqual(result["photos"][0]["title"], "Город просыпается — обновлено")
 
             request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
             with self.client.open(request) as response:

@@ -216,6 +216,10 @@ const persistMissingLibraryItems = vm.runInNewContext(
 });
 
 
+assert.match(source, /photographers\/photos\/"\+photo\.id/);
+assert.match(source, /method:"PATCH"/);
+assert.match(source, /photographers-photo-edit-form/);
+assert.match(source, /compressPhotographerImage\(file\)/);
 assert.match(indexSource, /id="photographers-photo-album"/);
 assert.match(source, /album_id:form\.elements\.album_id\.value\?Number\(form\.elements\.album_id\.value\):null/);
 assert.match(source, /select\.replaceChildren\(\)[\s\S]*photographerAlbumsCache\.forEach/);
