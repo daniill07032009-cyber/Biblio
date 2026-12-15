@@ -2,6 +2,7 @@
 """Small application server for Biblio with SQLite and MongoDB storage."""
 
 import base64
+import binascii
 import datetime
 import gzip
 import io
@@ -1853,7 +1854,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if content_type not in {"image/webp", "image/jpeg", "image/png"}:
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
                 return
-            body = base64.b64decode(encoded, validate=True)
+            try:
+                body = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
+                return
             if not body or len(body) > 500_000:
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
                 return
@@ -5533,7 +5538,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Обложка должна быть изображением JPG, PNG или WebP до 400 КБ.")
             try:
                 raw_cover = base64.b64decode(cover_data.split(",", 1)[1], validate=True)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, binascii.Error):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Файл обложки повреждён.")
             if not raw_cover or len(raw_cover) > 410000:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Размер обложки не должен превышать 400 КБ.")
