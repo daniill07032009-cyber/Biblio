@@ -2202,7 +2202,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.club_topics.insert_one(topic)
             return {"topic":{"id":topic_id,"title":title,"body":body,"category":category,"created_at":stamp,"updated_at":stamp,"message_count":0,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer.get("avatar_url",""))}}},HTTPStatus.CREATED,[]
-        club_messages_match=re.fullmatch(r"/api/club/topics/(\\d+)/messages",path)
+        club_messages_match=re.fullmatch(r"/api/club/topics/(\d+)/messages",path)
         if club_messages_match and method == "GET":
             viewer=self.current_user_mongo(db,required=True); topic_id=int(club_messages_match.group(1))
             topic=db.club_topics.find_one({"id":topic_id})
@@ -2254,7 +2254,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO club_topics(id,user_id,title,body,category,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(topic_id,viewer["id"],title,body,category,stamp,stamp))
             return {"topic":{"id":topic_id,"title":title,"body":body,"category":category,"created_at":stamp,"updated_at":stamp,"message_count":0,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
-        club_messages_match=re.fullmatch(r"/api/club/topics/(\\d+)/messages",path)
+        club_messages_match=re.fullmatch(r"/api/club/topics/(\d+)/messages",path)
         if club_messages_match and method == "GET":
             viewer=self.current_user(db,required=True); topic_id=int(club_messages_match.group(1))
             topic=db.execute("SELECT id,title,body,category FROM club_topics WHERE id=?",(topic_id,)).fetchone()
