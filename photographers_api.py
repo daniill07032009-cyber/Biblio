@@ -321,6 +321,51 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             item={"id":pid,"user_id":u["id"],"album_id":album_id,"title":title,"description":desc,"category":cat,"tags":tags,"created_at":t,"image_url":"/api/photographers/photos/"+str(pid)+"/image","thumbnail_url":"/api/photographers/photos/"+str(pid)+"/image?size=thumb"}
         return {"photo":item},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)",path)
+    if m and method=="PATCH":
+        u=auth(); pid=int(m.group(1))
+        p=one("photographer_photos",{"id":pid},"SELECT * FROM photographer_photos WHERE id=?",(pid,))
+        if not p: raise error(HTTPStatus.NOT_FOUND,"Публикация не найдена.")
+        if p["user_id"]!=u["id"]: raise error(HTTPStatus.FORBIDDEN,"Изменить публикацию может только её автор.")
+        d=h.read_json()
+        title=clean(d.get("title",p.get("title","")),"Название",100,True)
+        desc=clean(d.get("description",p.get("description","")),"Описание",1200)
+        cat=clean(d.get("category",p.get("category","Другое")),"Категория",40) or "Другое"
+        stored_tags=p.get("tags",[]) if mongo else json.loads(p.get("tags_json") or "[]")
+        tags=d.get("tags",stored_tags)
+        if not isinstance(tags,list) or len(tags)>12: raise error(HTTPStatus.BAD_REQUEST,"Можно добавить не более 12 тегов.")
+        tags=[clean(x,"Тег",24,True) for x in tags]
+        album_id=p.get("album_id")
+        if "album_id" in d:
+            album_id=d.get("album_id")
+            if album_id in ("",None): album_id=None
+            else:
+                if isinstance(album_id,bool): raise error(HTTPStatus.BAD_REQUEST,"Выбери корректный альбом.")
+                try: album_id=int(album_id)
+                except (TypeError,ValueError): raise error(HTTPStatus.BAD_REQUEST,"Выбери корректный альбом.")
+                album=one("photographer_albums",{"id":album_id,"user_id":u["id"]},"SELECT id FROM photographer_albums WHERE id=? AND user_id=?",(album_id,u["id"]))
+                if not album: raise error(HTTPStatus.NOT_FOUND,"Альбом не найден.")
+        updates={"title":title,"description":desc,"category":cat,"tags":tags,"album_id":album_id,"updated_at":now()}
+        image=d.get("image_data")
+        if image:
+            if not isinstance(image,str) or len(image)>560000 or not re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}",image):
+                raise error(HTTPStatus.BAD_REQUEST,"Поддерживаются PNG, JPG и WebP размером до 400 КБ.")
+            try: raw=base64.b64decode(image.split(",",1)[1],validate=True)
+            except Exception: raise error(HTTPStatus.BAD_REQUEST,"Файл изображения повреждён.")
+            if not raw or len(raw)>410000: raise error(HTTPStatus.BAD_REQUEST,"Размер фотографии не должен превышать 400 КБ.")
+            thumbnail_data=make_photo_thumbnail(raw,image.split(";",1)[0][5:])
+            if not thumbnail_data: raise error(HTTPStatus.BAD_REQUEST,"Файл не является корректным изображением PNG, JPG или WebP либо имеет слишком большое разрешение.")
+            updates["image_data"]=image
+            updates["thumbnail_data"]=thumbnail_data
+        if mongo:
+            db.photographer_photos.update_one({"id":pid,"user_id":u["id"]},{"$set":updates})
+            item={**p,**updates}
+        else:
+            db.execute("UPDATE photographer_photos SET album_id=?,title=?,description=?,category=?,tags_json=?,image_data=COALESCE(?,image_data),thumbnail_data=COALESCE(?,thumbnail_data),updated_at=? WHERE id=? AND user_id=?",(album_id,title,desc,cat,json.dumps(tags,ensure_ascii=False),updates.get("image_data"),updates.get("thumbnail_data"),updates["updated_at"],pid,u["id"]))
+            item={**p,**updates}
+        item.pop("_id",None); item.pop("image_data",None); item.pop("thumbnail_data",None); item.pop("tags_json",None)
+        item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"
+        item["thumbnail_url"]=item["image_url"]+"?size=thumb"
+        return {"photo":item},HTTPStatus.OK,[]
     if m and method=="DELETE":
         u=auth(); pid=int(m.group(1)); p=one("photographer_photos",{"id":pid},"SELECT * FROM photographer_photos WHERE id=?",(pid,))
         if not p: raise error(HTTPStatus.NOT_FOUND,"Публикация не найдена.")
