@@ -524,7 +524,7 @@
     "points": 10,
     "metric": "club_discussions",
     "target": 1,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -535,7 +535,7 @@
     "points": 10,
     "metric": "club_messages",
     "target": 5,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -832,7 +832,7 @@
     "points": 25,
     "metric": "club_discussions",
     "target": 10,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -843,7 +843,7 @@
     "points": 25,
     "metric": "club_topics",
     "target": 3,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -1151,7 +1151,7 @@
     "points": 50,
     "metric": "club_discussions",
     "target": 50,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -1162,7 +1162,7 @@
     "points": 50,
     "metric": "club_topics",
     "target": 10,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -1470,7 +1470,7 @@
     "points": 100,
     "metric": "club_topics",
     "target": 5,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
@@ -1481,7 +1481,7 @@
     "points": 100,
     "metric": "club_discussions",
     "target": 100,
-    "enabled": false,
+    "enabled": true,
     "category": "Сообщество"
   },
   {
