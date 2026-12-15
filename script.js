@@ -742,6 +742,19 @@ async function persistLibraryItem(bookId) {
 }
 
 
+async function persistMissingLibraryItems(localIds, remoteIds, batchSize = 4) {
+  const pending = [...localIds].filter((key) => !remoteIds.has(key));
+  for (let index = 0; index < pending.length; index += batchSize) {
+    await Promise.all(
+      pending.slice(index, index + batchSize).map((key) => persistLibraryItem(key)),
+    );
+  }
+}
+
+function shouldLoadReadingInsights(pathname) {
+  return String(pathname || "").replace(/\/+$/, "") === "/library";
+}
+
 async function refreshReadingInsights() {
   const panel = document.querySelector("#reading-insights");
   if (!panel || !currentUser) {
@@ -815,13 +828,13 @@ async function loadLibraryFromServer() {
   });
   persistReadingLibraryState(progress);
   persistFavorites();
-  for (const key of localIds) {
-    if (!remoteIds.has(key)) await persistLibraryItem(key);
-  }
+  await persistMissingLibraryItems(localIds, remoteIds);
   updateFavoriteButtons();
   renderReadingLibrary();
   filterBooks();
-  await refreshReadingInsights();
+  if (shouldLoadReadingInsights(location.pathname)) {
+    await refreshReadingInsights();
+  }
 }
 
 function createElement(tag, className, text) {
