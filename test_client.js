@@ -248,3 +248,35 @@ assert.match(source, /person\.is_following \? "Отписаться" : "Подп
 assert.match(source, /reportUserResults\.hidden=false/);
 assert.match(source, /reportUserSearch\?\.setAttribute\("aria-expanded","true"\)/);
 assert.match(source, /button\.setAttribute\("aria-pressed", String\(person\.is_following\)\)/);
+
+
+const libraryPageLoaderMatch = source.match(/function loadUserLibraryForPage\\(pagePath\\) \\{[\\s\\S]*?\\n\\}/);
+assert.ok(libraryPageLoaderMatch, "page-aware library loading helper must exist");
+let releaseLibrarySync;
+const pendingLibrarySync = new Promise((resolve) => {
+  releaseLibrarySync = resolve;
+});
+const libraryPageLoader = vm.runInNewContext(
+  libraryPageLoaderMatch[0] + String.fromCharCode(10) + "loadUserLibraryForPage",
+  {
+    Promise,
+    loadLibraryFromServer: () => pendingLibrarySync,
+    console: { warn() {} },
+  },
+);
+(async () => {
+  await libraryPageLoader("/catalog");
+  let libraryPageFinished = false;
+  const libraryPageTask = libraryPageLoader("/library").then(() => {
+    libraryPageFinished = true;
+  });
+  await Promise.resolve();
+  assert.equal(libraryPageFinished, false, "the personal library page must wait for server sync");
+  releaseLibrarySync();
+  await libraryPageTask;
+  assert.equal(libraryPageFinished, true);
+  process.stdout.write("Public-page background library sync tests passed.\\n");
+})().catch((error) => {
+  process.stderr.write(String(error.stack || error) + "\\n");
+  process.exitCode = 1;
+});
