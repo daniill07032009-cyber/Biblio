@@ -125,6 +125,12 @@ assert.ok(
   indexSource.indexOf('href="/reader-refresh.css') > indexSource.indexOf('href="/styles.css'),
   "reader stylesheet must load after global styles",
 );
+assert.match(indexSource, /id="reader-dialog" aria-labelledby="reader-title" aria-describedby="reader-description"/);
+assert.match(indexSource, /id="reader-progress-label" aria-live="polite" aria-atomic="true"/);
+assert.match(indexSource, /id="reader-progress" max="100" value="0" aria-label="Прогресс чтения книги"/);
+assert.match(indexSource, /id="reader-chapters" role="region" aria-label="Текст главы"/);
+assert.match(indexSource, /id="reader-bookmarks" aria-labelledby="reader-bookmarks-title"/);
+assert.match(indexSource, /class="reader-navigation" aria-label="Навигация по главам"/);
 
 
 const communityRequestMatch = source.match(/function isCurrentCommunityPeopleRequest\(requestId, latestRequestId, search, latestSearch\) \{[\s\S]*?\n\}/);
