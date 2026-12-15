@@ -64,12 +64,12 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             ).sort("created_at",-1).limit(60))
             for x in rows:
                 x.pop("_id",None)
-                x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
+                x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image?v="+str(x.get("updated_at") or x.get("created_at") or "1"); x["thumbnail_url"]="/api/photographers/photos/"+str(x["id"])+"/image?size=thumb&v="+str(x.get("updated_at") or x.get("created_at") or "1")
             return rows
         rows=many("photographer_photos",{},"SELECT id,user_id,album_id,title,description,category,tags_json,status,created_at,updated_at FROM photographer_photos WHERE user_id=? AND status='published' ORDER BY created_at DESC LIMIT 60",(uid,))
         for x in rows:
             x["tags"]=json.loads(x.pop("tags_json") or "[]")
-            x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image"; x["thumbnail_url"]=x["image_url"]+"?size=thumb"
+            x["image_url"]="/api/photographers/photos/"+str(x["id"])+"/image?v="+str(x.get("updated_at") or x.get("created_at") or "1"); x["thumbnail_url"]="/api/photographers/photos/"+str(x["id"])+"/image?size=thumb&v="+str(x.get("updated_at") or x.get("created_at") or "1")
         return rows
     def counts(uid):
         if mongo: return db.photographer_photos.count_documents({"user_id":uid,"status":"published"}),db.photographer_follows.count_documents({"target_user_id":uid})
@@ -161,7 +161,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             result=[]
             for photo in rows:
                 photo.pop("_id",None)
-                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image?v="+str(photo.get("updated_at") or photo.get("created_at") or "1"); photo["thumbnail_url"]="/api/photographers/photos/"+str(photo["id"])+"/image?size=thumb&v="+str(photo.get("updated_at") or photo.get("created_at") or "1")
                 author=authors.get(photo["user_id"]) or {}
                 photo["display_name"]=author.get("display_name","Участник")
                 photo["avatar_url"]=avatar_url_for(photo["user_id"],author.get("avatar_url",""))
@@ -203,7 +203,7 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             for row in rows:
                 photo=dict(row)
                 photo["avatar_url"]=avatar_url_for(photo["user_id"],photo.get("avatar_url",""))
-                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image"; photo["thumbnail_url"]=photo["image_url"]+"?size=thumb"
+                photo["image_url"]="/api/photographers/photos/"+str(photo["id"])+"/image?v="+str(photo.get("updated_at") or photo.get("created_at") or "1"); photo["thumbnail_url"]="/api/photographers/photos/"+str(photo["id"])+"/image?size=thumb&v="+str(photo.get("updated_at") or photo.get("created_at") or "1")
                 photo["tags"]=json.loads(photo.pop("tags_json") or "[]")
                 photo["is_liked"]=bool(photo["is_liked"])
                 photo["is_favorite"]=bool(photo["is_favorite"])
@@ -315,10 +315,10 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             else: db.execute("INSERT INTO photographer_profiles(user_id,bio,specialty,location,website,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(u["id"],"","","","",p["created_at"],p["updated_at"]))
         t=now(); pid=next_id(db,"photographer_photos") if mongo else None
         if mongo:
-            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"thumbnail_data":thumbnail_data,"album_id":album_id,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None); item.pop("image_data",None); item.pop("thumbnail_data",None); item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"; item["thumbnail_url"]=item["image_url"]+"?size=thumb"
+            item={"id":pid,"user_id":u["id"],"title":title,"description":desc,"category":cat,"tags":tags,"image_data":image,"thumbnail_data":thumbnail_data,"album_id":album_id,"status":"published","created_at":t,"updated_at":t}; db.photographer_photos.insert_one(item); item.pop("_id",None); item.pop("image_data",None); item.pop("thumbnail_data",None); item["image_url"]="/api/photographers/photos/"+str(pid)+"/image?v="+str(t); item["thumbnail_url"]="/api/photographers/photos/"+str(pid)+"/image?size=thumb&v="+str(t)
         else:
             pid=db.execute("INSERT INTO photographer_photos(user_id,album_id,title,description,category,tags_json,image_data,thumbnail_data,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?, 'published',?,?)",(u["id"],album_id,title,desc,cat,json.dumps(tags,ensure_ascii=False),image,thumbnail_data,t,t)).lastrowid
-            item={"id":pid,"user_id":u["id"],"album_id":album_id,"title":title,"description":desc,"category":cat,"tags":tags,"created_at":t,"image_url":"/api/photographers/photos/"+str(pid)+"/image","thumbnail_url":"/api/photographers/photos/"+str(pid)+"/image?size=thumb"}
+            item={"id":pid,"user_id":u["id"],"album_id":album_id,"title":title,"description":desc,"category":cat,"tags":tags,"created_at":t,"image_url":"/api/photographers/photos/"+str(pid)+"/image?v="+str(t),"thumbnail_url":"/api/photographers/photos/"+str(pid)+"/image?size=thumb&v="+str(t)}
         return {"photo":item},HTTPStatus.CREATED,[]
     m=re.fullmatch(root+r"/photos/(\d+)",path)
     if m and method=="PATCH":
@@ -363,8 +363,8 @@ def dispatch_photographers_api(h, db, method, path, query, error, mongo, next_id
             db.execute("UPDATE photographer_photos SET album_id=?,title=?,description=?,category=?,tags_json=?,image_data=COALESCE(?,image_data),thumbnail_data=COALESCE(?,thumbnail_data),updated_at=? WHERE id=? AND user_id=?",(album_id,title,desc,cat,json.dumps(tags,ensure_ascii=False),updates.get("image_data"),updates.get("thumbnail_data"),updates["updated_at"],pid,u["id"]))
             item={**p,**updates}
         item.pop("_id",None); item.pop("image_data",None); item.pop("thumbnail_data",None); item.pop("tags_json",None)
-        item["image_url"]="/api/photographers/photos/"+str(pid)+"/image"
-        item["thumbnail_url"]=item["image_url"]+"?size=thumb"
+        item["image_url"]="/api/photographers/photos/"+str(pid)+"/image?v="+str(updates["updated_at"])
+        item["thumbnail_url"]="/api/photographers/photos/"+str(pid)+"/image?size=thumb&v="+str(updates["updated_at"])
         return {"photo":item},HTTPStatus.OK,[]
     if m and method=="DELETE":
         u=auth(); pid=int(m.group(1)); p=one("photographer_photos",{"id":pid},"SELECT * FROM photographer_photos WHERE id=?",(pid,))
