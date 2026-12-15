@@ -2359,16 +2359,9 @@ function renderGameDetail(game) {
   const heroClass = currentHero?.class_name || "";
   const heroRace = currentHero?.race || "";
   const rankedHeroes = [...heroes].sort((first, second) => (second.xp || 0) - (first.xp || 0) || (second.level || 0) - (first.level || 0));
-  const ownerOptions = members.length
-    ? members
-        .filter((member) => Number(member.user_id) !== Number(game.owner_id))
-        .map((member) => {
-          const hero = heroes.find((item) => Number(item.user_id) === Number(member.user_id));
-          const label = hero ? `${hero.name} (${hero.level} ур.)` : (member.display_name || "Участник Biblio");
-          return `<option value="${member.user_id}">${escapeHtml(label)}</option>`;
-        })
-        .join("")
-    : "<option value=\"\">Нет участников</option>";
+  const ownerOptions = heroes.length
+    ? heroes.map((hero) => `<option value="${Number(hero.user_id)}">${escapeHtml(hero.name || ("Герой #" + hero.user_id))} · ${Number(hero.level || 1)} ур.</option>`).join("")
+    : "<option value=\"\" disabled selected>Нет персонажей</option>";
   const statInputs = (hero = {}) => GAME_STAT_FIELDS.map((field) => `
     <label>${field.label}
       <input type="number" name="${field.key}" min="${field.min}" max="${field.max}" value="${Number(hero[field.key] ?? field.value)}" required />
@@ -2651,13 +2644,14 @@ function renderGameDetail(game) {
         <strong>Провести сессию</strong>
         <form id="game-session-form" class="games-form">
           <label>Игрок
-            <select name="user_id">${ownerOptions}</select>
+            <select name="user_id" required>${ownerOptions}</select>
           </label>
           <label>Название сессии<input name="title" maxlength="120" value="Сессия" required /></label>
-          <label>XP<input name="xp_awarded" type="number" min="0" max="5000" value="25" /></label>
+          <label>XP <small>Стандартная награда за завершённую сессию на 3 часа — 100 XP.</small><input name="xp_awarded" type="number" min="0" max="5000" value="100" required /></label>
           <label>Заметки<textarea name="notes" maxlength="500" rows="2" placeholder="Что произошло?"></textarea></label>
-          <button class="button button--primary" type="submit">Записать сессию</button>
+          <button class="button button--primary" type="submit" ${heroes.length ? "" : "disabled"}>Записать сессию</button>
         </form>
+        ${heroes.length ? "" : "<small>Сначала игрокам нужно создать персонажей.</small>"}
       </div>
     ` : ""}
 
