@@ -5312,6 +5312,21 @@ function loadPageSpecificAssets(page) {
   return Promise.all(modulePromises);
 }
 
+function loadInitialPublicPageData(pagePath, pageNeedsBooks) {
+  if (pagePath === "/") {
+    return Promise.all([
+      refreshPhotographerFeed(),
+      refreshPublishedBooks(),
+      refreshPublishedAuthors(),
+    ]);
+  }
+
+  const requests = [];
+  if (pageNeedsBooks) requests.push(refreshPublishedBooks());
+  if (pagePath === "/authors") requests.push(refreshPublishedAuthors());
+  return Promise.all(requests);
+}
+
 async function initialize() {
   const pagePath = location.pathname.replace(/\/+$/, "") || "/";
   const pageNeedsBooks = ["/", "/catalog", "/authors", "/library"].includes(pagePath);
@@ -5322,10 +5337,14 @@ async function initialize() {
   document.querySelector("#favorite-button").setAttribute("aria-pressed", String(favoritesOnly));
   applyPageLayout();
   const pageAssetsPromise = loadPageSpecificAssets(document.body.dataset.page || "games");
+  const publicPageDataPromise = loadInitialPublicPageData(pagePath, pageNeedsBooks);
   updateFavoriteButtons();
   try {
-    await pageAssetsPromise;
-    const result = await api("/api/me");
+    const [result] = await Promise.all([
+      pageAssetsPromise,
+      api("/api/me"),
+      publicPageDataPromise,
+    ]);
     currentUser = result.user;
     updateAccountUI();
     const adminNavLink = document.querySelector("#admin-panel-link");
@@ -5352,17 +5371,6 @@ async function initialize() {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
-    }
-    if (pagePath === "/") {
-      // These homepage sections are independent; fetch them concurrently.
-      await Promise.all([
-        refreshPhotographerFeed(),
-        refreshPublishedBooks(),
-        refreshPublishedAuthors(),
-      ]);
-    } else {
-      if (pageNeedsBooks) await refreshPublishedBooks();
-      if (pagePath === "/authors") await refreshPublishedAuthors();
     }
     if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
