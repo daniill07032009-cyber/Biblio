@@ -3470,9 +3470,10 @@ async function renderCommunityPeople(search = "", append = false) {
         const button = createElement(
           "button",
           person.is_following ? "button button--secondary" : "button button--primary",
-          person.is_following ? "Вы подписаны" : "Подписаться",
+          person.is_following ? "Отписаться" : "Подписаться",
         );
         button.type = "button";
+        button.setAttribute("aria-pressed", String(person.is_following));
         button.addEventListener("click", async () => {
           if (!currentUser) {
             openDialog("auth-dialog", button);
