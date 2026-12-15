@@ -114,3 +114,15 @@ assert.match(communityPeopleFunction[0], /community-load-more/);
 const publicProfileFunction = source.match(/async function renderPublicProfile\(\) \{[\s\S]*?\n\}/);
 assert.ok(publicProfileFunction, "public profile renderer must exist");
 assert.match(publicProfileFunction[0], /Promise\.all\(\[/, "profile and photographer data should load concurrently");
+
+const serverSource = fs.readFileSync("server.py", "utf8");
+const uiRacesMatch = source.match(/const races = (\[[^\n]+\]);/);
+const serverRacesMatch = serverSource.match(/DND_CHARACTER_RACES = (\[[^\n]+\])/);
+assert.ok(uiRacesMatch && serverRacesMatch, "D&D race catalogs must exist in UI and API");
+assert.deepEqual(JSON.parse(uiRacesMatch[1]), JSON.parse(serverRacesMatch[1]));
+assert.equal(JSON.parse(uiRacesMatch[1]).length, 70);
+
+const dndSessionForm = source.match(/<form id="game-session-form"[\s\S]*?<\/form>/);
+assert.ok(dndSessionForm, "D&D GM session form must exist");
+assert.match(dndSessionForm[0], /value="100"/);
+assert.match(dndSessionForm[0], /завершённую сессию на 3 часа — 100 XP/);
