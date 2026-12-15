@@ -99,9 +99,22 @@ function renderBookDetails(book, updateHash = true) {
       Другое: "#737a69",
     };
     cover.style.backgroundColor = coverColors[book.genre] || coverColors.Другое;
-    cover.replaceChildren(createElement("span", "", "✳"));
-    cover.append(createElement("strong", "", book.title));
-    cover.append(createElement("small", "", book.author.toLocaleUpperCase("ru")));
+    cover.replaceChildren();
+    if (book.cover_url) {
+      const image = document.createElement("img");
+      image.className = "book-details-cover__image";
+      image.src = book.cover_url;
+      image.alt = `Обложка книги «${book.title}»`;
+      image.loading = "eager";
+      image.decoding = "async";
+      cover.classList.add("has-custom-cover");
+      cover.append(image);
+    } else {
+      cover.classList.remove("has-custom-cover");
+      cover.append(createElement("span", "", "✳"));
+      cover.append(createElement("strong", "", book.title));
+      cover.append(createElement("small", "", book.author.toLocaleUpperCase("ru")));
+    }
 
     const meta = document.querySelector("#book-details-meta");
     meta.replaceChildren();
@@ -318,6 +331,8 @@ let searchHistory = readStoredArray("biblio-search-history");
 let currentUser = null;
 let pendingAvatarData = null;
 let editingBookId = null;
+let selectedBookCoverFile = null;
+let removeExistingBookCover = false;
 let authMode = "login";
 let activeReaderBook = null;
 let activeReaderChapter = 0;
@@ -973,10 +988,21 @@ function createCatalogCard(book) {
     "Другое": "#737a69",
   };
   cover.style.backgroundColor = colorByGenre[book.genre] || colorByGenre.Другое;
-  cover.append(createElement("span", "cover-label cover-label--light", "книга читателя"));
-  cover.append(createElement("span", "user-cover-mark", "✳"));
-  cover.append(createElement("span", "cover-title", book.title));
-  cover.append(createElement("span", "cover-author", book.author.toLocaleUpperCase("ru")));
+  if (book.cover_url) {
+    const image = document.createElement("img");
+    image.className = "book-cover__image";
+    image.src = book.cover_url;
+    image.alt = `Обложка книги «${book.title}»`;
+    image.loading = "lazy";
+    image.decoding = "async";
+    cover.classList.add("book-cover--custom");
+    cover.append(image);
+  } else {
+    cover.append(createElement("span", "cover-label cover-label--light", "книга читателя"));
+    cover.append(createElement("span", "user-cover-mark", "✳"));
+    cover.append(createElement("span", "cover-title", book.title));
+    cover.append(createElement("span", "cover-author", book.author.toLocaleUpperCase("ru")));
+  }
   const favoriteButton = createElement("button", "heart-button", "♡");
   favoriteButton.type = "button";
   cover.append(favoriteButton);
@@ -1558,13 +1584,59 @@ function hasUnsavedChapterDraft() {
   return chapter.title !== draft.title || chapter.content !== draft.content;
 }
 
+async function compressBookCoverImage(file) {
+  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    throw new Error("Выбери обложку в формате JPG, PNG или WebP.");
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error("Исходная обложка слишком большая (максимум 12 МБ).");
+  }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error("Не удалось открыть изображение обложки.");
+  }
+  if (bitmap.width * bitmap.height > 25_000_000) {
+    bitmap.close();
+    throw new Error("Разрешение обложки слишком большое.");
+  }
+  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let blob = null;
+  for (let quality = 0.86; quality >= 0.46; quality -= 0.1) {
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= 400 * 1024) break;
+  }
+  if (!blob || blob.size > 400 * 1024) {
+    throw new Error("Не удалось сжать обложку до 400 КБ. Выбери изображение поменьше.");
+  }
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Не удалось прочитать обложку."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function resetBookForm() {
   bookForm.elements.custom_genre.value = "";
   bookForm.elements.custom_genre.hidden = true;
   bookForm.elements.custom_genre.required = false;
   editingBookId = null;
   editingChapters = [];
+  selectedBookCoverFile = null;
+  removeExistingBookCover = false;
   bookForm.reset();
+  document.querySelector("#book-cover-preview").hidden = true;
+  document.querySelector("#book-cover-preview-image").removeAttribute("src");
   renderChapterEditorList();
   document.querySelector("#editor-title").textContent = "Создать книгу";
   document.querySelector("#cancel-edit").hidden = true;
@@ -1573,6 +1645,18 @@ function resetBookForm() {
 
 function fillBookForm(book) {
   editingBookId = book.id;
+  selectedBookCoverFile = null;
+  removeExistingBookCover = false;
+  bookForm.elements.cover_file.value = "";
+  const coverPreview = document.querySelector("#book-cover-preview");
+  const coverPreviewImage = document.querySelector("#book-cover-preview-image");
+  if (book.cover_url) {
+    coverPreviewImage.src = book.cover_url;
+    coverPreview.hidden = false;
+  } else {
+    coverPreviewImage.removeAttribute("src");
+    coverPreview.hidden = true;
+  }
   for (const [name, value] of Object.entries({
     title: book.title,
     author: book.author,
@@ -1589,6 +1673,8 @@ function fillBookForm(book) {
   bookForm.dataset.initialState = JSON.stringify({
     fields: [...new FormData(bookForm).entries()],
     chapters: editingChapters,
+    coverFile: null,
+    removeCover: false,
   });
   document.querySelector("#editor-title").textContent = "Редактировать книгу";
   document.querySelector("#cancel-edit").hidden = false;
@@ -4575,6 +4661,7 @@ authForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
+    if (location.pathname === "/photographers/create") await loadPhotographerUploadWorkspace();
     showToast(`Рады видеть тебя, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
@@ -4601,6 +4688,7 @@ emailVerificationForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
+    if (location.pathname === "/photographers/create") await loadPhotographerUploadWorkspace();
     showToast(`Почта подтверждена! Добро пожаловать, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
@@ -4665,6 +4753,10 @@ document.querySelector("#cancel-edit").addEventListener("click", async () => {
   const currentState = JSON.stringify({
     fields: [...new FormData(bookForm).entries()],
     chapters: editingChapters,
+    coverFile: selectedBookCoverFile
+      ? { name: selectedBookCoverFile.name, size: selectedBookCoverFile.size, lastModified: selectedBookCoverFile.lastModified }
+      : null,
+    removeCover: removeExistingBookCover,
   });
   if (
     editingBookId &&
@@ -4679,6 +4771,39 @@ document.querySelector("#cancel-edit").addEventListener("click", async () => {
     if (draft.bookId === editingBookId) localStorage.removeItem("biblio-chapter-draft");
   }
   resetBookForm();
+});
+
+const bookCoverInput = bookForm.elements.cover_file;
+const bookCoverPreview = document.querySelector("#book-cover-preview");
+const bookCoverPreviewImage = document.querySelector("#book-cover-preview-image");
+bookCoverInput.addEventListener("change", () => {
+  const file = bookCoverInput.files?.[0];
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 12 * 1024 * 1024) {
+    showToast("Выбери JPG, PNG или WebP размером до 12 МБ.");
+    bookCoverInput.value = "";
+    selectedBookCoverFile = null;
+    return;
+  }
+  selectedBookCoverFile = file;
+  removeExistingBookCover = false;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (selectedBookCoverFile !== file) return;
+    bookCoverPreviewImage.src = reader.result;
+    bookCoverPreview.hidden = false;
+  };
+  reader.onerror = () => {
+    if (selectedBookCoverFile === file) showToast("Не удалось открыть файл обложки.");
+  };
+  reader.readAsDataURL(file);
+});
+document.querySelector("#remove-book-cover").addEventListener("click", () => {
+  selectedBookCoverFile = null;
+  removeExistingBookCover = true;
+  bookCoverInput.value = "";
+  bookCoverPreview.hidden = true;
+  bookCoverPreviewImage.removeAttribute("src");
 });
 
 bookForm.elements.genre.addEventListener("change", () => {
@@ -4709,8 +4834,16 @@ bookForm.addEventListener("submit", async (event) => {
     chapters,
   };
   const path = editingBookId ? `/api/books/${editingBookId}` : "/api/books";
+  const submitButtons = [...bookForm.querySelectorAll('button[type="submit"]')];
+  submitButtons.forEach((button) => { button.disabled = true; });
+  bookCoverInput.disabled = true;
 
   try {
+    if (selectedBookCoverFile) {
+      payload.cover_data = await compressBookCoverImage(selectedBookCoverFile);
+    } else if (removeExistingBookCover) {
+      payload.cover_data = "";
+    }
     const result = await api(path, {
       method: editingBookId ? "PUT" : "POST",
       body: JSON.stringify(payload),
@@ -4726,6 +4859,9 @@ bookForm.addEventListener("submit", async (event) => {
     showToast(`Книга «${result.book.title}» ${action}`);
   } catch (error) {
     showToast(error.message);
+  } finally {
+    submitButtons.forEach((button) => { button.disabled = false; });
+    bookCoverInput.disabled = false;
   }
 });
 
@@ -5115,11 +5251,61 @@ async function showPhotographerComments(card, photoId) {
   await load();
 }
 
+async function loadPhotographerUploadWorkspace() {
+  if (!currentUser) return;
+  const mine = await api("/api/photographers/me");
+  const form = document.querySelector("#photographers-profile-form");
+  if (form) {
+    ["bio", "specialty", "location", "website"].forEach((key) => {
+      form.elements[key].value = (mine.profile && mine.profile[key]) || "";
+    });
+  }
+  await renderPhotographerAlbums();
+}
+
 async function renderPhotographerAlbums() {
-  const target=document.querySelector("#photographers-albums"); if(!target||!currentUser)return;
-  try{const r=await api("/api/photographers/albums");photographerAlbumsCache=r.albums||[];target.replaceChildren();if(!r.albums.length){target.append(photographerNode("small","","Альбомов пока нет."));return;}
-    r.albums.forEach(a=>{const row=photographerNode("div","photographers-album-row");row.append(photographerNode("span","",a.title+" · "+a.photo_count));const del=photographerNode("button","photographer-delete-button","Удалить");del.type="button";del.addEventListener("click",async()=>{if(!await askForConfirmation("Удалить альбом? Фотографии останутся в портфолио.","Удаление альбома","Удалить"))return;try{await api("/api/photographers/albums/"+a.id,{method:"DELETE"});renderPhotographerAlbums();}catch(e){showToast(e.message);}});row.append(del);target.append(row);});
-  }catch(e){target.textContent=e.message;}
+  const target = document.querySelector("#photographers-albums");
+  if (!target || !currentUser) return;
+  try {
+    const result = await api("/api/photographers/albums");
+    photographerAlbumsCache = result.albums || [];
+    const select = document.querySelector("#photographers-photo-album");
+    if (select) {
+      select.replaceChildren();
+      const none = photographerNode("option", "", "Без альбома");
+      none.value = "";
+      select.append(none);
+      photographerAlbumsCache.forEach((album) => {
+        const option = photographerNode("option", "", album.title);
+        option.value = String(album.id);
+        select.append(option);
+      });
+    }
+    target.replaceChildren();
+    if (!photographerAlbumsCache.length) {
+      target.append(photographerNode("small", "", "Альбомов пока нет."));
+      return;
+    }
+    photographerAlbumsCache.forEach((album) => {
+      const row = photographerNode("div", "photographers-album-row");
+      row.append(photographerNode("span", "", album.title + " · " + album.photo_count));
+      const remove = photographerNode("button", "photographer-delete-button", "Удалить");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        if (!await askForConfirmation("Удалить альбом? Фотографии останутся в портфолио.", "Удаление альбома", "Удалить")) return;
+        try {
+          await api("/api/photographers/albums/" + album.id, { method: "DELETE" });
+          await renderPhotographerAlbums();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      row.append(remove);
+      target.append(row);
+    });
+  } catch (error) {
+    target.textContent = error.message;
+  }
 }
 
 async function compressPhotographerImage(file) {
@@ -5146,7 +5332,7 @@ document.querySelector("#photographers-profile-form")?.addEventListener("submit"
 });
 document.querySelector("#photographers-photo-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const message=document.querySelector("#photographers-photo-message");const submit=form.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Публикуем…";
-  try{const image_data=await compressPhotographerImage(form.elements.image.files[0]);const tags=form.elements.tags.value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/photographers/photos",{method:"POST",body:JSON.stringify({image_data,title:form.elements.title.value,description:form.elements.description.value,category:form.elements.category.value,tags})});form.reset();message.textContent="Фотография опубликована.";await refreshPhotographers();await openPhotographer(currentUser.id);}catch(err){message.textContent=err.message;}finally{submit.disabled=false;submit.textContent="Опубликовать снимок";}
+  try{const image_data=await compressPhotographerImage(form.elements.image.files[0]);const tags=form.elements.tags.value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/photographers/photos",{method:"POST",body:JSON.stringify({image_data,title:form.elements.title.value,description:form.elements.description.value,category:form.elements.category.value,album_id:form.elements.album_id.value?Number(form.elements.album_id.value):null,tags})});form.reset();message.textContent="Фотография опубликована.";await refreshPhotographers();await openPhotographer(currentUser.id);}catch(err){message.textContent=err.message;}finally{submit.disabled=false;submit.textContent="Опубликовать снимок";}
 });
 document.querySelector("#photographers-album-form")?.addEventListener("submit",async(e)=>{
   e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));try{await api("/api/photographers/albums",{method:"POST",body:JSON.stringify(data)});form.reset();await renderPhotographerAlbums();}catch(err){showToast(err.message);}
@@ -5462,6 +5648,10 @@ async function initialize() {
       await Promise.all([refreshPhotographers(), refreshPhotographerFeed()]);
       const profileHash = location.hash.match(/^#photographer\/(\d+)$/);
       if (profileHash) await openPhotographer(Number(profileHash[1]));
+    }
+    if (pagePath === "/photographers/create") {
+      if (currentUser) await loadPhotographerUploadWorkspace();
+      else openDialog("auth-dialog");
     }
     if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();

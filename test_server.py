@@ -177,6 +177,81 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["book"]["chapters"][0]["title"], "Первая глава")
 
+    def test_book_cover_is_private_until_publication_and_survives_metadata_updates(self):
+        owner_email = "book-cover-owner@example.com"
+        self.register(owner_email)
+        cover_data, _ = make_test_photo_data()
+        draft = {
+            "title": "Книга с обложкой",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "draft",
+            "cover_data": cover_data,
+            "chapters": [{"title": "Глава", "content": "Текст главы."}],
+        }
+        status, result = self.request("POST", "/api/books", draft)
+        self.assertEqual(status, 201, result)
+        book_id = result["book"]["id"]
+        self.assertNotIn("cover_data", result["book"])
+        cover_url = result["book"]["cover_url"]
+        self.assertTrue(cover_url.startswith(f"/api/books/{book_id}/cover?v="))
+
+        with self.client.open(Request(self.base_url + cover_url)) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/webp")
+            self.assertEqual(response.headers.get("Cache-Control"), "private, no-store")
+            image = Image.open(io.BytesIO(response.read()))
+            self.assertEqual(image.format, "WEBP")
+
+        self.request("POST", "/api/logout", {})
+        self.register("book-cover-outsider@example.com")
+        with self.assertRaises(HTTPError) as forbidden:
+            self.client.open(Request(self.base_url + cover_url))
+        self.assertEqual(forbidden.exception.code, 404)
+        self.request("POST", "/api/logout", {})
+        status, _ = self.request("POST", "/api/login", {
+            "email": owner_email, "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
+
+        published = {key: value for key, value in draft.items() if key != "cover_data"}
+        published["status"] = "published"
+        status, result = self.request("PUT", f"/api/books/{book_id}", published)
+        self.assertEqual(status, 200, result)
+        self.assertNotIn("cover_data", result["book"])
+        published_cover_url = result["book"]["cover_url"]
+        self.assertTrue(published_cover_url.startswith(f"/api/books/{book_id}/cover?v="))
+
+        self.request("POST", "/api/logout", {})
+        self.register("book-cover-reader@example.com")
+        with self.client.open(Request(self.base_url + published_cover_url)) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/webp")
+            self.assertIn("public, max-age=3600", response.headers.get("Cache-Control", ""))
+
+        status, result = self.request("GET", "/api/books")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"][0]["cover_url"], published_cover_url)
+        self.assertNotIn("cover_data", result["books"][0])
+
+    def test_book_cover_upload_rejects_malformed_image_data(self):
+        self.register("bad-book-cover@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Повреждённая обложка",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "draft",
+            "cover_data": "data:image/png;base64,aGVsbG8=",
+            "chapters": [],
+        })
+        self.assertEqual(status, 400, result)
+        self.assertIn("облож", result["error"].lower())
+        status, result = self.request("GET", "/api/my/books")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"], [])
+
     def test_multi_chapter_book_appears_once_with_all_chapters(self):
         self.register()
         book = {
@@ -363,6 +438,7 @@ class BiblioServerTests(unittest.TestCase):
         try:
             server.initialize_db()
             author = self.register("mongo-author@example.com")
+            cover_data, _ = make_test_photo_data()
             status, result = self.request(
                 "POST",
                 "/api/books",
@@ -372,6 +448,7 @@ class BiblioServerTests(unittest.TestCase):
                     "genre": "Фантастика",
                     "age_rating": "12+",
                     "status": "published",
+                    "cover_data": cover_data,
                     "chapters": [{"title": "Глава", "content": "Текст главы"}],
                 },
             )
@@ -379,6 +456,11 @@ class BiblioServerTests(unittest.TestCase):
             book_id = result["book"]["id"]
             self.assertEqual(result["book"]["chapter_count"], 1)
             self.assertEqual(result["book"]["chapters"][0]["position"], 1)
+            self.assertTrue(result["book"]["cover_url"].startswith(f"/api/books/{book_id}/cover?v="))
+            self.assertNotIn("cover_data", result["book"])
+            with self.client.open(Request(self.base_url + result["book"]["cover_url"])) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get("Content-Type"), "image/webp")
 
             self.request("POST", "/api/logout", {})
             reader = self.register("mongo-reader@example.com")
@@ -1307,16 +1389,24 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["profile"]["specialty"], "Пейзаж")
 
+        status, result = self.request("POST", "/api/photographers/albums", {
+            "title": "Пейзажи", "description": "Лучшие виды"
+        })
+        self.assertEqual(status, 201)
+        album_id = result["album"]["id"]
+
         image_data, raw_photo = make_test_photo_data()
         status, result = self.request("POST", "/api/photographers/photos", {
             "image_data": image_data,
             "title": "Утренний свет",
             "description": "Первый кадр портфолио.",
             "category": "Природа",
+            "album_id": album_id,
             "tags": ["утро", "свет"],
         })
         self.assertEqual(status, 201)
         photo_id = result["photo"]["id"]
+        self.assertEqual(result["photo"]["album_id"], album_id)
         self.assertNotIn("image_data", result["photo"])
         self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
 
@@ -1350,11 +1440,16 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["comments"][0]["display_name"], "Книжный читатель")
 
-        status, result = self.request("POST", "/api/photographers/albums", {
-            "title": "Пейзажи", "description": "Лучшие виды"
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 1)
+        status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
+            "album_id": None
         })
-        self.assertEqual(status, 201)
-        album_id = result["album"]["id"]
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", "/api/photographers/albums")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["albums"][0]["photo_count"], 0)
         status, result = self.request("POST", f"/api/photographers/photos/{photo_id}/album", {
             "album_id": album_id
         })
@@ -1371,6 +1466,12 @@ class BiblioServerTests(unittest.TestCase):
 
         self.request("POST", "/api/logout", {})
         self.register("photo-outsider@example.com")
+        status, _ = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data,
+            "title": "Чужой альбом",
+            "album_id": album_id,
+        })
+        self.assertEqual(status, 404)
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
         self.assertEqual(status, 403)
 
@@ -1422,17 +1523,27 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(result["profile"]["specialty"], "Репортаж")
 
+            status, result = self.request("POST", "/api/photographers/albums", {
+                "title": "Городские кадры", "description": "Репортажи"
+            })
+            self.assertEqual(status, 201)
+            album_id = result["album"]["id"]
             image_data, raw_photo = make_test_photo_data()
             status, result = self.request("POST", "/api/photographers/photos", {
                 "image_data": image_data,
                 "title": "Город просыпается",
                 "description": "Утренний репортаж.",
                 "category": "Город",
+                "album_id": album_id,
                 "tags": ["город"],
             })
             self.assertEqual(status, 201)
             photo_id = result["photo"]["id"]
+            self.assertEqual(result["photo"]["album_id"], album_id)
             self.assertNotIn("image_data", result["photo"])
+            status, result = self.request("GET", "/api/photographers/albums")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["albums"][0]["photo_count"], 1)
 
             status, result = self.request("GET", "/api/photographers/feed")
             self.assertEqual(status, 200)

@@ -214,3 +214,22 @@ const persistMissingLibraryItems = vm.runInNewContext(
   process.stderr.write(String(error.stack || error) + "\\n");
   process.exitCode = 1;
 });
+
+
+assert.match(indexSource, /id="photographers-photo-album"/);
+assert.match(source, /album_id:form\.elements\.album_id\.value\?Number\(form\.elements\.album_id\.value\):null/);
+assert.match(source, /select\.replaceChildren\(\)[\s\S]*photographerAlbumsCache\.forEach/);
+
+
+assert.match(indexSource, /id="book-cover-file" name="cover_file" type="file"/);
+assert.match(indexSource, /id="book-cover-preview"/);
+assert.match(indexSource, /id="remove-book-cover"/);
+assert.match(source, /async function compressBookCoverImage\(file\)/);
+assert.match(source, /payload\.cover_data = await compressBookCoverImage\(selectedBookCoverFile\)/);
+assert.match(source, /payload\.cover_data = ""/);
+assert.match(source, /book-cover--custom/);
+assert.match(source, /book-details-cover__image/);
+
+assert.match(source, /pagePath === "\/photographers\/create"[\s\S]*?await loadPhotographerUploadWorkspace\(\)/);
+assert.match(source, /location\.pathname === "\/photographers\/create"\) await loadPhotographerUploadWorkspace\(\)/);
+assert.match(source, /async function loadPhotographerUploadWorkspace\(\)[\s\S]*?await renderPhotographerAlbums\(\)/);

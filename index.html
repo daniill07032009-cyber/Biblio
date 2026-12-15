@@ -18,9 +18,9 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=46" />
+    <link rel="stylesheet" href="/styles.css?v=47" />
     <link rel="stylesheet" href="/reader-refresh.css?v=15" />
-    <script src="/script.js?v=57" defer></script>
+    <script src="/script.js?v=58" defer></script>
   </head>
   <body>
     <header class="site-header" id="top">
@@ -411,6 +411,15 @@
               </label>
               <label>Теги <span>(через запятую)</span><input name="tags" maxlength="400" placeholder="например, уютное, тайна" /></label>
               <label class="book-fields__wide">Описание<textarea name="description" rows="3" maxlength="5000" placeholder="О чём эта книга?"></textarea></label>
+              <div class="book-cover-upload book-fields__wide">
+                <label for="book-cover-file">Обложка книги (необязательно)</label>
+                <input id="book-cover-file" name="cover_file" type="file" accept="image/jpeg,image/png,image/webp" />
+                <div class="book-cover-preview" id="book-cover-preview" hidden>
+                  <img id="book-cover-preview-image" alt="Предпросмотр обложки книги" />
+                  <button class="text-link" id="remove-book-cover" type="button">Убрать обложку</button>
+                </div>
+                <small>JPG, PNG или WebP. До 12 МБ; изображение будет автоматически сжато.</small>
+              </div>
             </div>
             <div class="chapters-heading"><h4>Главы</h4><button class="text-link" id="add-chapter" type="button" data-open="chapter-editor-dialog" data-chapter-index="-1" aria-controls="chapter-editor-dialog">+ Добавить главу</button></div>
             <div class="chapter-editor-list" id="chapter-editor-list"></div>
@@ -593,6 +602,7 @@
                 <label>Название<input name="title" maxlength="100" required placeholder="Название кадра"></label>
                 <label>Описание<textarea name="description" maxlength="1200" rows="2" placeholder="История снимка"></textarea></label>
                 <label>Категория<select name="category"><option>Пейзаж</option><option>Портрет</option><option>Город</option><option>Архитектура</option><option>Природа</option><option>Макро</option><option>Репортаж</option><option>Другое</option></select></label>
+                <label>Альбом (необязательно)<select name="album_id" id="photographers-photo-album"><option value="">Без альбома</option></select></label>
                 <label>Теги<input name="tags" maxlength="240" placeholder="природа, закат, путешествие"></label>
                 <button class="button button--primary" type="submit">Опубликовать снимок</button>
                 <p class="photographers-form-message" id="photographers-photo-message" aria-live="polite"></p>
