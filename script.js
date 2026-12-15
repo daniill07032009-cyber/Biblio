@@ -4631,7 +4631,7 @@ document.querySelector("#library-sort-form").addEventListener("submit", (event) 
     [...form.querySelectorAll('input[name="genre"]:checked')].map((input) => input.value),
   );
   activeGenre = "Все";
-  genreButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.genre === "Все"));
+  document.querySelectorAll(".genre-chip").forEach((button) => button.classList.toggle("is-active", button.dataset.genre === "Все"));
   document.querySelector("#catalog-age").value = form.elements.age.value;
   document.querySelector("#catalog-rating").value = form.elements.rating.value;
   document.querySelector("#catalog-length").value = form.elements.length.value;
