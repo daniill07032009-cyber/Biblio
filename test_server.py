@@ -1406,6 +1406,7 @@ class BiblioServerTests(unittest.TestCase):
         })
         self.assertEqual(status, 201)
         photo_id = result["photo"]["id"]
+        self.assertEqual(result["photo"]["album_id"], album_id)
         self.assertNotIn("image_data", result["photo"])
         self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
 
