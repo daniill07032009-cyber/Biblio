@@ -3464,7 +3464,7 @@ async function renderCommunityPeople(search = "", append = false) {
       if (!person.is_self) {
         const report = createElement("button", "button button--secondary", "Пожаловаться");
         report.type = "button";
-        report.addEventListener("click", () => openTargetReport("user", person.id, "аккаунте «" + person.display_name + "»"));
+        report.addEventListener("click", () => openTargetReport("user", person.id, "аккаунте «" + person.display_name + "»", person));
         actions.append(report);
 
         const button = createElement(
@@ -3831,7 +3831,7 @@ async function renderPublicProfile() {
     if (!person.is_self) {
       const actions = createElement("div", "public-profile-actions");
       const report = createElement("button","button button--secondary","Пожаловаться на аккаунт");report.type="button";
-      report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+      report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»",person));
       const follow = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Отписаться" : "Подписаться");
       follow.type = "button";
       follow.addEventListener("click", async () => {
@@ -5153,7 +5153,7 @@ async function refreshPhotographers() {
       actions.append(open);
       if(currentUser && Number(currentUser.id)!==Number(person.user_id)){
         const report=photographerNode("button","button button--secondary","Пожаловаться");report.type="button";
-        report.addEventListener("click",()=>openTargetReport("user",person.user_id,"аккаунте «"+(person.display_name||"Фотограф")+"»"));
+        report.addEventListener("click",()=>openTargetReport("user",person.user_id,"аккаунте «"+(person.display_name||"Фотограф")+"»",{id:person.user_id,display_name:person.display_name||"Фотограф",avatar_url:person.avatar_url||""}));
         actions.append(report);
       }
       if (currentUser && Number(currentUser.id) !== Number(person.user_id)) {
@@ -5685,8 +5685,10 @@ async function initialize() {
 
 
 let activeReportTarget = { target_type: "site", target_id: 0, label: "сайте Biblio" };
-function openTargetReport(targetType, targetId, label) {
+function openTargetReport(targetType, targetId, label, targetUser = null) {
   if(!currentUser){openDialog("auth-dialog");return;}
+  window.clearTimeout(reportUserSearchTimer);
+  reportUserSearchRequest += 1;
   activeReportTarget={target_type:targetType,target_id:Number(targetId)||0,label:label||"объекте"};
   const context=document.querySelector("#report-context");
   const heading=document.querySelector("#report-dialog-title");
@@ -5706,7 +5708,7 @@ function openTargetReport(targetType, targetId, label) {
   if(clearSearch)clearSearch.hidden=true;
   if(userHint)userHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
   if(targetType==="user"&&Number(targetId)>0){
-    selectReportUser({id:Number(targetId),display_name:label||("Пользователь #"+targetId),avatar_url:""});
+    selectReportUser(targetUser || {id:Number(targetId),display_name:"Пользователь #"+targetId,avatar_url:""});
   }
   const message=document.querySelector("#report-message");if(message)message.textContent="";
   openDialog("report-dialog");
@@ -5785,9 +5787,10 @@ reportUserSearch?.addEventListener("input",()=>{
   if(reportUserClearSearch)reportUserClearSearch.hidden=!term;
   window.clearTimeout(reportUserSearchTimer);
   const request=++reportUserSearchRequest;
+  if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+  reportUserSearch.setAttribute("aria-expanded","false");
+  reportUserSearch.setAttribute("aria-busy",String(Boolean(term)));
   if(!term){
-    if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
-    reportUserSearch.setAttribute("aria-expanded","false");
     if(reportUserHint)reportUserHint.textContent="Начни вводить имя — покажем подходящие аккаунты.";
     return;
   }
@@ -5796,18 +5799,29 @@ reportUserSearch?.addEventListener("input",()=>{
     try{
       const result=await api("/api/users?limit=30&q="+encodeURIComponent(term));
       if(request!==reportUserSearchRequest||reportUserSearch.value.trim()!==term)return;
-      const people=(result.users||[]).filter(person=>!person.is_self);
+      const people=result.users||[];
+      const selectable=people.filter(person=>!person.is_self);
       renderReportUserResults(people);
-      if(reportUserHint)reportUserHint.textContent=people.length?"Найдено: "+people.length+". Нажми на нужный аккаунт.":"По этому запросу никого не нашли.";
+      reportUserSearch.setAttribute("aria-busy","false");
+      if(reportUserHint)reportUserHint.textContent=selectable.length?"Найдено: "+selectable.length+". Нажми на нужный аккаунт.":people.length?"Нельзя выбрать собственный аккаунт.":"По этому запросу никого не нашли.";
     }catch(error){
       if(request!==reportUserSearchRequest)return;
+      reportUserSearch.setAttribute("aria-busy","false");
       if(reportUserHint)reportUserHint.textContent=error.message||"Не удалось загрузить пользователей. Попробуй ещё раз.";
-      if(reportUserResults)reportUserResults.hidden=true;
+      if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+      reportUserSearch.setAttribute("aria-expanded","false");
     }
   },250);
 });
 reportUserClearSearch?.addEventListener("click",()=>{
   if(reportUserSearch){reportUserSearch.value="";reportUserSearch.dispatchEvent(new Event("input"));reportUserSearch.focus();}
+});
+document.querySelector("#report-dialog")?.addEventListener("close",()=>{
+  window.clearTimeout(reportUserSearchTimer);
+  reportUserSearchRequest += 1;
+  if(reportUserResults){reportUserResults.replaceChildren();reportUserResults.hidden=true;}
+  reportUserSearch?.setAttribute("aria-expanded","false");
+  reportUserSearch?.setAttribute("aria-busy","false");
 });
 document.addEventListener("click",event=>{
   if(!event.target.closest(".report-user-picker")&&reportUserResults&&!reportUserResults.hidden){
