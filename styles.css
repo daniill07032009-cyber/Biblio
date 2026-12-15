@@ -489,6 +489,27 @@ html[data-theme="dark"] .verification-form input { background: #20231f; color: v
 .book-open-button:hover { background: var(--green); color: #fff; }
 .book-buy > strong { color: var(--green); font-size: 9px; }
 .cover--user { color: #f8f2e7; }
+.book-cover--custom { padding: 0; }
+.book-cover--custom .book-cover__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.book-cover--custom .cover-label,
+.book-cover--custom .user-cover-mark,
+.book-cover--custom .cover-title,
+.book-cover--custom .cover-author { display: none; }
+.book-cover--custom .heart-button { z-index: 2; }
+.book-details-cover.has-custom-cover { overflow: hidden; padding: 0; }
+.book-details-cover.has-custom-cover::before { display: none; }
+.book-details-cover__image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.book-cover-upload { display: grid; gap: 8px; }
+.book-cover-upload > label { font-weight: 600; }
+.book-cover-upload > small { color: var(--muted); font-size: 11px; }
+.book-cover-preview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.book-cover-preview img { display: block; width: 96px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .cover--user .cover-title { max-width: 90%; overflow-wrap: anywhere; font-size: 23px; }
 .user-cover-mark { position: absolute; top: 54px; color: #f3d9ad; font-size: 50px; opacity: .8; }
 .cover--user .cover-title { margin-top: 40px; }
