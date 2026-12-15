@@ -178,7 +178,8 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["book"]["chapters"][0]["title"], "Первая глава")
 
     def test_book_cover_is_private_until_publication_and_survives_metadata_updates(self):
-        self.register("book-cover-owner@example.com")
+        owner_email = "book-cover-owner@example.com"
+        self.register(owner_email)
         cover_data, _ = make_test_photo_data()
         draft = {
             "title": "Книга с обложкой",
@@ -202,6 +203,17 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(response.headers.get("Cache-Control"), "private, no-store")
             image = Image.open(io.BytesIO(response.read()))
             self.assertEqual(image.format, "WEBP")
+
+        self.request("POST", "/api/logout", {})
+        self.register("book-cover-outsider@example.com")
+        with self.assertRaises(HTTPError) as forbidden:
+            self.client.open(Request(self.base_url + cover_url))
+        self.assertEqual(forbidden.exception.code, 404)
+        self.request("POST", "/api/logout", {})
+        status, _ = self.request("POST", "/api/login", {
+            "email": owner_email, "password": "secure-pass-123"
+        })
+        self.assertEqual(status, 200)
 
         published = {key: value for key, value in draft.items() if key != "cover_data"}
         published["status"] = "published"
