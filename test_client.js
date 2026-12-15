@@ -246,5 +246,5 @@ assert.match(source, /reportUserSearch\.setAttribute\("aria-busy",String\(Boolea
 assert.match(source, /person\.is_following \? "Отписаться" : "Подписаться"/);
 
 assert.match(source, /reportUserResults\.hidden=false/);
-assert.match(source, /reportUserSearch\.setAttribute\("aria-expanded","true"\)/);
+assert.match(source, /reportUserSearch\?\.setAttribute\("aria-expanded","true"\)/);
 assert.match(source, /button\.setAttribute\("aria-pressed", String\(person\.is_following\)\)/);
