@@ -531,6 +531,7 @@ def initialize_db():
                 category TEXT NOT NULL DEFAULT 'Другое',
                 tags_json TEXT NOT NULL DEFAULT '[]',
                 image_data TEXT NOT NULL,
+                thumbnail_data TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'published',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -595,6 +596,9 @@ def initialize_db():
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(books)")}
+        photo_columns = {row["name"] for row in db.execute("PRAGMA table_info(photographer_photos)")}
+        if "thumbnail_data" not in photo_columns:
+            db.execute("ALTER TABLE photographer_photos ADD COLUMN thumbnail_data TEXT NOT NULL DEFAULT ''")
         for name, declaration in (
             ("language", "TEXT NOT NULL DEFAULT 'Русский'"),
             ("tags", "TEXT NOT NULL DEFAULT '[]'"),
@@ -1818,11 +1822,11 @@ class BiblioHandler(BaseHTTPRequestHandler):
             else:
                 with connect_db() as db:
                     photo = db.execute(
-                        "SELECT image_data FROM photographer_photos WHERE id=? AND status='published'",
+                        "SELECT image_data,thumbnail_data FROM photographer_photos WHERE id=? AND status='published'",
                         (photo_id,),
                     ).fetchone()
                 image_data = photo["image_data"] if photo else ""
-                thumbnail_data = ""
+                thumbnail_data = photo["thumbnail_data"] if photo else ""
             if is_thumbnail and thumbnail_data.startswith("data:image/"):
                 header, encoded = thumbnail_data.split(",", 1)
                 content_type = header[5:].split(";", 1)[0]
