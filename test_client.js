@@ -216,6 +216,9 @@ const persistMissingLibraryItems = vm.runInNewContext(
 });
 
 
+assert.match(source, /document\.querySelector\("\.genre-list"\)\?\.addEventListener\("click"/);
+assert.match(source, /const availableGenres = new Set\(\[/);
+assert.match(source, /document\.querySelectorAll\("\.genre-chip"\)\.forEach/);
 assert.match(indexSource, /id="photographers-photo-album"/);
 assert.match(source, /album_id:form\.elements\.album_id\.value\?Number\(form\.elements\.album_id\.value\):null/);
 assert.match(source, /select\.replaceChildren\(\)[\s\S]*photographerAlbumsCache\.forEach/);

@@ -402,6 +402,7 @@ class BiblioServerTests(unittest.TestCase):
         status, result = self.request("GET", "/api/books")
         self.assertEqual(status, 200)
         self.assertEqual(result["books"][0]["page_count"], 2)
+        self.assertEqual(result["genre_counts"]["Фантастика"], 1)
         self.assertEqual(result["books"][0]["chapter_count"], 1)
         status, _ = self.request(
             "POST", f"/api/books/{book_id}/rating", {"rating": 5}

@@ -1,6 +1,5 @@
 const searchInput = document.querySelector("#book-search");
 const searchBox = document.querySelector(".search-box");
-const genreButtons = document.querySelectorAll(".genre-chip");
 const bookGrid = document.querySelector("#book-grid");
 const emptyState = document.querySelector("#empty-state");
 const toast = document.querySelector("#toast");
@@ -629,6 +628,31 @@ function updateGenreCounts(cards) {
       const book = allBooksById.get(card.dataset.bookId);
       if (book) byGenre.set(book.genre, (byGenre.get(book.genre) || 0) + 1);
     });
+  }
+  const genreList = document.querySelector(".genre-list");
+  if (genreList) {
+    const existing = new Set(
+      [...genreList.querySelectorAll(".genre-chip")].map((button) => button.dataset.genre),
+    );
+    const availableGenres = new Set([
+      ...Object.keys(serverGenreCounts),
+      ...allBooks.map((book) => book.genre).filter(Boolean),
+    ]);
+    [...availableGenres]
+      .filter((genre) => genre && !existing.has(genre))
+      .sort((left, right) => left.localeCompare(right, "ru"))
+      .forEach((genre) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "genre-chip";
+        button.dataset.genre = genre;
+        button.append(document.createTextNode(genre + " "));
+        const counter = document.createElement("span");
+        counter.dataset.genreCount = genre;
+        counter.textContent = "00";
+        button.append(counter);
+        genreList.append(button);
+      });
   }
   if (favoritesOnly) {
     byGenre.clear();
@@ -1397,7 +1421,7 @@ function setGenre(genre) {
   activeGenre = genre;
   selectedGenres.clear();
   currentPage = 1;
-  genreButtons.forEach((button) => {
+  document.querySelectorAll(".genre-chip").forEach((button) => {
     button.classList.toggle("is-active", button.dataset.genre === genre);
   });
   refreshPublishedBooks(1).catch((error) => showToast(error.message));
@@ -4223,10 +4247,9 @@ async function setAuthMode(mode) {
   });
 }
 
-genreButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    setGenre(button.dataset.genre);
-  });
+document.querySelector(".genre-list")?.addEventListener("click", (event) => {
+  const button = event.target.closest(".genre-chip");
+  if (button) setGenre(button.dataset.genre);
 });
 
 let catalogSearchFrame = 0;
@@ -4608,7 +4631,7 @@ document.querySelector("#library-sort-form").addEventListener("submit", (event) 
     [...form.querySelectorAll('input[name="genre"]:checked')].map((input) => input.value),
   );
   activeGenre = "Все";
-  genreButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.genre === "Все"));
+  document.querySelectorAll(".genre-chip").forEach((button) => button.classList.toggle("is-active", button.dataset.genre === "Все"));
   document.querySelector("#catalog-age").value = form.elements.age.value;
   document.querySelector("#catalog-rating").value = form.elements.rating.value;
   document.querySelector("#catalog-length").value = form.elements.length.value;
