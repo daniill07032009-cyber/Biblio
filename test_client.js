@@ -297,3 +297,13 @@ const detailFavoriteHandlerMatch = source.match(/document\.querySelector\("#deta
 assert.ok(detailFavoriteHandlerMatch, "book details favorite handler must exist");
 assert.match(detailFavoriteHandlerMatch[0], /libraryMutationVersion \+= 1/);
 assert.match(detailFavoriteHandlerMatch[0], /persistLibraryItem\(id\)/);
+
+const openReaderFunctionMatch = source.match(/async function openReader\(book, updateHash = true, returnHash = null, chapterIndex = null\) \{[\s\S]*?\n\}/);
+assert.ok(openReaderFunctionMatch, "reader open handler must exist");
+const readerModalOpenIndex = openReaderFunctionMatch[0].indexOf("openDialog(readerDialog)");
+const readerRouteUpdateIndex = openReaderFunctionMatch[0].indexOf("location.hash = `read/${book.id}`");
+const readerBookmarksLoadIndex = openReaderFunctionMatch[0].indexOf("void refreshReaderBookmarks()");
+assert.ok(readerModalOpenIndex >= 0 && readerRouteUpdateIndex > readerModalOpenIndex && readerBookmarksLoadIndex > readerRouteUpdateIndex,
+  "reader must open and update its route before loading bookmarks in the background");
+assert.doesNotMatch(openReaderFunctionMatch[0], /await refreshReaderBookmarks\(\)/,
+  "bookmark loading must not delay reader navigation");

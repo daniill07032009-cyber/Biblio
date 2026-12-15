@@ -1228,10 +1228,10 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     returnHash || (location.hash.startsWith("#book/") ? location.hash : `${location.pathname}${location.search}`);
   renderReaderChapter();
   openDialog(readerDialog);
-  await refreshReaderBookmarks();
   if (updateHash && location.hash !== `#read/${book.id}`) {
     location.hash = `read/${book.id}`;
   }
+  void refreshReaderBookmarks();
 }
 
 async function openBookById(bookId, updateHash = false) {
