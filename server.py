@@ -2229,56 +2229,6 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 db.notifications.insert_one({"id":next_mongo_id(db,"notifications"),"recipient_id":topic["user_id"],"actor_id":viewer["id"],"type":"club_message","target_id":topic_id,"created_at":stamp,"read_at":None})
             return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer.get("avatar_url",""))}}},HTTPStatus.CREATED,[]
-        if path == "/api/club/topics" and method == "GET":
-            viewer=self.current_user(db,required=True)
-            try:
-                limit=min(50,max(1,int((query.get("limit") or ["20"])[0])))
-                offset=max(0,int((query.get("offset") or ["0"])[0]))
-            except (TypeError,ValueError):
-                raise APIError(HTTPStatus.BAD_REQUEST,"Некорректные параметры книжного клуба.")
-            total=db.execute("SELECT COUNT(*) total FROM club_topics").fetchone()["total"]
-            rows=db.execute("""SELECT t.id,t.title,t.body,t.category,t.created_at,t.updated_at,u.id user_id,u.display_name,u.avatar_url,
-                (SELECT COUNT(*) FROM club_messages m WHERE m.topic_id=t.id) message_count
-                FROM club_topics t JOIN users u ON u.id=t.user_id
-                ORDER BY t.updated_at DESC,t.id DESC LIMIT ? OFFSET ?""",(limit,offset)).fetchall()
-            topics=[{"id":x["id"],"title":x["title"],"body":x["body"],"category":x["category"],"created_at":x["created_at"],"updated_at":x["updated_at"],"message_count":x["message_count"],
-                "author":{"id":x["user_id"],"display_name":x["display_name"],"avatar_url":avatar_public_url(x["user_id"],x["avatar_url"] if "avatar_url" in x.keys() else "")}} for x in rows]
-            return {"topics":topics,"total":total,"limit":limit,"offset":offset},HTTPStatus.OK,[]
-        if path == "/api/club/topics" and method == "POST":
-            viewer=self.current_user(db,required=True); data=self.read_json()
-            title=str(data.get("title","")).strip(); body=str(data.get("body","")).strip(); category=str(data.get("category","Общее")).strip() or "Общее"
-            if not title or len(title)>120: raise APIError(HTTPStatus.BAD_REQUEST,"Название темы должно содержать от 1 до 120 символов.")
-            if not body or len(body)>3000: raise APIError(HTTPStatus.BAD_REQUEST,"Описание темы должно содержать от 1 до 3000 символов.")
-            if len(category)>40: raise APIError(HTTPStatus.BAD_REQUEST,"Категория не должна превышать 40 символов.")
-            stamp=utc_timestamp(); topic_id=next_id(db,"club_topics")
-            db.execute("INSERT INTO club_topics(id,user_id,title,body,category,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(topic_id,viewer["id"],title,body,category,stamp,stamp))
-            return {"topic":{"id":topic_id,"title":title,"body":body,"category":category,"created_at":stamp,"updated_at":stamp,"message_count":0,
-                "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
-        club_messages_match=re.fullmatch(r"/api/club/topics/(\d+)/messages",path)
-        if club_messages_match and method == "GET":
-            viewer=self.current_user(db,required=True); topic_id=int(club_messages_match.group(1))
-            topic=db.execute("SELECT id,title,body,category FROM club_topics WHERE id=?",(topic_id,)).fetchone()
-            if not topic: raise APIError(HTTPStatus.NOT_FOUND,"Тема обсуждения не найдена.")
-            rows=db.execute("""SELECT m.id,m.topic_id,m.body,m.created_at,u.id user_id,u.display_name,u.avatar_url
-                FROM club_messages m JOIN users u ON u.id=m.user_id
-                WHERE m.topic_id=? ORDER BY m.created_at ASC,m.id ASC""",(topic_id,)).fetchall()
-            messages=[{"id":x["id"],"topic_id":topic_id,"body":x["body"],"created_at":x["created_at"],
-                "author":{"id":x["user_id"],"display_name":x["display_name"],"avatar_url":avatar_public_url(x["user_id"],x["avatar_url"] if "avatar_url" in x.keys() else "")}} for x in rows]
-            return {"topic":dict(topic),"messages":messages},HTTPStatus.OK,[]
-        if club_messages_match and method == "POST":
-            viewer=self.current_user(db,required=True); topic_id=int(club_messages_match.group(1)); data=self.read_json()
-            topic=db.execute("SELECT id FROM club_topics WHERE id=?",(topic_id,)).fetchone()
-            if not topic: raise APIError(HTTPStatus.NOT_FOUND,"Тема обсуждения не найдена.")
-            body=str(data.get("body","")).strip()
-            if not body or len(body)>2000: raise APIError(HTTPStatus.BAD_REQUEST,"Сообщение должно содержать от 1 до 2000 символов.")
-            stamp=utc_timestamp(); message_id=next_id(db,"club_messages")
-            db.execute("INSERT INTO club_messages(id,topic_id,user_id,body,created_at) VALUES(?,?,?,?,?)",(message_id,topic_id,viewer["id"],body,stamp))
-            db.execute("UPDATE club_topics SET updated_at=? WHERE id=?",(stamp,topic_id))
-            topic_owner=db.execute("SELECT user_id FROM club_topics WHERE id=?",(topic_id,)).fetchone()["user_id"]
-            if topic_owner!=viewer["id"]:
-                db.execute("INSERT INTO notifications(id,recipient_id,actor_id,type,target_id,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)",(next_id(db,"notifications"),topic_owner,viewer["id"],"club_message",topic_id,stamp))
-            return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
-                "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
         if method == "GET" and path == "/api/achievements":
             user=self.current_user_mongo(db,required=True); uid=user["id"]
             library_rows=list(db.user_book_library.find({"user_id":uid},{"_id":0,"book_id":1,"status":1,"chapter":1}))
@@ -3954,6 +3904,56 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
+        if path == "/api/club/topics" and method == "GET":
+            viewer=self.current_user(db,required=True)
+            try:
+                limit=min(50,max(1,int((query.get("limit") or ["20"])[0])))
+                offset=max(0,int((query.get("offset") or ["0"])[0]))
+            except (TypeError,ValueError):
+                raise APIError(HTTPStatus.BAD_REQUEST,"Некорректные параметры книжного клуба.")
+            total=db.execute("SELECT COUNT(*) total FROM club_topics").fetchone()["total"]
+            rows=db.execute("""SELECT t.id,t.title,t.body,t.category,t.created_at,t.updated_at,u.id user_id,u.display_name,u.avatar_url,
+                (SELECT COUNT(*) FROM club_messages m WHERE m.topic_id=t.id) message_count
+                FROM club_topics t JOIN users u ON u.id=t.user_id
+                ORDER BY t.updated_at DESC,t.id DESC LIMIT ? OFFSET ?""",(limit,offset)).fetchall()
+            topics=[{"id":x["id"],"title":x["title"],"body":x["body"],"category":x["category"],"created_at":x["created_at"],"updated_at":x["updated_at"],"message_count":x["message_count"],
+                "author":{"id":x["user_id"],"display_name":x["display_name"],"avatar_url":avatar_public_url(x["user_id"],x["avatar_url"] if "avatar_url" in x.keys() else "")}} for x in rows]
+            return {"topics":topics,"total":total,"limit":limit,"offset":offset},HTTPStatus.OK,[]
+        if path == "/api/club/topics" and method == "POST":
+            viewer=self.current_user(db,required=True); data=self.read_json()
+            title=str(data.get("title","")).strip(); body=str(data.get("body","")).strip(); category=str(data.get("category","Общее")).strip() or "Общее"
+            if not title or len(title)>120: raise APIError(HTTPStatus.BAD_REQUEST,"Название темы должно содержать от 1 до 120 символов.")
+            if not body or len(body)>3000: raise APIError(HTTPStatus.BAD_REQUEST,"Описание темы должно содержать от 1 до 3000 символов.")
+            if len(category)>40: raise APIError(HTTPStatus.BAD_REQUEST,"Категория не должна превышать 40 символов.")
+            stamp=utc_timestamp(); topic_id=next_id(db,"club_topics")
+            db.execute("INSERT INTO club_topics(id,user_id,title,body,category,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(topic_id,viewer["id"],title,body,category,stamp,stamp))
+            return {"topic":{"id":topic_id,"title":title,"body":body,"category":category,"created_at":stamp,"updated_at":stamp,"message_count":0,
+                "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
+        club_messages_match=re.fullmatch(r"/api/club/topics/(\d+)/messages",path)
+        if club_messages_match and method == "GET":
+            viewer=self.current_user(db,required=True); topic_id=int(club_messages_match.group(1))
+            topic=db.execute("SELECT id,title,body,category FROM club_topics WHERE id=?",(topic_id,)).fetchone()
+            if not topic: raise APIError(HTTPStatus.NOT_FOUND,"Тема обсуждения не найдена.")
+            rows=db.execute("""SELECT m.id,m.topic_id,m.body,m.created_at,u.id user_id,u.display_name,u.avatar_url
+                FROM club_messages m JOIN users u ON u.id=m.user_id
+                WHERE m.topic_id=? ORDER BY m.created_at ASC,m.id ASC""",(topic_id,)).fetchall()
+            messages=[{"id":x["id"],"topic_id":topic_id,"body":x["body"],"created_at":x["created_at"],
+                "author":{"id":x["user_id"],"display_name":x["display_name"],"avatar_url":avatar_public_url(x["user_id"],x["avatar_url"] if "avatar_url" in x.keys() else "")}} for x in rows]
+            return {"topic":dict(topic),"messages":messages},HTTPStatus.OK,[]
+        if club_messages_match and method == "POST":
+            viewer=self.current_user(db,required=True); topic_id=int(club_messages_match.group(1)); data=self.read_json()
+            topic=db.execute("SELECT id FROM club_topics WHERE id=?",(topic_id,)).fetchone()
+            if not topic: raise APIError(HTTPStatus.NOT_FOUND,"Тема обсуждения не найдена.")
+            body=str(data.get("body","")).strip()
+            if not body or len(body)>2000: raise APIError(HTTPStatus.BAD_REQUEST,"Сообщение должно содержать от 1 до 2000 символов.")
+            stamp=utc_timestamp(); message_id=next_id(db,"club_messages")
+            db.execute("INSERT INTO club_messages(id,topic_id,user_id,body,created_at) VALUES(?,?,?,?,?)",(message_id,topic_id,viewer["id"],body,stamp))
+            db.execute("UPDATE club_topics SET updated_at=? WHERE id=?",(stamp,topic_id))
+            topic_owner=db.execute("SELECT user_id FROM club_topics WHERE id=?",(topic_id,)).fetchone()["user_id"]
+            if topic_owner!=viewer["id"]:
+                db.execute("INSERT INTO notifications(id,recipient_id,actor_id,type,target_id,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)",(next_id(db,"notifications"),topic_owner,viewer["id"],"club_message",topic_id,stamp))
+            return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
+                "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
         if method == "GET" and path == "/api/achievements":
             user=self.current_user(db,required=True); uid=user["id"]; library=db.execute("SELECT book_id,status,chapter FROM user_book_library WHERE user_id=?",(uid,)).fetchall()
             reading=[x for x in library if x["status"] in ("reading","completed")]; ids=[int(x["book_id"]) for x in reading]; genres=set()
