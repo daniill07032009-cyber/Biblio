@@ -282,13 +282,13 @@ const libraryPageLoader = vm.runInNewContext(
 });
 
 assert.match(source, /let libraryMutationVersion = 0;/);
-const persistLibraryItemMatch = source.match(/async function persistLibraryItem\\(bookId\\) \\{[\\s\\S]*?\\n\\}/);
+const persistLibraryItemMatch = source.match(/async function persistLibraryItem\(bookId\) \{[\s\S]*?\n\}/);
 assert.ok(persistLibraryItemMatch, "library item persistence must exist");
-assert.match(persistLibraryItemMatch[0], /libraryMutationVersion \\+= 1/);
-const librarySyncFunctionMatch = source.match(/async function loadLibraryFromServer\\(syncMissingItems = true\\) \\{[\\s\\S]*?\\n\\}/);
+assert.match(persistLibraryItemMatch[0], /libraryMutationVersion \+= 1/);
+const librarySyncFunctionMatch = source.match(/async function loadLibraryFromServer\(syncMissingItems = true\) \{[\s\S]*?\n\}/);
 assert.ok(librarySyncFunctionMatch, "library synchronization must support background read-only mode");
 assert.match(librarySyncFunctionMatch[0], /const mutationVersionAtStart = libraryMutationVersion/);
 assert.match(librarySyncFunctionMatch[0], /const hasConcurrentMutations = libraryMutationVersion !== mutationVersionAtStart/);
-assert.match(librarySyncFunctionMatch[0], /if \\(hasConcurrentMutations\\) continue/);
-assert.match(librarySyncFunctionMatch[0], /if \\(syncMissingItems\\) await persistMissingLibraryItems/);
-assert.match(libraryPageLoaderMatch[0], /loadLibraryFromServer\\(pagePath === "\/library"\\)/);
+assert.match(librarySyncFunctionMatch[0], /if \(hasConcurrentMutations\) continue/);
+assert.match(librarySyncFunctionMatch[0], /if \(syncMissingItems\) await persistMissingLibraryItems/);
+assert.match(libraryPageLoaderMatch[0], /loadLibraryFromServer\(pagePath === "\/library"\)/);
