@@ -3283,17 +3283,51 @@ async function joinPrivateGame(event) {
   }
 }
 
-async function renderCommunityPeople(search = "") {
+let communityPeopleRequestId = 0;
+let communityPeopleOffset = 0;
+let communityPeopleSearchTerm = "";
+
+function isCurrentCommunityPeopleRequest(requestId, latestRequestId, search, latestSearch) {
+  return requestId === latestRequestId && search === latestSearch;
+}
+
+async function renderCommunityPeople(search = "", append = false) {
   const list = document.querySelector("#community-people");
   const empty = document.querySelector("#community-empty");
   const count = document.querySelector("#community-result-count");
+  const loadMore = document.querySelector("#community-load-more");
   if (!list) return;
-  list.replaceChildren(createElement("p", "community-loading", "Загружаем участников…"));
+
+  const normalizedSearch = String(search || "").trim();
+  if (!append) {
+    communityPeopleSearchTerm = normalizedSearch;
+    communityPeopleOffset = 0;
+    if (loadMore) {
+      loadMore.hidden = true;
+      loadMore.disabled = false;
+      loadMore.textContent = "Показать ещё участников";
+    }
+    list.replaceChildren(createElement("p", "community-loading", "Загружаем участников…"));
+  } else {
+    if (normalizedSearch !== communityPeopleSearchTerm) return;
+    if (loadMore) {
+      loadMore.disabled = true;
+      loadMore.textContent = "Загружаем…";
+    }
+  }
+
+  const requestId = ++communityPeopleRequestId;
+  const offset = append ? communityPeopleOffset : 0;
   try {
-    const result = await api(`/api/users?limit=36&q=${encodeURIComponent(search)}`);
-    list.replaceChildren();
+    const result = await api(
+      `/api/users?limit=36&offset=${offset}&q=${encodeURIComponent(normalizedSearch)}`,
+    );
+    if (!isCurrentCommunityPeopleRequest(requestId, communityPeopleRequestId, normalizedSearch, communityPeopleSearchTerm)) return;
+
+    const people = Array.isArray(result.users) ? result.users : [];
+    if (!append) list.replaceChildren();
     count.textContent = `Участников: ${result.total}`;
-    result.users.forEach((person) => {
+    people.forEach((person) => {
       const card = createElement("article", "community-person-card");
       const identity = createElement("a", "community-person-identity");
       identity.href = `/users/${person.id}`;
@@ -3302,8 +3336,12 @@ async function renderCommunityPeople(search = "") {
       if (person.avatar_url) {
         const image = document.createElement("img");
         image.alt = "";
-        image.loading = "lazy"; image.decoding = "async";
-        image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.addEventListener("error", () => {
+          avatar.replaceChildren();
+          avatar.textContent = fallback;
+        }, { once: true });
         avatar.append(image);
         image.src = person.avatar_url;
       } else avatar.textContent = fallback;
@@ -3311,41 +3349,73 @@ async function renderCommunityPeople(search = "") {
       const bio = createElement("span", "community-person-bio", person.bio || "Пока без описания");
       identity.append(avatar, createElement("span", "community-person-copy"));
       identity.lastElementChild.append(name, bio);
+
       const stats = createElement("div", "community-person-stats");
       const followers = createElement("a", "", `Подписчики · ${person.followers_count}`);
       followers.href = `/users/${person.id}#followers`;
       const following = createElement("a", "", `Подписки · ${person.following_count}`);
       following.href = `/users/${person.id}#following`;
       stats.append(followers, following);
+
       const actions = createElement("div", "community-person-actions");
       if (!person.is_self) {
-        const report = createElement("button","button button--secondary","Пожаловаться");report.type="button";
-        report.addEventListener("click",()=>openTargetReport("user",person.id,"аккаунте «"+person.display_name+"»"));
+        const report = createElement("button", "button button--secondary", "Пожаловаться");
+        report.type = "button";
+        report.addEventListener("click", () => openTargetReport("user", person.id, "аккаунте «" + person.display_name + "»"));
         actions.append(report);
-        const button = createElement("button", person.is_following ? "button button--secondary" : "button button--primary", person.is_following ? "Вы подписаны" : "Подписаться");
+
+        const button = createElement(
+          "button",
+          person.is_following ? "button button--secondary" : "button button--primary",
+          person.is_following ? "Вы подписаны" : "Подписаться",
+        );
         button.type = "button";
         button.addEventListener("click", async () => {
-          if (!currentUser) { openDialog("auth-dialog", button); return; }
+          if (!currentUser) {
+            openDialog("auth-dialog", button);
+            return;
+          }
           button.disabled = true;
           try {
             const next = !person.is_following;
-            await api(`/api/users/${person.id}/follow`, { method: next ? "POST" : "DELETE", body: "{}" });
+            await api(`/api/users/${person.id}/follow`, {
+              method: next ? "POST" : "DELETE",
+              body: "{}",
+            });
             showToast(next ? "Подписка оформлена" : "Вы отписались");
             await renderCommunityPeople(document.querySelector("#community-search").value.trim());
-          } catch (error) { showToast(error.message); button.disabled = false; }
+          } catch (error) {
+            showToast(error.message);
+            button.disabled = false;
+          }
         });
         actions.append(button);
-      } else actions.append(createElement("span", "community-you-label", "Это вы"));
+      } else {
+        actions.append(createElement("span", "community-you-label", "Это вы"));
+      }
       card.append(identity, stats, actions);
       list.append(card);
     });
-    empty.hidden = result.users.length > 0;
+
+    communityPeopleOffset = offset + people.length;
+    const total = Math.max(0, Number(result.total) || 0);
+    empty.hidden = total > 0;
+    if (loadMore) {
+      loadMore.hidden = communityPeopleOffset >= total;
+      loadMore.disabled = false;
+      loadMore.textContent = "Показать ещё участников";
+    }
   } catch (error) {
-    list.replaceChildren(createElement("p", "community-loading", error.message));
+    if (!isCurrentCommunityPeopleRequest(requestId, communityPeopleRequestId, normalizedSearch, communityPeopleSearchTerm)) return;
+    if (!append) list.replaceChildren(createElement("p", "community-loading", error.message));
+    else showToast(error.message);
     empty.hidden = true;
+    if (loadMore) {
+      loadMore.disabled = false;
+      loadMore.textContent = "Показать ещё участников";
+    }
   }
 }
-
 
 async function renderCommunityFeed() {
   const panel = document.querySelector("#community-feed");
@@ -3623,9 +3693,11 @@ async function renderPublicProfile() {
   content.replaceChildren(createElement("p", "community-loading", "Загружаем профиль…"));
   socialList.hidden = true;
   try {
-    const result = await api(`/api/users/${match[1]}`);
+    const [result, photographerResult] = await Promise.all([
+      api(`/api/users/${match[1]}`),
+      api("/api/photographers/" + match[1]).catch(() => ({ photos: [] })),
+    ]);
     const person = result.user;
-    const photographerResult = await api("/api/photographers/" + person.id).catch(() => ({ photos: [] }));
     const publishedPhotos = Array.isArray(photographerResult.photos) ? photographerResult.photos : [];
     content.replaceChildren();
     const card = createElement("article", "public-profile-card");
@@ -5564,3 +5636,6 @@ if (communitySearch) {
     }, 220);
   });
 }
+document.querySelector("#community-load-more")?.addEventListener("click", () => {
+  renderCommunityPeople(communitySearch?.value.trim() || communityPeopleSearchTerm, true);
+});
