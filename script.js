@@ -1597,6 +1597,10 @@ async function compressBookCoverImage(file) {
   } catch {
     throw new Error("Не удалось открыть изображение обложки.");
   }
+  if (bitmap.width * bitmap.height > 25_000_000) {
+    bitmap.close();
+    throw new Error("Разрешение обложки слишком большое.");
+  }
   const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -4785,10 +4789,13 @@ bookCoverInput.addEventListener("change", () => {
   removeExistingBookCover = false;
   const reader = new FileReader();
   reader.onload = () => {
+    if (selectedBookCoverFile !== file) return;
     bookCoverPreviewImage.src = reader.result;
     bookCoverPreview.hidden = false;
   };
-  reader.onerror = () => showToast("Не удалось открыть файл обложки.");
+  reader.onerror = () => {
+    if (selectedBookCoverFile === file) showToast("Не удалось открыть файл обложки.");
+  };
   reader.readAsDataURL(file);
 });
 document.querySelector("#remove-book-cover").addEventListener("click", () => {
