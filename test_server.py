@@ -1482,6 +1482,42 @@ class BiblioServerTests(unittest.TestCase):
         status, _ = self.request("DELETE", f"/api/photographers/photos/{photo_id}", {})
         self.assertEqual(status, 403)
 
+    def test_photographer_photo_can_be_edited_without_reuploading_image(self):
+        owner = self.register("photo-edit-owner@example.com")
+        image_data, raw_photo = make_test_photo_data()
+        status, created = self.request("POST", "/api/photographers/photos", {
+            "image_data": image_data, "title": "Исходный кадр",
+            "description": "Старое описание", "category": "Природа",
+            "tags": ["лес"],
+        })
+        self.assertEqual(status, 201, created)
+        photo_id = created["photo"]["id"]
+
+        status, updated = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+            "title": "Обновлённый кадр", "description": "Новое описание",
+            "category": "Пейзаж", "tags": ["горы", "закат"],
+        })
+        self.assertEqual(status, 200, updated)
+        self.assertEqual(updated["photo"]["title"], "Обновлённый кадр")
+        self.assertEqual(updated["photo"]["description"], "Новое описание")
+        self.assertEqual(updated["photo"]["category"], "Пейзаж")
+        self.assertEqual(updated["photo"]["tags"], ["горы", "закат"])
+        self.assertNotIn("image_data", updated["photo"])
+
+        status, profile = self.request("GET", f"/api/photographers/{owner['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(profile["photos"][0]["title"], "Обновлённый кадр")
+        with self.client.open(Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), raw_photo)
+
+        self.request("POST", "/api/logout", {})
+        self.register("photo-edit-outsider@example.com")
+        status, _ = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+            "title": "Чужое изменение",
+        })
+        self.assertEqual(status, 403)
+
     def test_mongodb_author_directory_links_account_and_lists_published_works(self):
         uri = "mongodb://biblio-author-directory-test/"
         client = mongomock.MongoClient()
