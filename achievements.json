@@ -403,7 +403,7 @@
     "points": 10,
     "metric": "authors_read",
     "target": 5,
-    "enabled": false,
+    "enabled": true,
     "category": "Чтение"
   },
   {
@@ -623,7 +623,7 @@
     "points": 10,
     "metric": "same_genre_books",
     "target": 5,
-    "enabled": false,
+    "enabled": true,
     "category": "Чтение"
   },
   {
@@ -799,7 +799,7 @@
     "points": 25,
     "metric": "photo_categories",
     "target": 5,
-    "enabled": false,
+    "enabled": true,
     "category": "Фотография"
   },
   {
@@ -1316,7 +1316,7 @@
     "points": 50,
     "metric": "tier_3_unlocked",
     "target": 30,
-    "enabled": false,
+    "enabled": true,
     "category": "Коллекция"
   },
   {
@@ -1613,7 +1613,7 @@
     "points": 100,
     "metric": "tier_4_unlocked",
     "target": 120,
-    "enabled": false,
+    "enabled": true,
     "category": "Коллекция"
   },
   {
