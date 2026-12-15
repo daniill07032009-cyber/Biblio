@@ -50,13 +50,15 @@ class BiblioServerTests(unittest.TestCase):
         self.thread.join()
         self.temp_dir.cleanup()
 
-    def request(self, method, path, payload=None):
+    def request(self, method, path, payload=None, headers=None):
         body = json.dumps(payload).encode() if payload is not None else None
+        request_headers = {"Content-Type": "application/json"} if body else {}
+        request_headers.update(headers or {})
         request = Request(
             self.base_url + path,
             data=body,
             method=method,
-            headers={"Content-Type": "application/json"} if body else {},
+            headers=request_headers,
         )
         try:
             response = self.client.open(request)
@@ -2669,6 +2671,25 @@ class BiblioServerTests(unittest.TestCase):
             {"email": "missing-user@example.com", "password": "wrong-password"},
         )
         self.assertEqual(status, 429)
+
+    def test_login_is_rate_limited_per_email_across_client_ips(self):
+        with patch.dict(os.environ, {"BIBLIO_TRUST_PROXY_HEADERS": "1"}, clear=False):
+            for index in range(10):
+                status, _ = self.request(
+                    "POST",
+                    "/api/login",
+                    {"email": "distributed-attempt@example.com", "password": "wrong-password"},
+                    headers={"X-Forwarded-For": f"198.51.100.{index + 1}"},
+                )
+                self.assertEqual(status, 401)
+            status, result = self.request(
+                "POST",
+                "/api/login",
+                {"email": "distributed-attempt@example.com", "password": "wrong-password"},
+                headers={"X-Forwarded-For": "198.51.100.99"},
+            )
+            self.assertEqual(status, 429)
+            self.assertIn("email", result["error"].lower())
 
     def test_head_returns_get_status_without_a_body(self):
         for path in ("/", "/health"):

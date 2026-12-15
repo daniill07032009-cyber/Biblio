@@ -1732,13 +1732,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
             value += "; Secure"
         return [("Set-Cookie", value)]
 
-    def enforce_rate_limit(self, scope, limit, window_seconds, message):
+    def enforce_rate_limit(self, scope, limit, window_seconds, message, client_scoped=True):
         client_ip = self.client_address[0] if self.client_address else "unknown"
         if os.environ.get("BIBLIO_TRUST_PROXY_HEADERS", "").strip().lower() in {"1", "true", "yes"}:
             forwarded = self.headers.get("X-Forwarded-For", "")
             if forwarded:
                 client_ip = forwarded.split(",")[-1].strip()[:64] or client_ip
-        key = f"{scope}:{client_ip}"
+        key = f"{scope}:{client_ip}" if client_scoped else scope
         now = time.monotonic()
         with _RATE_LIMIT_LOCK:
             recent = [stamp for stamp in _RATE_LIMITS.get(key, []) if now - stamp < window_seconds]
@@ -2897,6 +2897,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/login":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit(
+                "login-email:" + email,
+                10,
+                900,
+                "Слишком много попыток входа для этого email. Подожди 15 минут.",
+                client_scoped=False,
+            )
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
@@ -4570,6 +4577,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/login":
             data = self.read_json()
             email = self.valid_email(data.get("email"))
+            self.enforce_rate_limit(
+                "login-email:" + email,
+                10,
+                900,
+                "Слишком много попыток входа для этого email. Подожди 15 минут.",
+                client_scoped=False,
+            )
             password = data.get("password")
             if not isinstance(password, str) or not 1 <= len(password) <= 256:
                 raise APIError(HTTPStatus.BAD_REQUEST, "Проверь email и пароль.")
