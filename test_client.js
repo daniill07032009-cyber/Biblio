@@ -126,3 +126,52 @@ const dndSessionForm = source.match(/<form id="game-session-form"[\s\S]*?<\/form
 assert.ok(dndSessionForm, "D&D GM session form must exist");
 assert.match(dndSessionForm[0], /value="100"/);
 assert.match(dndSessionForm[0], /завершённую сессию на 3 часа — 100 XP/);
+
+
+const librarySyncMatch = source.match(/async function persistMissingLibraryItems\(localIds, remoteIds, batchSize = 4\) \{[\s\S]*?\n\}/);
+assert.ok(librarySyncMatch, "library migration sync helper must exist");
+const libraryLoaderMatch = source.match(/async function loadLibraryFromServer\(\) \{[\s\S]*?\n\}/);
+assert.ok(libraryLoaderMatch, "server library loader must exist");
+assert.match(libraryLoaderMatch[0], /persistMissingLibraryItems\(localIds, remoteIds\)/);
+assert.match(libraryLoaderMatch[0], /shouldLoadReadingInsights\(location\.pathname\)/);
+
+const syncedLibraryKeys = [];
+let activeLibraryWrites = 0;
+let maximumLibraryWrites = 0;
+const persistMissingLibraryItems = vm.runInNewContext(
+  librarySyncMatch[0] + String.fromCharCode(10) + "persistMissingLibraryItems",
+  {
+    Promise,
+    persistLibraryItem: async (key) => {
+      activeLibraryWrites += 1;
+      maximumLibraryWrites = Math.max(maximumLibraryWrites, activeLibraryWrites);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      syncedLibraryKeys.push(key);
+      activeLibraryWrites -= 1;
+    },
+  },
+);
+
+(async () => {
+  await persistMissingLibraryItems(
+    ["book-1", "book-2", "book-3", "book-4", "book-5", "book-6", "book-7"],
+    new Set(["book-2"]),
+  );
+  assert.deepEqual(syncedLibraryKeys.sort(), ["book-1", "book-3", "book-4", "book-5", "book-6", "book-7"]);
+  assert.equal(maximumLibraryWrites, 4, "library migration must use bounded parallel writes");
+
+  const insightGateMatch = source.match(/function shouldLoadReadingInsights\(pathname\) \{[\s\S]*?\n\}/);
+  assert.ok(insightGateMatch, "reading insights route gate must exist");
+  const shouldLoadReadingInsights = vm.runInNewContext(
+    insightGateMatch[0] + String.fromCharCode(10) + "shouldLoadReadingInsights",
+  );
+  assert.equal(shouldLoadReadingInsights("/"), false);
+  assert.equal(shouldLoadReadingInsights("/catalog"), false);
+  assert.equal(shouldLoadReadingInsights("/authors"), false);
+  assert.equal(shouldLoadReadingInsights("/library"), true);
+  assert.equal(shouldLoadReadingInsights("/library/"), true);
+  process.stdout.write("Bounded library sync and route-scoped reading insights tests passed.\\n");
+})().catch((error) => {
+  process.stderr.write(String(error.stack || error) + "\\n");
+  process.exitCode = 1;
+});
