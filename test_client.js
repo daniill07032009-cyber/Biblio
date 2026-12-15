@@ -71,3 +71,27 @@ const publicLoaderContext = {
   process.stderr.write(String(error.stack || error) + "\\n");
   process.exitCode = 1;
 });
+
+const readerThemeMatch = source.match(/function resolveReaderTheme\(storedTheme, legacyTheme\) \{[\s\S]*?\n\}/);
+assert.ok(readerThemeMatch, "resolveReaderTheme must exist");
+const resolveReaderTheme = vm.runInNewContext(
+  readerThemeMatch[0] + String.fromCharCode(10) + "resolveReaderTheme",
+  { DEFAULT_READING_SETTINGS: { theme: "site" } },
+);
+assert.equal(resolveReaderTheme("light", "dark"), "light");
+assert.equal(resolveReaderTheme("site", "sepia"), "site");
+assert.equal(resolveReaderTheme("", "sepia"), "sepia");
+assert.equal(resolveReaderTheme("", "light"), "site");
+assert.equal(resolveReaderTheme("invalid", "invalid"), "site");
+
+const previousHandler = source.match(/document\.querySelector\("#previous-chapter"\)\.addEventListener\("click", \(\) => \{[\s\S]*?\n\}\);/);
+const nextHandler = source.match(/document\.querySelector\("#next-chapter"\)\.addEventListener\("click", \(\) => \{[\s\S]*?\n\}\);/);
+assert.ok(previousHandler && nextHandler, "reader chapter navigation handlers must exist");
+assert.doesNotMatch(previousHandler[0], /scrollIntoView/, "previous chapter must not scroll the page");
+assert.doesNotMatch(nextHandler[0], /scrollIntoView/, "next chapter must not scroll the page");
+assert.match(source, /chapterList\.closest\("\.reader-chapter-list"\)\?\.scrollTo/);
+
+const readerCss = fs.readFileSync("reader-refresh.css", "utf8");
+assert.equal((readerCss.match(/^\.reader-dialog\s*\{/gm) || []).length, 1, "reader base layout must have one canonical rule");
+assert.match(readerCss, /grid-template-columns: minmax\(0, 1fr\) 272px/);
+assert.match(readerCss, /@media \(max-width: 560px\)/);

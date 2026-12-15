@@ -1057,7 +1057,7 @@ function renderReaderChapter() {
   content.style.containIntrinsicSize = "auto 800px";
   section.append(title, content);
   chapterList.replaceChildren(section);
-  document.querySelector(".reader-chapter-list")?.scrollTo({ top: 0, behavior: "auto" });
+  chapterList.closest(".reader-chapter-list")?.scrollTo({ top: 0, behavior: "auto" });
 
   const chapterCount = chapters.length;
   document.querySelector("#reader-progress-label").textContent =
@@ -1186,15 +1186,17 @@ function closeReaderRoute() {
   }
 }
 
+function resolveReaderTheme(storedTheme, legacyTheme) {
+  if (["site", "light", "sepia", "dark"].includes(storedTheme)) return storedTheme;
+  if (legacyTheme === "sepia" || legacyTheme === "dark") return legacyTheme;
+  return DEFAULT_READING_SETTINGS.theme;
+}
+
 function readAppearance() {
   const legacy = readStoredObject("biblio-appearance");
   const storedReading = readStoredObject("biblio-reading-settings");
   readingSettings = {
-    theme: ["site", "light", "sepia", "dark"].includes(storedReading.theme || legacy.theme)
-      ? (storedReading.theme || legacy.theme) === "light"
-        ? DEFAULT_READING_SETTINGS.theme
-        : storedReading.theme || legacy.theme
-      : DEFAULT_READING_SETTINGS.theme,
+    theme: resolveReaderTheme(storedReading.theme, legacy.theme),
     font: ["serif", "sans"].includes(storedReading.font) ? storedReading.font : DEFAULT_READING_SETTINGS.font,
     font_size: Math.max(16, Math.min(28, Number(storedReading.font_size ?? legacy.font_size) || 19)),
     line_height: Math.max(1.4, Math.min(2.4, Number(storedReading.line_height ?? legacy.line_height) || 1.8)),
@@ -4307,13 +4309,13 @@ document.querySelector("#previous-chapter").addEventListener("click", () => {
   if (activeReaderChapter === 0) return;
   activeReaderChapter -= 1;
   renderReaderChapter();
-  document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+
 });
 document.querySelector("#next-chapter").addEventListener("click", () => {
   if (!activeReaderBook || activeReaderChapter >= activeReaderBook.chapters.length - 1) return;
   activeReaderChapter += 1;
   renderReaderChapter();
-  document.querySelector("#reader-chapters").scrollIntoView({ behavior: "smooth", block: "start" });
+
 });
 document.querySelector("#reader-add-bookmark").addEventListener("click", async () => {
   if (!activeReaderBook) return;
