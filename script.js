@@ -4421,7 +4421,9 @@ document.querySelector("#details-favorite-button").addEventListener("click", () 
   const id = String(activeDetailsBook.id);
   if (favoriteIds.has(id)) favoriteIds.delete(id);
   else favoriteIds.add(id);
+  libraryMutationVersion += 1;
   persistFavorites();
+  persistLibraryItem(id);
   updateFavoriteButtons();
   renderReadingLibrary();
   renderBookDetails(activeDetailsBook, false);
