@@ -2277,6 +2277,8 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 404)
         status, result = report("book", 999999)
         self.assertEqual(status, 404)
+        status, result = report("book", published["id"] + 0.5)
+        self.assertEqual(status, 400)
         status, result = report("photo", photo["id"])
         self.assertEqual(status, 201, result)
         status, result = report("photo", 999999)
