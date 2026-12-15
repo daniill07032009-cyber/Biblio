@@ -2551,6 +2551,66 @@ class BiblioServerTests(unittest.TestCase):
         for achievement_id in (37, 57, 73, 120):
             self.assertTrue(achievements[achievement_id]["unlocked"])
 
+    def test_mongodb_achievements_derive_persisted_metrics(self):
+        uri = "mongodb://biblio-achievement-derived-metrics-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            user = self.register("mongo-achievement-metrics@example.com")
+            book_ids = []
+            for index in range(5):
+                status, result = self.request("POST", "/api/books", {
+                    "title": f"Mongo книга для метрик {index + 1}",
+                    "author": f"Mongo автор {index + 1}",
+                    "genre": "Фантастика",
+                    "age_rating": "12+",
+                    "status": "published",
+                    "chapters": [{"title": "Глава", "content": "Текст книги."}],
+                })
+                self.assertEqual(status, 201, result)
+                book_ids.append(result["book"]["id"])
+            db = server.get_mongo_database()
+            for book_id in book_ids:
+                db.user_book_library.insert_one({
+                    "user_id": user["id"], "book_id": book_id,
+                    "status": "completed", "chapter": 0,
+                })
+
+            image_data, _ = make_test_photo_data()
+            for category in ("Природа", "Город", "Портрет", "Архитектура", "Улица"):
+                status, result = self.request("POST", "/api/photographers/photos", {
+                    "image_data": image_data, "title": "Mongo фото " + category,
+                    "category": category,
+                })
+                self.assertEqual(status, 201, result)
+
+            tier_three_ids = [
+                item["id"] for item in server.ACHIEVEMENT_CATALOG if item["tier"] == 3
+            ]
+            db.user_achievements.insert_many([
+                {"user_id": user["id"], "achievement_id": achievement_id,
+                 "unlocked_at": server.utc_timestamp()}
+                for achievement_id in tier_three_ids
+            ])
+            status, result = self.request("GET", "/api/achievements")
+            self.assertEqual(status, 200, result)
+            achievements = {item["id"]: item for item in result["achievements"]}
+            for achievement_id, expected in (
+                (37, 5), (57, 5), (73, 5), (120, 30), (147, 30),
+            ):
+                with self.subTest(achievement_id=achievement_id):
+                    self.assertTrue(achievements[achievement_id]["enabled"])
+                    self.assertEqual(achievements[achievement_id]["current"], expected)
+            for achievement_id in (37, 57, 73, 120):
+                self.assertTrue(achievements[achievement_id]["unlocked"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_docker_image_includes_achievement_catalog(self):
         dockerfile = (Path(server.ROOT) / "Dockerfile").read_text(encoding="utf-8")
         self.assertRegex(dockerfile, r"COPY[^\n]*achievements\.json")
