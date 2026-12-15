@@ -1865,7 +1865,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             etag = '"' + hashlib.sha256(body).hexdigest() + '"'
             is_public = book["status"] == "published"
             cache_control = (
-                "public, max-age=604800, stale-while-revalidate=86400"
+                "public, max-age=3600, must-revalidate"
                 if is_public
                 else "private, no-store"
             )
