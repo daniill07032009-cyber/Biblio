@@ -123,7 +123,11 @@ def bunker_public_room(room, user_id):
             "online": int(time.time()) - int(m.get("last_seen", 0)) < 35,
             
         } for m in members],
-        "scenario": room.get("scenario"), "difficulty": room.get("difficulty"),
+        "scenario": room.get("scenario"),
+        "mode": room.get("mode") or (
+            "classic" if (room.get("scenario") or {}).get("id") == "classic" else "apocalypse"
+        ),
+        "difficulty": room.get("difficulty"),
         "round": room.get("round", 0), "capacity": room.get("capacity"),
         "disaster": room.get("disaster"), "revealed_cards": revealed_cards,
         "chat": chat[-60:], "event": room.get("event"),
@@ -389,6 +393,7 @@ def dispatch_bunker_api(handler, db, method, path, api_error, mongodb_enabled):
         title, disaster = BUNKER_SCENARIOS[scenario]
         db.bunker_rooms.update_one({"code": code, "status": "lobby"}, {"$set": {
             "status": "started", "scenario": {"id": scenario, "title": title},
+            "mode": "classic" if scenario == "classic" else "apocalypse",
             "difficulty": {"id": difficulty, "title": BUNKER_DIFFICULTIES[difficulty][0],
                            "negative_card_chance": BUNKER_DIFFICULTIES[difficulty][1]},
             "capacity": max(1, (len(members) + 1) // 2), "disaster": disaster,
