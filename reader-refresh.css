@@ -31,6 +31,8 @@
 }
 .reader-dialog[open] { display: grid; }
 .reader-dialog.reader-dialog--no-bookmarks { grid-template-columns: minmax(0, 1fr); }
+.reader-dialog #reader-title { color: var(--reader-text); }
+.reader-dialog #reader-description { color: var(--reader-muted); }
 .reader-dialog::backdrop { background: #08070dcc; backdrop-filter: blur(7px); }
 .reader-dialog [hidden] { display: none !important; }
 .reader-dialog > .dialog-close {
