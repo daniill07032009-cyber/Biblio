@@ -619,6 +619,55 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(result["game"]["heroes"][0]["xp"], 120)
         self.assertEqual(result["game"]["heroes"][0]["level"], 2)
 
+    def test_dnd_session_defaults_to_100_xp_and_rejects_invalid_amounts(self):
+        owner = self.register("dnd-session-owner@example.com")
+        status, result = self.request("POST", "/api/games", {
+            "name": "Три часа приключений",
+            "catalog_game_slug": "dnd",
+        })
+        self.assertEqual(status, 201)
+        game_id = result["game"]["id"]
+
+        self.request("POST", "/api/logout", {})
+        guest = self.register("dnd-session-player@example.com")
+        status, _ = self.request("POST", f"/api/games/{game_id}/join", {})
+        self.assertEqual(status, 200)
+        status, character = self.request("POST", f"/api/games/{game_id}/characters", {
+            "name": "Элиан",
+            "race": "Эльф",
+        })
+        self.assertEqual(status, 201)
+
+        self.request("POST", "/api/logout", {})
+        status, _ = self.request("POST", "/api/login", {
+            "email": owner["email"],
+            "password": "secure-pass-123",
+        })
+        self.assertEqual(status, 200)
+
+        status, result = self.request("POST", f"/api/games/{game_id}/sessions", {
+            "user_id": guest["id"],
+            "title": "Завершённая трёхчасовая сессия",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(result["session"]["xp_awarded"], 100)
+
+        for invalid_amount in (-1, 5001, "not-a-number"):
+            with self.subTest(xp_awarded=invalid_amount):
+                status, _ = self.request("POST", f"/api/games/{game_id}/sessions", {
+                    "user_id": guest["id"],
+                    "title": "Некорректная награда",
+                    "xp_awarded": invalid_amount,
+                })
+                self.assertEqual(status, 400)
+
+        status, result = self.request("GET", f"/api/games/{game_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["game"]["heroes"][0]["xp"], 100)
+        with server.connect_db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM game_sessions").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM xp_history").fetchone()[0], 1)
+
     def test_game_catalog_ratings_and_live_viewer_presence(self):
         status, result = self.request("GET", "/api/catalog/games")
         self.assertEqual(status, 200)
@@ -909,15 +958,51 @@ class BiblioServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 200)
             self.assertEqual(result["character"]["dexterity"], 17)
+            self.request("POST", "/api/logout", {})
+            nohero = self.register("mongo-nohero@example.com")
+            status, result = self.request(
+                "POST",
+                "/api/games/enter",
+                {"code": join_code, "owner_name": owner["display_name"]},
+            )
+            self.assertEqual(status, 200)
+            self.request("POST", "/api/logout", {})
+            status, result = self.request(
+                "POST",
+                "/api/login",
+                {"email": owner["email"], "password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 200)
+
+            mongo_db = server.connect_db()
+            sessions_before = mongo_db.game_sessions.count_documents({"game_id": game_id})
+            status, _ = self.request(
+                "POST",
+                f"/api/games/{game_id}/sessions",
+                {"user_id": nohero["id"], "title": "Без персонажа", "xp_awarded": 100},
+            )
+            self.assertEqual(status, 404)
+            self.assertEqual(
+                mongo_db.game_sessions.count_documents({"game_id": game_id}),
+                sessions_before,
+            )
+
             status, result = self.request(
                 "POST",
                 f"/api/games/{game_id}/sessions",
                 {"user_id": guest["id"], "title": "Бой", "xp_awarded": 120},
             )
             self.assertEqual(status, 201)
+            status, result = self.request(
+                "POST",
+                f"/api/games/{game_id}/sessions",
+                {"user_id": guest["id"], "title": "Трёхчасовая сессия"},
+            )
+            self.assertEqual(status, 201)
+            self.assertEqual(result["session"]["xp_awarded"], 100)
             status, result = self.request("GET", f"/api/games/{game_id}")
             self.assertEqual(status, 200)
-            self.assertEqual(result["game"]["heroes"][0]["xp"], 120)
+            self.assertEqual(result["game"]["heroes"][0]["xp"], 220)
             self.assertEqual(result["game"]["heroes"][0]["level"], 2)
         finally:
             server.MONGODB_URI = original_uri
