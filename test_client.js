@@ -169,9 +169,9 @@ assert.match(dndSessionForm[0], /завершённую сессию на 3 ча
 
 const librarySyncMatch = source.match(/async function persistMissingLibraryItems\(localIds, remoteIds, batchSize = 4\) \{[\s\S]*?\n\}/);
 assert.ok(librarySyncMatch, "library migration sync helper must exist");
-const libraryLoaderMatch = source.match(/async function loadLibraryFromServer\(\) \{[\s\S]*?\n\}/);
+const libraryLoaderMatch = source.match(/async function loadLibraryFromServer\(syncMissingItems = true\) \{[\s\S]*?\n\}/);
 assert.ok(libraryLoaderMatch, "server library loader must exist");
-assert.match(libraryLoaderMatch[0], /persistMissingLibraryItems\(localIds, remoteIds\)/);
+assert.match(libraryLoaderMatch[0], /if \(syncMissingItems\) await persistMissingLibraryItems\(localIds, remoteIds\)/);
 assert.match(libraryLoaderMatch[0], /shouldLoadReadingInsights\(location\.pathname\)/);
 
 const syncedLibraryKeys = [];
@@ -248,3 +248,52 @@ assert.match(source, /person\.is_following \? "Отписаться" : "Подп
 assert.match(source, /reportUserResults\.hidden=false/);
 assert.match(source, /reportUserSearch\?\.setAttribute\("aria-expanded","true"\)/);
 assert.match(source, /button\.setAttribute\("aria-pressed", String\(person\.is_following\)\)/);
+
+
+const libraryPageLoaderMatch = source.match(/function loadUserLibraryForPage\(pagePath\) \{[\s\S]*?\n\}/);
+assert.ok(libraryPageLoaderMatch, "page-aware library loading helper must exist");
+let releaseLibrarySync;
+const pendingLibrarySync = new Promise((resolve) => {
+  releaseLibrarySync = resolve;
+});
+const libraryPageLoader = vm.runInNewContext(
+  libraryPageLoaderMatch[0] + String.fromCharCode(10) + "loadUserLibraryForPage",
+  {
+    Promise,
+    loadLibraryFromServer: () => pendingLibrarySync,
+    console: { warn() {} },
+  },
+);
+(async () => {
+  await libraryPageLoader("/catalog");
+  let libraryPageFinished = false;
+  const libraryPageTask = libraryPageLoader("/library").then(() => {
+    libraryPageFinished = true;
+  });
+  await Promise.resolve();
+  assert.equal(libraryPageFinished, false, "the personal library page must wait for server sync");
+  releaseLibrarySync();
+  await libraryPageTask;
+  assert.equal(libraryPageFinished, true);
+  process.stdout.write("Public-page background library sync tests passed.\\n");
+})().catch((error) => {
+  process.stderr.write(String(error.stack || error) + "\\n");
+  process.exitCode = 1;
+});
+
+assert.match(source, /let libraryMutationVersion = 0;/);
+const persistLibraryItemMatch = source.match(/async function persistLibraryItem\(bookId\) \{[\s\S]*?\n\}/);
+assert.ok(persistLibraryItemMatch, "library item persistence must exist");
+assert.match(persistLibraryItemMatch[0], /libraryMutationVersion \+= 1/);
+const librarySyncFunctionMatch = source.match(/async function loadLibraryFromServer\(syncMissingItems = true\) \{[\s\S]*?\n\}/);
+assert.ok(librarySyncFunctionMatch, "library synchronization must support background read-only mode");
+assert.match(librarySyncFunctionMatch[0], /const mutationVersionAtStart = libraryMutationVersion/);
+assert.match(librarySyncFunctionMatch[0], /const hasConcurrentMutations = libraryMutationVersion !== mutationVersionAtStart/);
+assert.match(librarySyncFunctionMatch[0], /if \(hasConcurrentMutations\) continue/);
+assert.match(librarySyncFunctionMatch[0], /if \(syncMissingItems\) await persistMissingLibraryItems/);
+assert.match(libraryPageLoaderMatch[0], /loadLibraryFromServer\(pagePath === "\/library"\)/);
+
+const detailFavoriteHandlerMatch = source.match(/document\.querySelector\("#details-favorite-button"\)\.addEventListener\("click", \(\) => \{[\s\S]*?\n\}\);/);
+assert.ok(detailFavoriteHandlerMatch, "book details favorite handler must exist");
+assert.match(detailFavoriteHandlerMatch[0], /libraryMutationVersion \+= 1/);
+assert.match(detailFavoriteHandlerMatch[0], /persistLibraryItem\(id\)/);

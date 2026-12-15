@@ -326,6 +326,7 @@ let searchableTextById = new Map();
 const bookDetailRequests = new Map();
 let activeDetailsBook = null;
 let favoriteIds = new Set(readStoredArray("biblio-favorites"));
+let libraryMutationVersion = 0;
 let readingLibraryState = readReadingLibraryState();
 let searchHistory = readStoredArray("biblio-search-history");
 let currentUser = null;
@@ -739,6 +740,7 @@ function persistFavorites() {
 
 async function persistLibraryItem(bookId) {
   if (!currentUser) return;
+  libraryMutationVersion += 1;
   const key = String(bookId);
   const state = readingLibraryState[key];
   const payload = {
@@ -805,7 +807,16 @@ async function refreshReadingInsights() {
   }
 }
 
-async function loadLibraryFromServer() {
+function loadUserLibraryForPage(pagePath) {
+  const task = loadLibraryFromServer(pagePath === "/library");
+  if (pagePath === "/library") return task;
+  task.catch((error) => {
+    console.warn("Не удалось синхронизировать личную библиотеку в фоне:", error);
+  });
+  return Promise.resolve();
+}
+
+async function loadLibraryFromServer(syncMissingItems = true) {
   if (!currentUser) return;
   const ownerKey = "biblio-library-owner-id";
   const previousOwner = localStorage.getItem(ownerKey);
@@ -816,11 +827,14 @@ async function loadLibraryFromServer() {
     persistReadingLibraryState({});
   }
   localStorage.setItem(ownerKey, String(currentUser.id));
+  const mutationVersionAtStart = libraryMutationVersion;
   const result = await api("/api/library");
+  const hasConcurrentMutations = libraryMutationVersion !== mutationVersionAtStart;
   const remoteIds = new Set();
   for (const item of result.items || []) {
     const key = String(item.book_id);
     remoteIds.add(key);
+    if (hasConcurrentMutations) continue;
     if (item.status === "reading" || item.status === "completed") {
       readingLibraryState[key] = {
         chapter: Number.isInteger(item.chapter) && item.chapter >= 0 ? item.chapter : 0,
@@ -843,7 +857,7 @@ async function loadLibraryFromServer() {
   });
   persistReadingLibraryState(progress);
   persistFavorites();
-  await persistMissingLibraryItems(localIds, remoteIds);
+  if (syncMissingItems) await persistMissingLibraryItems(localIds, remoteIds);
   updateFavoriteButtons();
   renderReadingLibrary();
   filterBooks();
@@ -957,7 +971,9 @@ function renderReadingLibrary() {
         removeButton.type = "button";
         removeButton.addEventListener("click", () => {
           favoriteIds.delete(bookId);
+          libraryMutationVersion += 1;
           persistFavorites();
+          persistLibraryItem(bookId);
           updateFavoriteButtons();
           renderReadingLibrary();
           showToast("Книга удалена из избранного");
@@ -4405,7 +4421,9 @@ document.querySelector("#details-favorite-button").addEventListener("click", () 
   const id = String(activeDetailsBook.id);
   if (favoriteIds.has(id)) favoriteIds.delete(id);
   else favoriteIds.add(id);
+  libraryMutationVersion += 1;
   persistFavorites();
+  persistLibraryItem(id);
   updateFavoriteButtons();
   renderReadingLibrary();
   renderBookDetails(activeDetailsBook, false);
@@ -5655,7 +5673,7 @@ async function initialize() {
       else openDialog("auth-dialog");
     }
     if (currentUser && pageNeedsBooks) {
-      await loadLibraryFromServer();
+      await loadUserLibraryForPage(pagePath);
     }
     if (pagePath === "/achievements") await loadAchievements();
     if (pagePath === "/games") await refreshGameCatalog();
