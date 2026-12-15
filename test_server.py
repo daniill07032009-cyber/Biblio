@@ -1617,7 +1617,7 @@ class BiblioServerTests(unittest.TestCase):
 
             status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
             self.assertEqual(status, 200)
-            self.assertEqual(result["photos"][0]["title"], "Город просыпается")
+            self.assertEqual(result["photos"][0]["title"], "Город просыпается — обновлено")
 
             request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image")
             with self.client.open(request) as response:
