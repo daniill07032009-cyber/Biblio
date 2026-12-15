@@ -2649,7 +2649,7 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200, login)
         status, notifications = self.request("GET", "/api/notifications")
         self.assertEqual(status, 200)
-        self.assertTrue(any(item["type"] == "club_message" for item in notifications["items"]))
+        self.assertTrue(any(item["type"] == "club_message" for item in notifications["notifications"]))
 
         status, result = self.request("GET", "/api/achievements")
         self.assertEqual(status, 200)
@@ -2698,7 +2698,7 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200, login)
             status, notifications = self.request("GET", "/api/notifications")
             self.assertEqual(status, 200)
-            self.assertTrue(any(item["type"] == "club_message" for item in notifications["items"]))
+            self.assertTrue(any(item["type"] == "club_message" for item in notifications["notifications"]))
             status, result = self.request("GET", "/api/achievements")
             self.assertEqual(status, 200, result)
             achievements = {item["id"]: item for item in result["achievements"]}
