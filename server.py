@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from PIL import Image, UnidentifiedImageError
-from photographers_api import dispatch_photographers_api
+from photographers_api import dispatch_photographers_api, make_photo_thumbnail
 from dnd_solo import DND_SOLO_SCENARIOS, dnd_solo_initial_state, dnd_solo_transition
 from chess_online_api import dispatch_chess_api
 from bunker_online_api import dispatch_bunker_api
@@ -315,6 +315,7 @@ def initialize_db():
                 genre TEXT NOT NULL,
                 age_rating TEXT NOT NULL,
                 description TEXT NOT NULL DEFAULT '',
+                cover_data TEXT NOT NULL DEFAULT '',
                 language TEXT NOT NULL DEFAULT 'Русский',
                 tags TEXT NOT NULL DEFAULT '[]',
                 page_count INTEGER NOT NULL DEFAULT 0,
@@ -609,6 +610,7 @@ def initialize_db():
             ("language", "TEXT NOT NULL DEFAULT 'Русский'"),
             ("tags", "TEXT NOT NULL DEFAULT '[]'"),
             ("page_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("cover_data", "TEXT NOT NULL DEFAULT ''"),
         ):
             if name not in columns:
                 db.execute(f"ALTER TABLE books ADD COLUMN {name} {declaration}")
@@ -1268,6 +1270,8 @@ def book_record(db, row, include_chapters=False):
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+    if "cover_data" in row.keys() and row["cover_data"]:
+        result["cover_url"] = f"/api/books/{row['id']}/cover"
     if include_chapters:
         chapters = db.execute(
             "SELECT id, position, title, content FROM chapters WHERE book_id = ? ORDER BY position",
@@ -1321,6 +1325,8 @@ def mongo_book_record(
         "created_at": book["created_at"],
         "updated_at": book["updated_at"],
     }
+    if book.get("cover_data"):
+        result["cover_url"] = f"/api/books/{book['id']}/cover"
     if include_chapters:
         result["chapters"] = [
             {key: chapter[key] for key in ("id", "position", "title", "content")}
@@ -2018,6 +2024,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "status": book["status"],
             "updated_at": now,
         }
+        if "cover_data" in book:
+            document["cover_data"] = book["cover_data"]
         if book_id is not None:
             document["id"] = book_id
             document["created_at"] = now
@@ -5441,6 +5449,29 @@ class BiblioHandler(BaseHTTPRequestHandler):
         status = data.get("status")
         if status not in ("draft", "published"):
             raise APIError(HTTPStatus.BAD_REQUEST, "Выбери черновик или публикацию.")
+        cover_data = data.get("cover_data")
+        if cover_data is not None and cover_data != "":
+            if (
+                not isinstance(cover_data, str)
+                or len(cover_data) > 560000
+                or not re.fullmatch(
+                    r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}",
+                    cover_data,
+                )
+            ):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Обложка должна быть изображением JPG, PNG или WebP до 400 КБ.")
+            try:
+                raw_cover = base64.b64decode(cover_data.split(",", 1)[1], validate=True)
+            except (ValueError, TypeError):
+                raise APIError(HTTPStatus.BAD_REQUEST, "Файл обложки повреждён.")
+            if not raw_cover or len(raw_cover) > 410000:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Размер обложки не должен превышать 400 КБ.")
+            declared_mime = cover_data.split(";", 1)[0][5:]
+            cover_data = make_photo_thumbnail(raw_cover, declared_mime)
+            if not cover_data:
+                raise APIError(HTTPStatus.BAD_REQUEST, "Файл обложки не является корректным изображением или имеет слишком большое разрешение.")
+        elif cover_data is not None:
+            cover_data = ""
         chapters = data.get("chapters", [])
         if not isinstance(chapters, list) or len(chapters) > 100:
             raise APIError(HTTPStatus.BAD_REQUEST, "В книге может быть не более 100 глав.")
@@ -5474,7 +5505,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                     "Заполни или удали пустые главы перед публикацией.",
                 )
-        return {
+        result = {
             "title": title,
             "author": author,
             "genre": genre,
@@ -5485,6 +5516,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             "status": status,
             "chapters": valid_chapters,
         }
+        if cover_data is not None:
+            result["cover_data"] = cover_data
+        return result
 
     @staticmethod
     def save_chapters(db, book_id, chapters):
