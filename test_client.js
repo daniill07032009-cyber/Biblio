@@ -236,7 +236,7 @@ assert.match(source, /async function loadPhotographerUploadWorkspace\(\)[\s\S]*?
 
 
 assert.match(indexSource, /id="report-user-search"/);
-assert.match(indexSource, /id="report-user-results" role="listbox"/);
+assert.match(indexSource, /id="report-user-results"[^>]*role="listbox"/);
 assert.match(source, /function openTargetReport\(targetType, targetId, label, targetUser = null\)/);
 assert.match(source, /selectReportUser\(targetUser \|\|/);
 assert.match(source, /api\("\/api\/users\?limit=30&q="/);
