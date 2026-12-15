@@ -2168,25 +2168,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             same_genre_books=max((int(x.get("count",0)) for x in genre_rows if x.get("_id")),default=0)
             completed_authors={str(x.get("author","")).strip().casefold() for x in db.books.find({"id":{"$in":completed_ids}},{"_id":0,"author":1})}
             authors_read=len({x for x in completed_authors if x})
-            review_summary=next(iter(db.book_reviews.aggregate([
-             {"$match":{"user_id":uid}},
-             {"$project":{"content_length":{"$strLenCP":{"$convert":{"input":"$content","to":"string","onError":"","onNull":""}}}}},
-             {"$group":{"_id":None,"reviews":{"$sum":1},
-              "long_reviews":{"$sum":{"$cond":[{"$gte":["$content_length",500]},1,0]}}}}
-            ])),{})
+            review_rows=list(db.book_reviews.find({"user_id":uid},{"_id":0,"content":1}))
+            review_summary={"reviews":len(review_rows),"long_reviews":sum(len(str(x.get("content","")))>=500 for x in review_rows)}
             photos=list(db.photographer_photos.find({"user_id":uid,"status":"published"},{"_id":0,"id":1,"category":1}))
             activity_dates=[x.get("activity_date") for x in db.user_activity_days.find({"user_id":uid},{"activity_date":1})]
             active_days=len(activity_dates); active_streak=calculate_active_day_streak(activity_dates)
             account_days=calculate_account_age_days(user.get("created_at",""))
             photo_ids=[x["id"] for x in photos]
-            chess_summary=next(iter(db.chess_rooms.aggregate([
-             {"$match":{"status":{"$in":["active","finished"]},"$or":[{"white_id":uid},{"black_id":uid}]}},
-             {"$group":{"_id":None,"chess_games":{"$sum":1},
-              "chess_games_finished":{"$sum":{"$cond":[{"$eq":["$status","finished"]},1,0]}},
-              "chess_wins":{"$sum":{"$cond":[{"$and":[{"$eq":["$status","finished"]},
-               {"$or":[{"$and":[{"$eq":["$white_id",uid]},{"$regexMatch":{"input":{"$toLower":{"$ifNull":["$result",""]}},"regex":"белые"}}]},
-                        {"$and":[{"$eq":["$black_id",uid]},{"$regexMatch":{"input":{"$toLower":{"$ifNull":["$result",""]}},"regex":"чёрные"}}]}]}]},1,0]}}}}
-            ])),{})
+            chess_rows=list(db.chess_rooms.find({"status":{"$in":["active","finished"]},"$or":[{"white_id":uid},{"black_id":uid}]},{"_id":0,"white_id":1,"black_id":1,"status":1,"result":1}))
+            finished_chess=[x for x in chess_rows if x.get("status")=="finished"]
+            chess_wins=sum(1 for x in finished_chess if (("белые" in str(x.get("result","")).casefold() and x.get("white_id")==uid) or ("чёрные" in str(x.get("result","")).casefold() and x.get("black_id")==uid)))
+            chess_summary={"chess_games":len(chess_rows),"chess_games_finished":len(finished_chess),"chess_wins":chess_wins}
             bunker_games=db.bunker_rooms.count_documents({"members.user_id":uid}); bunker_finished=db.bunker_rooms.count_documents({"members.user_id":uid,"status":"finished"}); bunker_wins=db.bunker_rooms.count_documents({"survivors.user_id":uid,"status":"finished"})
             dnd_sessions=db.game_sessions.count_documents({"user_id":uid}); dnd_characters=db.game_characters.count_documents({"user_id":uid}); unlocked_docs=list(db.user_achievements.find({"user_id":uid}))
             dnd_levels=[achievement_int(x.get("level"),1) for x in db.game_characters.find({"user_id":uid},{"_id":0,"level":1})]
