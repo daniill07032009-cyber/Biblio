@@ -3434,6 +3434,105 @@ function isCurrentCommunityPeopleRequest(requestId, latestRequestId, search, lat
   return requestId === latestRequestId && search === latestSearch;
 }
 
+let selectedClubTopicId = null;
+let clubTopicsCache = [];
+
+function renderClubTopics() {
+  const list = document.querySelector("#club-topic-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!currentUser) {
+    const empty = createElement("div", "community-feed-empty");
+    empty.append(createElement("p", "", "Войди в аккаунт, чтобы читать обсуждения и участвовать в книжном клубе."));
+    const login = createElement("button", "button button--primary", "Войти в Biblio");
+    login.type = "button";
+    login.addEventListener("click", () => openDialog("auth-dialog", login));
+    empty.append(login);
+    list.append(empty);
+    return;
+  }
+  if (!clubTopicsCache.length) {
+    list.append(createElement("p", "community-empty", "Пока нет обсуждений. Создай первую тему!"));
+    return;
+  }
+  clubTopicsCache.forEach((topic) => {
+    const card = createElement("button", "club-topic-card");
+    card.type = "button";
+    card.dataset.topicId = String(topic.id);
+    const top = createElement("div", "club-topic-card__top");
+    top.append(createElement("span", "club-topic-card__category", topic.category || "Общее"));
+    top.append(createElement("span", "club-topic-card__count", String(topic.message_count || 0) + " ответов"));
+    card.append(top);
+    card.append(createElement("strong", "club-topic-card__title", topic.title));
+    card.append(createElement("p", "club-topic-card__excerpt", topic.body));
+    const meta = createElement("div", "club-topic-card__meta");
+    meta.append(createElement("span", "", topic.author?.display_name || "Участник"));
+    meta.append(createElement("time", "", new Date(topic.updated_at || topic.created_at).toLocaleDateString("ru-RU")));
+    card.append(meta);
+    card.addEventListener("click", () => openClubTopic(topic.id));
+    list.append(card);
+  });
+}
+
+async function loadClubTopics() {
+  const form = document.querySelector("#club-topic-form");
+  if (!currentUser) {
+    if (form) form.hidden = true;
+    clubTopicsCache = [];
+    document.querySelector("#club-topic-count").textContent = "";
+    renderClubTopics();
+    return;
+  }
+  if (form) form.hidden = false;
+  const result = await api("/api/club/topics?limit=50");
+  clubTopicsCache = result.topics || [];
+  document.querySelector("#club-topic-count").textContent = "Тем: " + (result.total || 0);
+  renderClubTopics();
+}
+
+async function openClubTopic(topicId) {
+  const result = await api("/api/club/topics/" + encodeURIComponent(topicId) + "/messages");
+  selectedClubTopicId = Number(topicId);
+  const panel = document.querySelector("#club-discussion-panel");
+  const detail = document.querySelector("#club-topic-detail");
+  const messages = document.querySelector("#club-message-list");
+  if (!panel || !detail || !messages) return;
+  panel.hidden = false;
+  detail.replaceChildren(
+    createElement("span", "club-topic-card__category", result.topic.category || "Общее"),
+    createElement("h2", "", result.topic.title),
+    createElement("p", "", result.topic.body),
+  );
+  messages.replaceChildren();
+  if (!(result.messages || []).length) {
+    messages.append(createElement("p", "community-empty", "Пока нет ответов. Начни обсуждение!"));
+  } else {
+    result.messages.forEach((message) => {
+      const card = createElement("article", "club-message-card");
+      const meta = createElement("div", "club-message-card__meta");
+      meta.append(
+        createElement("strong", "", message.author?.display_name || "Участник"),
+        createElement("time", "", new Date(message.created_at).toLocaleString("ru-RU")),
+      );
+      card.append(meta, createElement("p", "", message.body));
+      messages.append(card);
+    });
+  }
+  document.querySelector("#club-message-form").hidden = !currentUser;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function loadClubPage() {
+  const panel = document.querySelector("#club-discussion-panel");
+  if (panel) panel.hidden = true;
+  selectedClubTopicId = null;
+  try {
+    await loadClubTopics();
+  } catch (error) {
+    document.querySelector("#club-topic-list")?.replaceChildren(createElement("p", "community-empty", error.message || "Не удалось загрузить обсуждения."));
+  }
+}
+
 async function renderCommunityPeople(search = "", append = false) {
   const list = document.querySelector("#community-people");
   const empty = document.querySelector("#community-empty");
@@ -4173,7 +4272,7 @@ function applyPageLayout() {
     photographers: ["#photographers-page"],
     "photographers-create": ["#photographers-create-page"],
     admin: ["#admin-page"],
-    club: ["#club", ".newsletter"],
+    club: ["#club-page", ".newsletter"],
     games: ["#games-page"],
     achievements: ["#achievements-page"],
     library: ["#reading-library", "#my-library", "#library-login-page"],
@@ -5754,6 +5853,7 @@ async function initialize() {
     if (currentUser && pageNeedsBooks) {
       await loadUserLibraryForPage(pagePath);
     }
+    if (pagePath === "/club") await loadClubPage();
     if (pagePath === "/achievements") await loadAchievements();
     if (pagePath === "/games") await refreshGameCatalog();
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
@@ -5944,6 +6044,60 @@ document.querySelector("#report-form")?.addEventListener("submit",async event=>{
 });
 
 initialize();
+
+const clubTopicForm = document.querySelector("#club-topic-form");
+clubTopicForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = clubTopicForm.querySelector('button[type="submit"]');
+  const message = document.querySelector("#club-topic-message");
+  submit.disabled = true;
+  message.textContent = "";
+  try {
+    const payload = {
+      title: clubTopicForm.querySelector('[name="title"]').value,
+      body: clubTopicForm.querySelector('[name="body"]').value,
+      category: clubTopicForm.querySelector('[name="category"]').value,
+    };
+    const result = await api("/api/club/topics", { method: "POST", body: JSON.stringify(payload) });
+    clubTopicForm.reset();
+    await loadClubTopics();
+    await openClubTopic(result.topic.id);
+    message.textContent = "Тема создана.";
+  } catch (error) {
+    message.textContent = error.message || "Не удалось создать тему.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+const clubMessageForm = document.querySelector("#club-message-form");
+clubMessageForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!selectedClubTopicId) return;
+  const submit = clubMessageForm.querySelector('button[type="submit"]');
+  const status = document.querySelector("#club-message-status");
+  submit.disabled = true;
+  status.textContent = "";
+  try {
+    const body = clubMessageForm.querySelector('[name="body"]').value;
+    await api("/api/club/topics/" + selectedClubTopicId + "/messages", {
+      method: "POST", body: JSON.stringify({ body }),
+    });
+    clubMessageForm.reset();
+    await Promise.all([loadClubTopics(), openClubTopic(selectedClubTopicId)]);
+    status.textContent = "Ответ опубликован.";
+    if (location.pathname === "/community") await renderCommunityNotifications();
+  } catch (error) {
+    status.textContent = error.message || "Не удалось отправить ответ.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("#club-back-to-topics")?.addEventListener("click", () => {
+  document.querySelector("#club-discussion-panel").hidden = true;
+  selectedClubTopicId = null;
+});
 
 const communitySearch = document.querySelector("#community-search");
 if (communitySearch) {
