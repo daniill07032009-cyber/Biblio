@@ -1312,7 +1312,7 @@ class BiblioServerTests(unittest.TestCase):
 
         status, feed = self.request("GET", "/api/photographers/feed")
         self.assertEqual(status, 200)
-        self.assertTrue(feed["photos"][0]["thumbnail_url"].endswith("?size=thumb"))
+        self.assertIn("?size=thumb&v=", feed["photos"][0]["thumbnail_url"])
 
         request = Request(self.base_url + f"/api/photographers/photos/{photo_id}/image?size=thumb")
         with self.client.open(request) as response:
@@ -1415,7 +1415,7 @@ class BiblioServerTests(unittest.TestCase):
         photo_id = result["photo"]["id"]
         self.assertEqual(result["photo"]["album_id"], album_id)
         self.assertNotIn("image_data", result["photo"])
-        self.assertTrue(result["photo"]["image_url"].endswith(f"/{photo_id}/image"))
+        self.assertIn(f"/{photo_id}/image?v=", result["photo"]["image_url"])
 
         status, result = self.request("GET", f"/api/photographers/{photographer['id']}")
         self.assertEqual(status, 200)
@@ -1502,6 +1502,8 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(updated["photo"]["description"], "Новое описание")
         self.assertEqual(updated["photo"]["category"], "Пейзаж")
         self.assertEqual(updated["photo"]["tags"], ["горы", "закат"])
+        self.assertIn("?v=", updated["photo"]["image_url"])
+        self.assertIn("?size=thumb&v=", updated["photo"]["thumbnail_url"])
         self.assertNotIn("image_data", updated["photo"])
 
         status, profile = self.request("GET", f"/api/photographers/{owner['id']}")
