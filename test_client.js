@@ -95,3 +95,22 @@ const readerCss = fs.readFileSync("reader-refresh.css", "utf8");
 assert.equal((readerCss.match(/^\.reader-dialog\s*\{/gm) || []).length, 1, "reader base layout must have one canonical rule");
 assert.match(readerCss, /grid-template-columns: minmax\(0, 1fr\) 272px/);
 assert.match(readerCss, /@media \(max-width: 560px\)/);
+
+const communityRequestMatch = source.match(/function isCurrentCommunityPeopleRequest\(requestId, latestRequestId, search, latestSearch\) \{[\s\S]*?\n\}/);
+assert.ok(communityRequestMatch, "community search race guard must exist");
+const isCurrentCommunityPeopleRequest = vm.runInNewContext(
+  communityRequestMatch[0] + String.fromCharCode(10) + "isCurrentCommunityPeopleRequest",
+);
+assert.equal(isCurrentCommunityPeopleRequest(4, 4, "anna", "anna"), true);
+assert.equal(isCurrentCommunityPeopleRequest(3, 4, "anna", "anna"), false);
+assert.equal(isCurrentCommunityPeopleRequest(4, 4, "anna", "anna "), false);
+
+const communityPeopleFunction = source.match(/async function renderCommunityPeople\(search = "", append = false\) \{[\s\S]*?\n\}\n\nasync function renderCommunityFeed/);
+assert.ok(communityPeopleFunction, "community people renderer must support paginated results");
+assert.match(communityPeopleFunction[0], /limit=36&offset=\$\{offset\}/);
+assert.match(communityPeopleFunction[0], /communityPeopleOffset = offset \+ people\.length/);
+assert.match(communityPeopleFunction[0], /community-load-more/);
+
+const publicProfileFunction = source.match(/async function renderPublicProfile\(\) \{[\s\S]*?\n\}/);
+assert.ok(publicProfileFunction, "public profile renderer must exist");
+assert.match(publicProfileFunction[0], /Promise\.all\(\[/, "profile and photographer data should load concurrently");
