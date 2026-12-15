@@ -4661,7 +4661,7 @@ authForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
-    if (location.pathname === "/photographers/create") await refreshPhotographers();
+    if (location.pathname === "/photographers/create") await loadPhotographerUploadWorkspace();
     showToast(`Рады видеть тебя, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
@@ -4688,7 +4688,7 @@ emailVerificationForm.addEventListener("submit", async (event) => {
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     await refreshMyBooks();
     await refreshPublishedBooks();
-    if (location.pathname === "/photographers/create") await refreshPhotographers();
+    if (location.pathname === "/photographers/create") await loadPhotographerUploadWorkspace();
     showToast(`Почта подтверждена! Добро пожаловать, ${currentUser.display_name}!`);
   } catch (error) {
     showToast(error.message);
@@ -5251,6 +5251,18 @@ async function showPhotographerComments(card, photoId) {
   await load();
 }
 
+async function loadPhotographerUploadWorkspace() {
+  if (!currentUser) return;
+  const mine = await api("/api/photographers/me");
+  const form = document.querySelector("#photographers-profile-form");
+  if (form) {
+    ["bio", "specialty", "location", "website"].forEach((key) => {
+      form.elements[key].value = (mine.profile && mine.profile[key]) || "";
+    });
+  }
+  await renderPhotographerAlbums();
+}
+
 async function renderPhotographerAlbums() {
   const target = document.querySelector("#photographers-albums");
   if (!target || !currentUser) return;
@@ -5638,16 +5650,8 @@ async function initialize() {
       if (profileHash) await openPhotographer(Number(profileHash[1]));
     }
     if (pagePath === "/photographers/create") {
-      if (currentUser) {
-        const mine = await api("/api/photographers/me");
-        const form = document.querySelector("#photographers-profile-form");
-        ["bio", "specialty", "location", "website"].forEach((key) => {
-          form.elements[key].value = (mine.profile && mine.profile[key]) || "";
-        });
-        await renderPhotographerAlbums();
-      } else {
-        openDialog("auth-dialog");
-      }
+      if (currentUser) await loadPhotographerUploadWorkspace();
+      else openDialog("auth-dialog");
     }
     if (currentUser && pageNeedsBooks) {
       await loadLibraryFromServer();
