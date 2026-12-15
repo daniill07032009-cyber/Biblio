@@ -1,5 +1,7 @@
+import base64
 import http.cookiejar
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -16,6 +18,7 @@ import mongomock
 
 class BiblioServerTests(unittest.TestCase):
     def setUp(self):
+        server._RATE_LIMITS.clear()
         self.temp_dir = tempfile.TemporaryDirectory()
         server.DATABASE_PATH = Path(self.temp_dir.name) / "test.sqlite3"
         server.initialize_db()
@@ -473,7 +476,7 @@ class BiblioServerTests(unittest.TestCase):
                 "name": "Кампания «Закат»",
                 "description": "Мрачная экспедиция по заброшенному городу.",
                 "access": "private",
-                "join_code": "RAID-42",
+                "join_code": "RAID-2026",
                 "catalog_game_slug": "dnd",
             },
         )
@@ -823,7 +826,7 @@ class BiblioServerTests(unittest.TestCase):
                 {
                     "name": "Mongo room",
                     "access": "private",
-                    "join_code": "MONGO-1",
+                    "join_code": "MONGO-2026",
                     "catalog_game_slug": "dnd",
                 },
             )
@@ -952,36 +955,34 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.DATABASE_PATH = original_path
 
-    def test_changing_email_requires_password_and_updates_profile(self):
-        self.register()
-        status, _ = self.request(
-            "PATCH",
-            "/api/account",
-            {
-                "display_name": "Новое имя",
-                "email": "new@example.com",
-                "current_password": "",
-            },
-        )
-        self.assertEqual(status, 401)
+    def test_changing_email_cannot_bypass_new_address_verification(self):
+        user = self.register()
+        for password in ("", "secure-pass-123"):
+            status, _ = self.request(
+                "PATCH",
+                "/api/account",
+                {
+                    "display_name": "Новое имя",
+                    "email": "new@example.com",
+                    "current_password": password,
+                },
+            )
+            self.assertEqual(status, 409)
         status, result = self.request(
             "PATCH",
             "/api/account",
             {
                 "display_name": "Новое имя",
-                "email": "new@example.com",
-                "current_password": "secure-pass-123",
+                "email": user["email"],
+                "current_password": "",
             },
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["display_name"], "Новое имя")
-        self.assertEqual(result["user"]["email"], "new@example.com")
-        status, result = self.request("GET", "/api/me")
-        self.assertEqual(status, 200)
-        self.assertEqual(result["user"]["email"], "new@example.com")
+        self.assertEqual(result["user"]["email"], user["email"])
 
     def test_profile_bio_and_avatar_round_trip(self):
-        self.register()
+        user = self.register()
         avatar = "data:image/webp;base64,aGVsbG8="
         status, result = self.request(
             "PATCH",
@@ -995,12 +996,12 @@ class BiblioServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
 
         status, result = self.request("GET", "/api/me")
         self.assertEqual(status, 200)
         self.assertEqual(result["user"]["bio"], "Люблю книги и фотографию.")
-        self.assertEqual(result["user"]["avatar_url"], avatar)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
 
         status, result = self.request(
             "PATCH",
@@ -1633,10 +1634,12 @@ class BiblioServerTests(unittest.TestCase):
     def test_registration_requires_six_digit_email_verification(self):
         original_script_url = server.GMAIL_SCRIPT_URL
         original_script_secret = server.GMAIL_SCRIPT_SECRET
+        original_email_code_secret = os.environ.get("EMAIL_CODE_SECRET")
         original_sender = server.send_verification_email
         sent = {}
         server.GMAIL_SCRIPT_URL = "https://script.google.com/macros/s/test/exec"
         server.GMAIL_SCRIPT_SECRET = "test-shared-secret"
+        os.environ["EMAIL_CODE_SECRET"] = "registration-test-secret-" + ("x" * 40)
         server.send_verification_email = lambda email, name, code: sent.update(
             {"email": email, "name": name, "code": code}
         )
@@ -1681,6 +1684,10 @@ class BiblioServerTests(unittest.TestCase):
         finally:
             server.GMAIL_SCRIPT_URL = original_script_url
             server.GMAIL_SCRIPT_SECRET = original_script_secret
+            if original_email_code_secret is None:
+                os.environ.pop("EMAIL_CODE_SECRET", None)
+            else:
+                os.environ["EMAIL_CODE_SECRET"] = original_email_code_secret
             server.send_verification_email = original_sender
 
     def test_mongodb_registration_requires_six_digit_email_verification(self):
@@ -1689,8 +1696,10 @@ class BiblioServerTests(unittest.TestCase):
         original_uri = server.MONGODB_URI
         original_script_url = server.GMAIL_SCRIPT_URL
         original_script_secret = server.GMAIL_SCRIPT_SECRET
+        original_email_code_secret = os.environ.get("EMAIL_CODE_SECRET")
         original_sender = server.send_verification_email
         sent = {}
+        os.environ["EMAIL_CODE_SECRET"] = "mongo-registration-test-secret-" + ("x" * 40)
         server.MONGODB_URI = uri
         server._MONGO_CLIENTS[uri] = client
         server.GMAIL_SCRIPT_URL = "https://script.google.com/macros/s/test/exec"
@@ -1729,6 +1738,10 @@ class BiblioServerTests(unittest.TestCase):
             server.MONGODB_URI = original_uri
             server.GMAIL_SCRIPT_URL = original_script_url
             server.GMAIL_SCRIPT_SECRET = original_script_secret
+            if original_email_code_secret is None:
+                os.environ.pop("EMAIL_CODE_SECRET", None)
+            else:
+                os.environ["EMAIL_CODE_SECRET"] = original_email_code_secret
             server.send_verification_email = original_sender
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
@@ -1880,6 +1893,249 @@ class BiblioServerTests(unittest.TestCase):
                 self.client.open(self.base_url + path)
             self.assertEqual(error.exception.code, 404)
             error.exception.close()
+
+
+    def test_private_game_rooms_use_strong_access_codes(self):
+        self.register()
+        status, result = self.request(
+            "POST", "/api/games",
+            {"name": "Закрытая комната", "access": "private", "join_code": "1234"},
+        )
+        self.assertEqual(status, 400)
+
+        status, result = self.request(
+            "POST", "/api/games",
+            {"name": "Закрытая комната", "access": "private"},
+        )
+        self.assertEqual(status, 201)
+        code = result["game"]["join_code"]
+        self.assertEqual(len(code), 32)
+        self.assertRegex(code, r"^[A-F0-9]{32}$")
+
+    def test_avatar_is_returned_as_image_endpoint_not_base64(self):
+        user = self.register()
+        avatar = "data:image/png;base64," + base64.b64encode(b"test-avatar").decode("ascii")
+        status, result = self.request(
+            "PATCH", "/api/account",
+            {
+                "display_name": user["display_name"],
+                "email": user["email"],
+                "bio": "",
+                "avatar_url": avatar,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
+        self.assertNotIn("base64", result["user"]["avatar_url"])
+        status, result = self.request(
+            "PATCH", "/api/account",
+            {
+                "display_name": user["display_name"],
+                "email": user["email"],
+                "bio": "Обновлённое описание",
+                "avatar_url": result["user"]["avatar_url"],
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["user"]["avatar_url"], f"/api/users/{user['id']}/avatar")
+        with self.client.open(self.base_url + result["user"]["avatar_url"]) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/png")
+            self.assertEqual(response.read(), b"test-avatar")
+
+    def test_account_deletion_removes_photographer_images(self):
+        self.register()
+        status, result = self.request(
+            "POST", "/api/photographers/photos",
+            {
+                "title": "Тестовый кадр",
+                "description": "Фото для проверки удаления аккаунта",
+                "category": "Тест",
+                "tags": [],
+                "image_data": "data:image/png;base64,YWJj",
+            },
+        )
+        self.assertEqual(status, 201)
+        photo_id = result["photo"]["id"]
+        status, result = self.request(
+            "DELETE", "/api/account",
+            {"current_password": "secure-pass-123"},
+        )
+        self.assertEqual(status, 200)
+        status, result = self.request("GET", f"/api/photographers/photos/{photo_id}/image")
+        self.assertEqual(status, 404)
+
+    def test_email_change_requires_code_sent_to_new_address(self):
+        with patch.dict(os.environ, {"BIBLIO_EMAIL_VERIFICATION": ""}, clear=False):
+            user = self.register("old-address@example.com")
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "s" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"email": email, "code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/account/email-change",
+                {"email": "new-address@example.com", "current_password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(sent["email"], "new-address@example.com")
+            status, result = self.request(
+                "POST", "/api/account/email-change/verify",
+                {"code": sent["code"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "new-address@example.com")
+            status, result = self.request("GET", "/api/me")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["user"]["email"], "new-address@example.com")
+
+    def test_email_verification_attempts_are_capped(self):
+        sent = {}
+        with patch.dict(os.environ, {
+            "BIBLIO_EMAIL_VERIFICATION": "1",
+            "EMAIL_CODE_SECRET": "v" * 64,
+        }, clear=False), patch.object(
+            server, "send_verification_email",
+            side_effect=lambda email, name, code: sent.update({"code": code}),
+        ):
+            status, result = self.request(
+                "POST", "/api/register",
+                {"email": "verify-limit@example.com", "display_name": "Проверка", "password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 202)
+            for attempt in range(server.EMAIL_CODE_MAX_ATTEMPTS):
+                status, _ = self.request(
+                    "POST", "/api/verify-email",
+                    {"email": "verify-limit@example.com", "code": "000000"},
+                )
+                self.assertEqual(status, 401)
+            status, result = self.request(
+                "POST", "/api/verify-email",
+                {"email": "verify-limit@example.com", "code": sent["code"]},
+            )
+            self.assertEqual(status, 429)
+
+    def test_head_requests_return_headers_without_response_body(self):
+        for path in ("/", "/health"):
+            request = Request(self.base_url + path, method="HEAD")
+            with self.subTest(path=path), self.client.open(request) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"")
+                self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+                self.assertTrue(response.headers.get("Content-Security-Policy"))
+
+    def test_login_attempts_are_rate_limited(self):
+        for _ in range(10):
+            status, _ = self.request(
+                "POST", "/api/login",
+                {"email": "missing@example.com", "password": "wrong-password"},
+            )
+            self.assertEqual(status, 401)
+        status, result = self.request(
+            "POST", "/api/login",
+            {"email": "missing@example.com", "password": "wrong-password"},
+        )
+        self.assertEqual(status, 429)
+
+
+
+    def test_mongodb_account_deletion_removes_game_and_photographer_records(self):
+        uri = "mongodb://biblio-account-delete-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            user = self.register("mongo-delete@example.com")
+            status, room = self.request(
+                "POST", "/api/games",
+                {"name": "Удаляемая комната", "access": "private"},
+            )
+            self.assertEqual(status, 201)
+            game_id = room["game"]["id"]
+            status, photo = self.request(
+                "POST", "/api/photographers/photos",
+                {
+                    "title": "Удаляемое фото",
+                    "description": "",
+                    "category": "Тест",
+                    "tags": [],
+                    "image_data": "data:image/png;base64,YWJj",
+                },
+            )
+            self.assertEqual(status, 201)
+            photo_id = photo["photo"]["id"]
+            db = server.get_mongo_database()
+            for collection in ("game_characters", "game_sessions", "xp_history"):
+                db[collection].insert_one({"id": 900, "game_id": game_id, "user_id": user["id"]})
+            db.game_catalog_ratings.insert_one({"user_id": user["id"], "game_slug": "dnd"})
+            db.photographer_likes.insert_one({"user_id": user["id"], "photo_id": photo_id})
+            db.photographer_favorites.insert_one({"user_id": user["id"], "photo_id": photo_id})
+            db.photographer_comments.insert_one({"user_id": user["id"], "photo_id": photo_id, "body": "test"})
+            db.newsletter_subscribers.insert_one({"email": user["email"]})
+
+            status, result = self.request(
+                "DELETE", "/api/account",
+                {"current_password": "secure-pass-123"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(db.users.count_documents({"id": user["id"]}), 0)
+            self.assertEqual(db.games.count_documents({"id": game_id}), 0)
+            for collection in (
+                "game_participants", "game_characters", "game_sessions", "xp_history",
+                "game_catalog_ratings", "photographer_profiles", "photographer_photos",
+                "photographer_likes", "photographer_favorites", "photographer_comments",
+                "sessions", "newsletter_subscribers",
+            ):
+                self.assertEqual(db[collection].count_documents({}), 0, collection)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_mongodb_email_change_requires_and_consumes_confirmation_code(self):
+        uri = "mongodb://biblio-email-change-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        sent = {}
+        try:
+            server.initialize_db()
+            with patch.dict(os.environ, {"BIBLIO_EMAIL_VERIFICATION": ""}, clear=False):
+                user = self.register("mongo-old-email@example.com")
+            with patch.dict(os.environ, {
+                "BIBLIO_EMAIL_VERIFICATION": "1",
+                "EMAIL_CODE_SECRET": "m" * 64,
+            }, clear=False), patch.object(
+                server, "send_verification_email",
+                side_effect=lambda email, name, code: sent.update({"email": email, "code": code}),
+            ):
+                status, result = self.request(
+                    "POST", "/api/account/email-change",
+                    {"email": "mongo-new-email@example.com", "current_password": "secure-pass-123"},
+                )
+                self.assertEqual(status, 202)
+                status, result = self.request(
+                    "POST", "/api/account/email-change/verify",
+                    {"code": sent["code"]},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(result["user"]["email"], "mongo-new-email@example.com")
+                self.assertEqual(server.get_mongo_database().sessions.count_documents({"user_id": user["id"]}), 1)
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
+    def test_docker_image_includes_games_directory(self):
+        dockerfile = Path(__file__).with_name("Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY --chown=app:app games ./games", dockerfile)
+
 
 
 if __name__ == "__main__":

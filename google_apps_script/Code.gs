@@ -3,7 +3,7 @@
  *
  * Setup:
  * 1. Create this project at https://script.google.com while signed in as
- *    bibliomail2026@gmail.com.
+ *    the authorized Google account.
  * 2. In Project Settings > Script properties, add BIBLIO_RELAY_SECRET with
  *    the same high-entropy value configured as GMAIL_SCRIPT_SECRET in Render.
  * 3. Deploy > New deployment > Web app:
@@ -24,7 +24,7 @@ function doPost(e) {
       .getProperty('BIBLIO_RELAY_SECRET') || '';
     const bodyText = e && e.postData && e.postData.contents
       ? e.postData.contents : '';
-    if (!expectedSecret || bodyText.length > 12000) {
+    if (expectedSecret.length < 32 || bodyText.length > 12000) {
       return jsonResponse({ accepted: false, error: 'not_configured' });
     }
 
@@ -60,10 +60,10 @@ function doPost(e) {
 }
 
 function constantTimeEquals_(left, right) {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) {
-    difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  const maxLength = Math.max(left.length, right.length);
+  let difference = left.length ^ right.length;
+  for (let i = 0; i < maxLength; i++) {
+    difference |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
   }
   return difference === 0;
 }
