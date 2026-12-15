@@ -2149,20 +2149,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             )
         if method == "GET" and path == "/api/achievements":
             user=self.current_user_mongo(db,required=True); uid=user["id"]
-            library_summary=next(iter(db.user_book_library.aggregate([
-             {"$match":{"user_id":uid}},
-             {"$group":{"_id":None,"library_books":{"$sum":1},
-              "reading_books":{"$sum":{"$cond":[{"$eq":["$status","reading"]},1,0]}},
-              "completed_books":{"$sum":{"$cond":[{"$eq":["$status","completed"]},1,0]}},
-              "chapters_read":{"$sum":{"$cond":[{"$in":["$status",["reading","completed"]]},
-               {"$add":[{"$max":[0,{"$convert":{"input":"$chapter","to":"int","onError":0,"onNull":0}}]},1]},0]}},
-              "book_ids":{"$addToSet":{"$cond":[{"$in":["$status",["reading","completed"]]},"$book_id","$$REMOVE"]}},
-              "library_book_ids":{"$addToSet":"$book_id"},
-              "completed_book_ids":{"$addToSet":{"$cond":[{"$eq":["$status","completed"]},"$book_id","$$REMOVE"]}}}}
-            ])),{})
-            ids=[int(x) for x in library_summary.get("book_ids",[]) if x is not None]; genres=set()
-            library_ids=[int(x) for x in library_summary.get("library_book_ids",[]) if x is not None]
-            completed_ids=[int(x) for x in library_summary.get("completed_book_ids",[]) if x is not None]
+            library_rows=list(db.user_book_library.find({"user_id":uid},{"_id":0,"book_id":1,"status":1,"chapter":1}))
+            reading_rows=[x for x in library_rows if x.get("status") in ("reading","completed")]
+            completed_rows=[x for x in library_rows if x.get("status")=="completed"]
+            def achievement_int(value, fallback=0):
+             try: return int(value)
+             except (TypeError,ValueError): return fallback
+            ids=[int(x["book_id"]) for x in reading_rows if x.get("book_id") is not None]; genres=set()
+            library_ids=[int(x["book_id"]) for x in library_rows if x.get("book_id") is not None]
+            completed_ids=[int(x["book_id"]) for x in completed_rows if x.get("book_id") is not None]
+            library_summary={"library_books":len(library_rows),"reading_books":sum(x.get("status")=="reading" for x in library_rows),
+             "completed_books":len(completed_rows),"chapters_read":sum(max(0,achievement_int(x.get("chapter")))+1 for x in reading_rows)}
             if ids: genres={x.get("genre") for x in db.books.find({"id":{"$in":ids}},{"_id":0,"genre":1}) if x.get("genre")}
             genre_rows=list(db.books.aggregate([
              {"$match":{"id":{"$in":library_ids}}},
@@ -2192,13 +2189,15 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ])),{})
             bunker_games=db.bunker_rooms.count_documents({"members.user_id":uid}); bunker_finished=db.bunker_rooms.count_documents({"members.user_id":uid,"status":"finished"}); bunker_wins=db.bunker_rooms.count_documents({"survivors.user_id":uid,"status":"finished"})
             dnd_sessions=db.game_sessions.count_documents({"user_id":uid}); dnd_characters=db.game_characters.count_documents({"user_id":uid}); unlocked_docs=list(db.user_achievements.find({"user_id":uid}))
+            dnd_levels=[achievement_int(x.get("level"),1) for x in db.game_characters.find({"user_id":uid},{"_id":0,"level":1})]
+            dnd_level=max(dnd_levels,default=1)
             metrics={"account":1,"avatar":int(bool(user.get("avatar_url"))),"bio":int(bool(str(user.get("bio","")).strip())),
              "library_books":int(library_summary.get("library_books",0)),"reading_books":int(library_summary.get("reading_books",0)),"chapters_read":int(library_summary.get("chapters_read",0)),
              "bookmarks":db.bookmarks.count_documents({"user_id":uid}),"ratings":db.book_ratings.count_documents({"user_id":uid}),"reviews":int(review_summary.get("reviews",0)),"long_reviews":int(review_summary.get("long_reviews",0)),
              "comments":db.photographer_comments.count_documents({"user_id":uid}),"photo_likes_given":db.photographer_likes.count_documents({"user_id":uid}),"photos":len(photos),
              "photo_likes_received":db.photographer_likes.count_documents({"photo_id":{"$in":photo_ids}}) if photo_ids else 0,
              "following":db.follows.count_documents({"follower_id":uid}),"followers":db.follows.count_documents({"followed_id":uid}),
-             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":int(next(iter(db.game_characters.aggregate([{"$match":{"user_id":uid}},{"$project":{"level_number":{"$convert":{"input":"$level","to":"int","onError":1,"onNull":1}}}},{"$group":{"_id":None,"max_level":{"$max":"$level_number"}}}])),{}).get("max_level") or 1),
+             "dnd_sessions":dnd_sessions,"dnd_characters":dnd_characters,"dnd_level":dnd_level,
              "active_days":active_days,"active_streak":active_streak,"account_age_days":account_days,"account_age_active_days":active_days if account_days>=365 else 0,"completed_books":int(library_summary.get("completed_books",0)),"genres_read":len(genres),
              "authors_read":authors_read,"same_genre_books":same_genre_books,"photo_categories":len({str(x.get("category","")).strip() for x in photos if str(x.get("category","")).strip()}),
              "chess_games":int(chess_summary.get("chess_games",0)),"chess_games_finished":int(chess_summary.get("chess_games_finished",0)),"chess_wins":int(chess_summary.get("chess_wins",0)),"bunker_games":bunker_games,"bunker_games_finished":bunker_finished,"bunker_wins":bunker_wins,"unlocked_count":len(unlocked_docs)}
