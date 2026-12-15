@@ -2677,7 +2677,13 @@ class BiblioServerTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.read(), b"")
                 self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
-                self.assertTrue(response.headers.get("Content-Security-Policy"))
+                policy = response.headers.get("Content-Security-Policy", "")
+                self.assertIn("script-src 'self'", policy)
+                script_policy = next(
+                    (item.strip() for item in policy.split(";") if item.strip().startswith("script-src ")),
+                    "",
+                )
+                self.assertEqual(script_policy, "script-src 'self'")
 
     def test_chess_room_uses_long_invitation_code(self):
         self.register("chess-owner@example.com")
