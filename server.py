@@ -2156,9 +2156,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
               "completed_books":{"$sum":{"$cond":[{"$eq":["$status","completed"]},1,0]}},
               "chapters_read":{"$sum":{"$cond":[{"$in":["$status",["reading","completed"]]},
                {"$add":[{"$max":[0,{"$convert":{"input":"$chapter","to":"int","onError":0,"onNull":0}}]},1]},0]}},
-              "book_ids":{"$addToSet":{"$cond":[{"$in":["$status",["reading","completed"]]},"$book_id","$REMOVE"]}},
+              "book_ids":{"$addToSet":{"$cond":[{"$in":["$status",["reading","completed"]]},"$book_id","$$REMOVE"]}},
               "library_book_ids":{"$addToSet":"$book_id"},
-              "completed_book_ids":{"$addToSet":{"$cond":[{"$eq":["$status","completed"]},"$book_id","$REMOVE"]}}}}
+              "completed_book_ids":{"$addToSet":{"$cond":[{"$eq":["$status","completed"]},"$book_id","$$REMOVE"]}}}}
             ])),{})
             ids=[int(x) for x in library_summary.get("book_ids",[]) if x is not None]; genres=set()
             library_ids=[int(x) for x in library_summary.get("library_book_ids",[]) if x is not None]
