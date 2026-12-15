@@ -25,3 +25,49 @@ vm.runInNewContext(match[0] + String.fromCharCode(10) + "persistFavorites();", {
 assert.deepEqual(JSON.parse(savedValues.get("biblio-favorites")), ["book-12", "book-34"]);
 assert.deepEqual([...savedValues.keys()], ["biblio-favorites"]);
 process.stdout.write("Favorite persistence test passed.\\n");
+
+const publicLoaderMatch = source.match(/function loadInitialPublicPageData\(pagePath, pageNeedsBooks\) \{[\s\S]*?\n\}/);
+assert.ok(publicLoaderMatch, "loadInitialPublicPageData must exist");
+
+const publicLoadCalls = [];
+const publicLoaderContext = {
+  Promise,
+  refreshPhotographerFeed() {
+    publicLoadCalls.push("photos");
+    return Promise.resolve("photos");
+  },
+  refreshPublishedBooks() {
+    publicLoadCalls.push("books");
+    return Promise.resolve("books");
+  },
+  refreshPublishedAuthors() {
+    publicLoadCalls.push("authors");
+    return Promise.resolve("authors");
+  },
+};
+
+(async () => {
+  await vm.runInNewContext(
+    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/', true)",
+    publicLoaderContext,
+  );
+  assert.deepEqual(publicLoadCalls, ["photos", "books", "authors"]);
+
+  publicLoadCalls.length = 0;
+  await vm.runInNewContext(
+    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/catalog', true)",
+    publicLoaderContext,
+  );
+  assert.deepEqual(publicLoadCalls, ["books"]);
+
+  publicLoadCalls.length = 0;
+  await vm.runInNewContext(
+    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/authors', true)",
+    publicLoaderContext,
+  );
+  assert.deepEqual(publicLoadCalls, ["books", "authors"]);
+  process.stdout.write("Parallel public page loading tests passed.\\n");
+})().catch((error) => {
+  process.stderr.write(String(error.stack || error) + "\\n");
+  process.exitCode = 1;
+});
