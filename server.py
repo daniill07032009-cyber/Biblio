@@ -3925,7 +3925,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not title or len(title)>120: raise APIError(HTTPStatus.BAD_REQUEST,"Название темы должно содержать от 1 до 120 символов.")
             if not body or len(body)>3000: raise APIError(HTTPStatus.BAD_REQUEST,"Описание темы должно содержать от 1 до 3000 символов.")
             if len(category)>40: raise APIError(HTTPStatus.BAD_REQUEST,"Категория не должна превышать 40 символов.")
-            stamp=utc_timestamp(); topic_id=next_id(db,"club_topics")
+            stamp=utc_timestamp(); topic_id=db.execute("SELECT COALESCE(MAX(id),0)+1 id FROM club_topics").fetchone()["id"]
             db.execute("INSERT INTO club_topics(id,user_id,title,body,category,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(topic_id,viewer["id"],title,body,category,stamp,stamp))
             return {"topic":{"id":topic_id,"title":title,"body":body,"category":category,"created_at":stamp,"updated_at":stamp,"message_count":0,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
@@ -3946,12 +3946,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
             if not topic: raise APIError(HTTPStatus.NOT_FOUND,"Тема обсуждения не найдена.")
             body=str(data.get("body","")).strip()
             if not body or len(body)>2000: raise APIError(HTTPStatus.BAD_REQUEST,"Сообщение должно содержать от 1 до 2000 символов.")
-            stamp=utc_timestamp(); message_id=next_id(db,"club_messages")
+            stamp=utc_timestamp(); message_id=db.execute("SELECT COALESCE(MAX(id),0)+1 id FROM club_messages").fetchone()["id"]
             db.execute("INSERT INTO club_messages(id,topic_id,user_id,body,created_at) VALUES(?,?,?,?,?)",(message_id,topic_id,viewer["id"],body,stamp))
             db.execute("UPDATE club_topics SET updated_at=? WHERE id=?",(stamp,topic_id))
             topic_owner=db.execute("SELECT user_id FROM club_topics WHERE id=?",(topic_id,)).fetchone()["user_id"]
             if topic_owner!=viewer["id"]:
-                db.execute("INSERT INTO notifications(id,recipient_id,actor_id,type,target_id,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)",(next_id(db,"notifications"),topic_owner,viewer["id"],"club_message",topic_id,stamp))
+                db.execute("INSERT INTO notifications(id,recipient_id,actor_id,type,target_id,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)",(db.execute("SELECT COALESCE(MAX(id),0)+1 id FROM notifications").fetchone()["id"],topic_owner,viewer["id"],"club_message",topic_id,stamp))
             return {"message":{"id":message_id,"topic_id":topic_id,"body":body,"created_at":stamp,
                 "author":{"id":viewer["id"],"display_name":viewer["display_name"],"avatar_url":avatar_public_url(viewer["id"],viewer["avatar_url"] if "avatar_url" in viewer.keys() else "")}}},HTTPStatus.CREATED,[]
         if method == "GET" and path == "/api/achievements":
