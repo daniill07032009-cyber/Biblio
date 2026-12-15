@@ -292,3 +292,8 @@ assert.match(librarySyncFunctionMatch[0], /const hasConcurrentMutations = librar
 assert.match(librarySyncFunctionMatch[0], /if \(hasConcurrentMutations\) continue/);
 assert.match(librarySyncFunctionMatch[0], /if \(syncMissingItems\) await persistMissingLibraryItems/);
 assert.match(libraryPageLoaderMatch[0], /loadLibraryFromServer\(pagePath === "\/library"\)/);
+
+const detailFavoriteHandlerMatch = source.match(/document\.querySelector\("#details-favorite-button"\)\.addEventListener\("click", \(\) => \{[\s\S]*?\n\}\);/);
+assert.ok(detailFavoriteHandlerMatch, "book details favorite handler must exist");
+assert.match(detailFavoriteHandlerMatch[0], /libraryMutationVersion \+= 1/);
+assert.match(detailFavoriteHandlerMatch[0], /persistLibraryItem\(id\)/);
