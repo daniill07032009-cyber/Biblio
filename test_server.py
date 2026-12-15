@@ -1583,6 +1583,14 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 201)
             photo_id = result["photo"]["id"]
             self.assertEqual(result["photo"]["album_id"], album_id)
+            status, edited = self.request("PATCH", f"/api/photographers/photos/{photo_id}", {
+                "title": "Город просыпается — обновлено",
+                "description": "Отредактированный репортаж.",
+                "tags": ["город", "утро"],
+            })
+            self.assertEqual(status, 200, edited)
+            self.assertEqual(edited["photo"]["title"], "Город просыпается — обновлено")
+            self.assertEqual(edited["photo"]["tags"], ["город", "утро"])
             self.assertNotIn("image_data", result["photo"])
             status, result = self.request("GET", "/api/photographers/albums")
             self.assertEqual(status, 200)
