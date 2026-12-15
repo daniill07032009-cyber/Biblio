@@ -3528,6 +3528,8 @@ async function loadClubPage() {
   selectedClubTopicId = null;
   try {
     await loadClubTopics();
+    const topicHash = location.hash.match(/^#topic\/(\d+)$/);
+    if (topicHash && currentUser) await openClubTopic(Number(topicHash[1]));
   } catch (error) {
     document.querySelector("#club-topic-list")?.replaceChildren(createElement("p", "community-empty", error.message || "Не удалось загрузить обсуждения."));
   }
@@ -3735,7 +3737,7 @@ async function renderCommunityNotifications() {
     list.replaceChildren();
     result.notifications.forEach((item) => {
       const row = createElement("a", "community-notification");
-      row.href = `/users/${item.actor.id}`;
+      row.href = item.type === "club_message" ? `/club#topic/${item.target_id}` : `/users/${item.actor.id}`;
       const avatar = createElement("span", "community-notification-avatar");
       const fallback = item.actor.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
       if (item.actor.avatar_url) {
@@ -3747,7 +3749,8 @@ async function renderCommunityNotifications() {
         image.src = item.actor.avatar_url;
       } else avatar.textContent = fallback;
       const message = createElement("span", "community-notification-copy");
-      message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(" подписался на ваш профиль"));
+      const notificationText = item.type === "club_message" ? " ответил(а) в вашей теме книжного клуба" : " подписался на ваш профиль";
+      message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(notificationText));
       row.append(avatar, message, createElement("time", "", new Date(item.created_at).toLocaleDateString("ru-RU")));
       if (!item.read_at) row.classList.add("is-unread");
       list.append(row);
