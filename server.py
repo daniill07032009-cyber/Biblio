@@ -1820,6 +1820,71 @@ class BiblioHandler(BaseHTTPRequestHandler):
             print(f"Avatar error for user {user_id}: {exc}")
             self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить аватар."})
 
+    def serve_book_cover(self, book_id):
+        try:
+            if MONGODB_URI:
+                db = get_mongo_database()
+                book = db.books.find_one(
+                    {"id": book_id},
+                    {"owner_id": 1, "status": 1, "cover_data": 1},
+                )
+                if book and book.get("status") != "published":
+                    user = self.current_user_mongo(db)
+                    if not user or int(user["id"]) != int(book["owner_id"]):
+                        book = None
+            else:
+                with connect_db() as db:
+                    book = db.execute(
+                        "SELECT owner_id,status,cover_data FROM books WHERE id = ?",
+                        (book_id,),
+                    ).fetchone()
+                    if book and book["status"] != "published":
+                        user = self.current_user(db)
+                        if not user or int(user["id"]) != int(book["owner_id"]):
+                            book = None
+            image_data = book.get("cover_data", "") if isinstance(book, dict) else (
+                book["cover_data"] if book else ""
+            )
+            if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
+                return
+            header, encoded = image_data.split(",", 1)
+            content_type = header[5:].split(";", 1)[0].lower()
+            if content_type not in {"image/webp", "image/jpeg", "image/png"}:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
+                return
+            body = base64.b64decode(encoded, validate=True)
+            if not body or len(body) > 500_000:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Обложка не найдена."})
+                return
+            etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            is_public = book["status"] == "published"
+            cache_control = (
+                "public, max-age=604800, stale-while-revalidate=86400"
+                if is_public
+                else "private, no-store"
+            )
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache_control)
+                self.end_headers()
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not getattr(self, "_head_request", False):
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            print(f"Book cover error for {book_id}: {exc}")
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Не удалось загрузить обложку."})
+
     def serve_photographer_image(self, photo_id):
         try:
             is_thumbnail = (parse_qs(urlsplit(self.path).query).get("size") or [""])[0] == "thumb"
@@ -1898,6 +1963,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
             self._head_request = False
     def do_GET(self):
         path = urlsplit(self.path).path
+        book_cover_match = re.fullmatch(r"/api/books/(\d+)/cover", path)
+        if book_cover_match:
+            self.serve_book_cover(int(book_cover_match.group(1)))
+            return
         avatar_match = re.fullmatch(r"/api/users/(\d+)/avatar", path)
         if avatar_match:
             self.serve_user_avatar(int(avatar_match.group(1)))
