@@ -1271,7 +1271,7 @@ def book_record(db, row, include_chapters=False):
         "updated_at": row["updated_at"],
     }
     if "cover_data" in row.keys() and row["cover_data"]:
-        result["cover_url"] = f"/api/books/{row['id']}/cover"
+        result["cover_url"] = f"/api/books/{row['id']}/cover?v={row['updated_at']}"
     if include_chapters:
         chapters = db.execute(
             "SELECT id, position, title, content FROM chapters WHERE book_id = ? ORDER BY position",
@@ -1326,7 +1326,7 @@ def mongo_book_record(
         "updated_at": book["updated_at"],
     }
     if book.get("cover_data"):
-        result["cover_url"] = f"/api/books/{book['id']}/cover"
+        result["cover_url"] = f"/api/books/{book['id']}/cover?v={book.get('updated_at', '')}"
     if include_chapters:
         result["chapters"] = [
             {key: chapter[key] for key in ("id", "position", "title", "content")}
