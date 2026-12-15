@@ -95,6 +95,8 @@ const readerCss = fs.readFileSync("reader-refresh.css", "utf8");
 assert.equal((readerCss.match(/^\.reader-dialog\s*\{/gm) || []).length, 1, "reader base layout must have one canonical rule");
 assert.match(readerCss, /grid-template-columns: minmax\(0, 1fr\) 272px/);
 assert.match(readerCss, /@media \(max-width: 560px\)/);
+assert.match(readerCss, /\.reader-dialog #reader-title\s*\{\s*color:\s*var\(--reader-text\)/);
+assert.match(readerCss, /\.reader-dialog #reader-description\s*\{\s*color:\s*var\(--reader-muted\)/);
 const readerIndexMatch = source.match(/function resolveReaderChapterIndex\(requestedChapter, chapterCount\) \{[\s\S]*?\n\}/);
 assert.ok(readerIndexMatch, "reader chapter index clamp must exist");
 const resolveReaderChapterIndex = vm.runInNewContext(
