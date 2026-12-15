@@ -1214,7 +1214,7 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["profile"]["specialty"], "Пейзаж")
 
-        image_data, _ = make_test_photo_data()
+        image_data, raw_photo = make_test_photo_data()
         status, result = self.request("POST", "/api/photographers/photos", {
             "image_data": image_data,
             "title": "Утренний свет",
@@ -1274,7 +1274,7 @@ class BiblioServerTests(unittest.TestCase):
         with self.client.open(request) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Content-Type"), "image/png")
-            self.assertEqual(response.read(), b"hello")
+            self.assertEqual(response.read(), raw_photo)
 
         self.request("POST", "/api/logout", {})
         self.register("photo-outsider@example.com")
