@@ -214,3 +214,8 @@ const persistMissingLibraryItems = vm.runInNewContext(
   process.stderr.write(String(error.stack || error) + "\\n");
   process.exitCode = 1;
 });
+
+
+assert.match(indexSource, /id="photographers-photo-album"/);
+assert.match(source, /album_id:form\.elements\.album_id\.value\?Number\(form\.elements\.album_id\.value\):null/);
+assert.match(source, /select\.replaceChildren\(\)[\s\S]*photographerAlbumsCache\.forEach/);
