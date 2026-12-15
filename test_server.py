@@ -177,6 +177,69 @@ class BiblioServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["book"]["chapters"][0]["title"], "Первая глава")
 
+    def test_book_cover_is_private_until_publication_and_survives_metadata_updates(self):
+        self.register("book-cover-owner@example.com")
+        cover_data, _ = make_test_photo_data()
+        draft = {
+            "title": "Книга с обложкой",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "draft",
+            "cover_data": cover_data,
+            "chapters": [{"title": "Глава", "content": "Текст главы."}],
+        }
+        status, result = self.request("POST", "/api/books", draft)
+        self.assertEqual(status, 201, result)
+        book_id = result["book"]["id"]
+        self.assertNotIn("cover_data", result["book"])
+        cover_url = result["book"]["cover_url"]
+        self.assertTrue(cover_url.startswith(f"/api/books/{book_id}/cover?v="))
+
+        with self.client.open(Request(self.base_url + cover_url)) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/webp")
+            self.assertEqual(response.headers.get("Cache-Control"), "private, no-store")
+            image = Image.open(io.BytesIO(response.read()))
+            self.assertEqual(image.format, "WEBP")
+
+        published = {key: value for key, value in draft.items() if key != "cover_data"}
+        published["status"] = "published"
+        status, result = self.request("PUT", f"/api/books/{book_id}", published)
+        self.assertEqual(status, 200, result)
+        self.assertNotIn("cover_data", result["book"])
+        published_cover_url = result["book"]["cover_url"]
+        self.assertTrue(published_cover_url.startswith(f"/api/books/{book_id}/cover?v="))
+
+        self.request("POST", "/api/logout", {})
+        self.register("book-cover-reader@example.com")
+        with self.client.open(Request(self.base_url + published_cover_url)) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/webp")
+            self.assertIn("public, max-age=604800", response.headers.get("Cache-Control", ""))
+
+        status, result = self.request("GET", "/api/books")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"][0]["cover_url"], published_cover_url)
+        self.assertNotIn("cover_data", result["books"][0])
+
+    def test_book_cover_upload_rejects_malformed_image_data(self):
+        self.register("bad-book-cover@example.com")
+        status, result = self.request("POST", "/api/books", {
+            "title": "Повреждённая обложка",
+            "author": "Автор",
+            "genre": "Фантастика",
+            "age_rating": "12+",
+            "status": "draft",
+            "cover_data": "data:image/png;base64,aGVsbG8=",
+            "chapters": [],
+        })
+        self.assertEqual(status, 400, result)
+        self.assertIn("облож", result["error"].lower())
+        status, result = self.request("GET", "/api/my/books")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["books"], [])
+
     def test_multi_chapter_book_appears_once_with_all_chapters(self):
         self.register()
         book = {
