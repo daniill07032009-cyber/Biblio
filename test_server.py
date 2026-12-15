@@ -2611,6 +2611,107 @@ class BiblioServerTests(unittest.TestCase):
             server._MONGO_CLIENTS.pop(uri, None)
             client.close()
 
+    def test_book_club_topics_messages_notifications_and_achievements(self):
+        owner = self.register("club-owner@example.com")
+        topic_ids = []
+        for index in range(3):
+            status, result = self.request("POST", "/api/club/topics", {
+                "title": f"Тема обсуждения {index + 1}",
+                "body": "Обсудим впечатления от прочитанного.",
+                "category": "Чтение",
+            })
+            self.assertEqual(status, 201, result)
+            topic_ids.append(result["topic"]["id"])
+        for index in range(5):
+            status, result = self.request("POST", f"/api/club/topics/{topic_ids[index % 3]}/messages", {
+                "body": f"Сообщение участника {index + 1}",
+            })
+            self.assertEqual(status, 201, result)
+
+        status, listing = self.request("GET", "/api/club/topics")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["total"], 3)
+        self.assertEqual(listing["topics"][0]["message_count"], 2)
+        status, discussion = self.request("GET", f"/api/club/topics/{topic_ids[0]}/messages")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(discussion["messages"]), 2)
+
+        self.request("POST", "/api/logout", {})
+        self.register("club-replier@example.com")
+        status, reply = self.request("POST", f"/api/club/topics/{topic_ids[0]}/messages", {
+            "body": "Спасибо за интересную тему!",
+        })
+        self.assertEqual(status, 201, reply)
+        self.request("POST", "/api/logout", {})
+        status, login = self.request("POST", "/api/login", {
+            "email": "club-owner@example.com", "password": "secure-pass-123",
+        })
+        self.assertEqual(status, 200, login)
+        status, notifications = self.request("GET", "/api/notifications")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(item["type"] == "club_message" for item in notifications["notifications"]))
+
+        status, result = self.request("GET", "/api/achievements")
+        self.assertEqual(status, 200)
+        achievements = {item["id"]: item for item in result["achievements"]}
+        for achievement_id, expected in ((48, 3), (49, 5), (77, 3), (134, 3)):
+            self.assertTrue(achievements[achievement_id]["enabled"])
+            self.assertEqual(achievements[achievement_id]["current"], expected)
+        for achievement_id in (48, 49, 77):
+            self.assertTrue(achievements[achievement_id]["unlocked"])
+
+    def test_mongodb_book_club_topics_messages_and_achievements(self):
+        uri = "mongodb://biblio-book-club-test/"
+        client = mongomock.MongoClient()
+        original_uri = server.MONGODB_URI
+        server.MONGODB_URI = uri
+        server._MONGO_CLIENTS[uri] = client
+        try:
+            server.initialize_db()
+            owner = self.register("mongo-club-owner@example.com")
+            topic_ids = []
+            for index in range(3):
+                status, result = self.request("POST", "/api/club/topics", {
+                    "title": f"Mongo тема {index + 1}", "body": "Обсуждение книги.",
+                    "category": "Чтение",
+                })
+                self.assertEqual(status, 201, result)
+                topic_ids.append(result["topic"]["id"])
+            for index in range(5):
+                status, result = self.request("POST", f"/api/club/topics/{topic_ids[index % 3]}/messages", {
+                    "body": f"Mongo сообщение {index + 1}",
+                })
+                self.assertEqual(status, 201, result)
+            status, listing = self.request("GET", "/api/club/topics")
+            self.assertEqual(status, 200)
+            self.assertEqual(listing["total"], 3)
+            self.request("POST", "/api/logout", {})
+            self.register("mongo-club-replier@example.com")
+            status, reply = self.request("POST", f"/api/club/topics/{topic_ids[0]}/messages", {
+                "body": "Ответ участника клуба.",
+            })
+            self.assertEqual(status, 201, reply)
+            self.request("POST", "/api/logout", {})
+            status, login = self.request("POST", "/api/login", {
+                "email": "mongo-club-owner@example.com", "password": "secure-pass-123",
+            })
+            self.assertEqual(status, 200, login)
+            status, notifications = self.request("GET", "/api/notifications")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(item["type"] == "club_message" for item in notifications["notifications"]))
+            status, result = self.request("GET", "/api/achievements")
+            self.assertEqual(status, 200, result)
+            achievements = {item["id"]: item for item in result["achievements"]}
+            for achievement_id, expected in ((48, 3), (49, 5), (77, 3), (134, 3)):
+                self.assertTrue(achievements[achievement_id]["enabled"])
+                self.assertEqual(achievements[achievement_id]["current"], expected)
+            for achievement_id in (48, 49, 77):
+                self.assertTrue(achievements[achievement_id]["unlocked"])
+        finally:
+            server.MONGODB_URI = original_uri
+            server._MONGO_CLIENTS.pop(uri, None)
+            client.close()
+
     def test_docker_image_includes_achievement_catalog(self):
         dockerfile = (Path(server.ROOT) / "Dockerfile").read_text(encoding="utf-8")
         self.assertRegex(dockerfile, r"COPY[^\n]*achievements\.json")

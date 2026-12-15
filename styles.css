@@ -4021,3 +4021,46 @@ button:active:not(:disabled):not([aria-disabled="true"]) {
     width: 100%;
   }
 }
+
+
+/* Book club discussions */
+.club-page-heading { margin-bottom: 28px; }
+.club-topic-form-wrap { margin: 0 0 30px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--cream); }
+.club-topic-form { display: grid; gap: 14px; max-width: 980px; }
+.club-topic-form h2 { margin: 4px 0 0; font-family: var(--serif); font-size: clamp(24px, 3vw, 34px); font-weight: 500; }
+.club-topic-form label,.club-message-form label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
+.club-topic-form input,.club-topic-form select,.club-topic-form textarea,.club-message-form textarea { width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; }
+.club-topic-form textarea,.club-message-form textarea { resize: vertical; min-height: 86px; }
+.club-topic-form__row { display: grid; grid-template-columns: minmax(170px,.7fr) minmax(0,2fr); gap: 14px; align-items: start; }
+.club-topic-form .button,.club-message-form .button { justify-self: start; }
+.club-form-message { min-height: 16px; margin: 0; color: var(--muted); font-size: 12px; }
+.club-workspace { display: grid; grid-template-columns: minmax(280px,.85fr) minmax(0,1.4fr); gap: 24px; align-items: start; }
+.club-topic-list { display: grid; gap: 12px; }
+.club-topic-card { display: grid; width: 100%; gap: 10px; padding: 17px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); text-align: left; cursor: pointer; transition: border-color .18s ease,transform .18s ease; }
+.club-topic-card:hover { border-color: var(--green); transform: translateY(-1px); }
+.club-topic-card__top,.club-topic-card__meta,.club-message-card__meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.club-topic-card__category { color: var(--green); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.club-topic-card__count,.club-topic-card__meta,.club-message-card__meta time { color: var(--muted); font-size: 11px; }
+.club-topic-card__title { font-family: var(--serif); font-size: 20px; font-weight: 500; }
+.club-topic-card__excerpt { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.6; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.club-topic-card__meta { padding-top: 7px; border-top: 1px solid var(--line); }
+.club-discussion-panel { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.club-discussion-panel[hidden] { display: none; }
+.club-back-link { margin-bottom: 16px; }
+.club-topic-detail { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.club-topic-detail h2 { margin: 8px 0; font-family: var(--serif); font-size: clamp(24px, 3vw, 34px); font-weight: 500; }
+.club-topic-detail p { margin: 0; color: var(--muted); line-height: 1.7; white-space: pre-wrap; }
+.club-message-list { display: grid; gap: 10px; padding: 18px 0; }
+.club-message-card { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--cream); }
+.club-message-card__meta strong { font-size: 12px; }
+.club-message-card p { margin: 10px 0 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.club-message-form { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+.club-message-form[hidden] { display: none; }
+@media (max-width: 820px) {
+  .club-workspace { grid-template-columns: 1fr; }
+  .club-topic-form__row { grid-template-columns: 1fr; }
+}
+@media (max-width: 540px) {
+  .club-topic-form-wrap,.club-discussion-panel { padding: 16px; }
+  .club-topic-card__top,.club-topic-card__meta { align-items: flex-start; }
+}

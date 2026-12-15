@@ -151,6 +151,40 @@
         </div>
       </section>
 
+      <section class="club-page section-wrap" id="club-page" hidden>
+        <div class="section-heading club-page-heading">
+          <div><span class="eyebrow">ЧИТАЙ И ОБСУЖДАЙ</span><h1>Книжный клуб Biblio</h1><p>Создавай темы, делись впечатлениями и обсуждай книги с другими читателями.</p></div>
+        </div>
+        <div class="club-topic-form-wrap">
+          <form class="club-topic-form" id="club-topic-form">
+            <div><span class="eyebrow">НОВАЯ ТЕМА</span><h2>Начни обсуждение</h2></div>
+            <label>Название темы<input name="title" maxlength="120" required placeholder="Например, Что вы думаете о финале?"></label>
+            <div class="club-topic-form__row">
+              <label>Категория<select name="category"><option>Общее</option><option>Впечатления о книге</option><option>Рекомендации</option><option>Теории и разборы</option><option>Авторы</option></select></label>
+              <label class="club-topic-form__body">Текст обсуждения<textarea name="body" maxlength="3000" rows="3" required placeholder="Поделись своей мыслью…"></textarea></label>
+            </div>
+            <button class="button button--primary" type="submit">Создать тему</button>
+            <p class="club-form-message" id="club-topic-message" aria-live="polite"></p>
+          </form>
+        </div>
+        <div class="club-workspace">
+          <section class="club-topic-column">
+            <div class="section-heading section-heading--compact"><div><span class="eyebrow">ОТ ЧИТАТЕЛЕЙ</span><h2>Обсуждения</h2></div><span id="club-topic-count" class="catalog-result-count"></span></div>
+            <div id="club-topic-list" class="club-topic-list" aria-live="polite"><p class="community-empty">Загружаем обсуждения…</p></div>
+          </section>
+          <section class="club-discussion-panel" id="club-discussion-panel" hidden>
+            <button class="text-link club-back-link" id="club-back-to-topics" type="button">← Все обсуждения</button>
+            <div id="club-topic-detail" class="club-topic-detail"></div>
+            <div id="club-message-list" class="club-message-list" aria-live="polite"></div>
+            <form class="club-message-form" id="club-message-form">
+              <label>Твой ответ<textarea name="body" maxlength="2000" rows="3" required placeholder="Напиши сообщение…"></textarea></label>
+              <button class="button button--primary" type="submit">Отправить</button>
+              <p class="club-form-message" id="club-message-status" aria-live="polite"></p>
+            </form>
+          </section>
+        </div>
+      </section>
+
       <section class="global-search-page section-wrap" id="global-search-page" hidden>
         <div class="global-search-hero">
           <span class="eyebrow">BIBLIO DISCOVERY</span>
