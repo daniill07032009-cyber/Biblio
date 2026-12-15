@@ -363,6 +363,7 @@ class BiblioServerTests(unittest.TestCase):
         try:
             server.initialize_db()
             author = self.register("mongo-author@example.com")
+            cover_data, _ = make_test_photo_data()
             status, result = self.request(
                 "POST",
                 "/api/books",
@@ -372,6 +373,7 @@ class BiblioServerTests(unittest.TestCase):
                     "genre": "Фантастика",
                     "age_rating": "12+",
                     "status": "published",
+                    "cover_data": cover_data,
                     "chapters": [{"title": "Глава", "content": "Текст главы"}],
                 },
             )
@@ -379,6 +381,11 @@ class BiblioServerTests(unittest.TestCase):
             book_id = result["book"]["id"]
             self.assertEqual(result["book"]["chapter_count"], 1)
             self.assertEqual(result["book"]["chapters"][0]["position"], 1)
+            self.assertTrue(result["book"]["cover_url"].startswith(f"/api/books/{book_id}/cover?v="))
+            self.assertNotIn("cover_data", result["book"])
+            with self.client.open(Request(self.base_url + result["book"]["cover_url"])) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get("Content-Type"), "image/webp")
 
             self.request("POST", "/api/logout", {})
             reader = self.register("mongo-reader@example.com")
