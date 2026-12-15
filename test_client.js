@@ -48,21 +48,21 @@ const publicLoaderContext = {
 
 (async () => {
   await vm.runInNewContext(
-    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/', true)",
+    publicLoaderMatch[0] + String.fromCharCode(10) + "loadInitialPublicPageData('/', true)",
     publicLoaderContext,
   );
   assert.deepEqual(publicLoadCalls, ["photos", "books", "authors"]);
 
   publicLoadCalls.length = 0;
   await vm.runInNewContext(
-    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/catalog', true)",
+    publicLoaderMatch[0] + String.fromCharCode(10) + "loadInitialPublicPageData('/catalog', true)",
     publicLoaderContext,
   );
   assert.deepEqual(publicLoadCalls, ["books"]);
 
   publicLoadCalls.length = 0;
   await vm.runInNewContext(
-    publicLoaderMatch[0] + "\\nloadInitialPublicPageData('/authors', true)",
+    publicLoaderMatch[0] + String.fromCharCode(10) + "loadInitialPublicPageData('/authors', true)",
     publicLoaderContext,
   );
   assert.deepEqual(publicLoadCalls, ["books", "authors"]);
