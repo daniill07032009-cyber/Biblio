@@ -1352,10 +1352,16 @@ def dispatch_moderation_api(h, db, method, path, query, error, mongo):
         target_type = str(data.get("target_type", "")).strip().lower()
         if target_type not in {"book", "photo", "user", "site"}:
             raise error(HTTPStatus.BAD_REQUEST, "Некорректный тип жалобы.")
-        try:
-            target_id = int(data.get("target_id") or 0)
-        except (TypeError, ValueError):
+        raw_target_id = data.get("target_id") or 0
+        if isinstance(raw_target_id, bool) or (
+            isinstance(raw_target_id, float) and not raw_target_id.is_integer()
+        ):
             target_id = 0
+        else:
+            try:
+                target_id = int(raw_target_id)
+            except (TypeError, ValueError):
+                target_id = 0
         if target_type == "site":
             target_id = 0
         elif target_type == "user":
