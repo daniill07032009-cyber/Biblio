@@ -1447,17 +1447,27 @@ class BiblioServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(result["profile"]["specialty"], "Репортаж")
 
+            status, result = self.request("POST", "/api/photographers/albums", {
+                "title": "Городские кадры", "description": "Репортажи"
+            })
+            self.assertEqual(status, 201)
+            album_id = result["album"]["id"]
             image_data, raw_photo = make_test_photo_data()
             status, result = self.request("POST", "/api/photographers/photos", {
                 "image_data": image_data,
                 "title": "Город просыпается",
                 "description": "Утренний репортаж.",
                 "category": "Город",
+                "album_id": album_id,
                 "tags": ["город"],
             })
             self.assertEqual(status, 201)
             photo_id = result["photo"]["id"]
+            self.assertEqual(result["photo"]["album_id"], album_id)
             self.assertNotIn("image_data", result["photo"])
+            status, result = self.request("GET", "/api/photographers/albums")
+            self.assertEqual(status, 200)
+            self.assertEqual(result["albums"][0]["photo_count"], 1)
 
             status, result = self.request("GET", "/api/photographers/feed")
             self.assertEqual(status, 200)
