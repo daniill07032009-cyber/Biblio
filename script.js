@@ -1057,9 +1057,18 @@ function setBookCompleted(book, completed, restart = false) {
   renderReadingLibrary();
 }
 
+function resolveReaderChapterIndex(requestedChapter, chapterCount) {
+  const count = Math.max(0, Math.trunc(Number(chapterCount) || 0));
+  if (count === 0) return 0;
+  const candidate = Number(requestedChapter);
+  const index = Number.isFinite(candidate) ? Math.trunc(candidate) : 0;
+  return Math.min(Math.max(index, 0), count - 1);
+}
+
 function renderReaderChapter() {
   if (!activeReaderBook) return;
   const chapters = activeReaderBook.chapters;
+  activeReaderChapter = resolveReaderChapterIndex(activeReaderChapter, chapters.length);
   const chapter = chapters[activeReaderChapter];
   if (!chapter) return;
   const chapterList = document.querySelector("#reader-chapters");
@@ -1095,11 +1104,13 @@ async function refreshReaderBookmarks() {
   if (!panel || !list) return;
   if (!currentUser || !activeReaderBook) {
     panel.hidden = true;
+    readerDialog.classList.add("reader-dialog--no-bookmarks");
     list.replaceChildren();
     return;
   }
   const bookId = String(activeReaderBook.id);
   panel.hidden = false;
+  readerDialog.classList.remove("reader-dialog--no-bookmarks");
   list.setAttribute("aria-busy", "true");
   try {
     const result = await api(`/api/books/${bookId}/bookmarks`);
@@ -1168,10 +1179,9 @@ async function openReader(book, updateHash = true, returnHash = null, chapterInd
     book.description || "Автор пока не добавил описание.";
   const progress = readStoredObject("biblio-reading-progress");
   const savedState = readingLibraryState[String(book.id)];
-  activeReaderChapter = Math.min(
-    chapterIndex ?? savedState?.chapter ?? progress[String(book.id)] ?? 0,
-    book.chapters.length - 1,
-  );
+  const requestedChapter =
+    chapterIndex ?? savedState?.chapter ?? progress[String(book.id)] ?? 0;
+  activeReaderChapter = resolveReaderChapterIndex(requestedChapter, book.chapters.length);
   readerReturnHash =
     returnHash || (location.hash.startsWith("#book/") ? location.hash : `${location.pathname}${location.search}`);
   renderReaderChapter();
