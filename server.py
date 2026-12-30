@@ -2029,6 +2029,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
         image_match = re.fullmatch(r"/api/photographers/photos/(\d+)/image", path)
         if image_match:
             self.serve_photographer_image(int(image_match.group(1)))
+        elif path == "/favicon.ico":
+            self.serve_static("/favicon.svg")
         elif path == "/health":
             self.send_json(HTTPStatus.OK, {"status": "ok"})
         elif path.startswith("/api/"):
