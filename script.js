@@ -4015,7 +4015,8 @@ async function openMessageThread(userId, knownPerson = null) {
 }
 
 async function refreshActiveMessageThread() {
-  if (!currentUser || !activeMessageUserId || document.visibilityState !== "visible" || document.body.dataset.page !== "messages") return;
+  const messagesPage = document.querySelector("#messages-page");
+  if (!currentUser || !activeMessageUserId || document.visibilityState !== "visible" || !messagesPage || messagesPage.hidden) return;
   const log = document.querySelector(".messages-log");
   if (!log) return;
   try {
