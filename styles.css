@@ -4553,3 +4553,6 @@ button, input, select, textarea {
  .messages-composer { align-items:stretch; flex-direction:column; }
  .messages-composer button { width:100%; }
 }
+
+
+.messages-nav-unread { display:inline-grid; place-items:center; min-width:17px; height:17px; margin-left:.25rem; padding:0 .25rem; border-radius:99px; background:#8b5cf6; color:#fff; font-size:.65rem; line-height:1; vertical-align:middle; }
