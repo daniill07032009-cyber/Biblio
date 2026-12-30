@@ -37,6 +37,7 @@
         <a href="/authors" data-page-link="authors">Авторы</a>
         <a href="/photographers" data-page-link="photographers">Фотографы</a>
         <a href="/community" data-page-link="community">Сообщество</a>
+        <a href="/messages" data-page-link="messages">Сообщения</a>
         <a href="/club" data-page-link="club">Книжный клуб</a>
         <a href="/achievements" data-page-link="achievements">Достижения</a>
         <a href="/library" data-page-link="library" id="library-nav-link">Моя библиотека</a>
@@ -148,6 +149,27 @@
             </div>
           </div>
           <div id="community-notification-list" class="community-notification-list"></div>
+        </div>
+      </section>
+
+
+      <section class="messages-page section-wrap" id="messages-page" hidden>
+        <div class="section-heading messages-heading">
+          <div><span class="eyebrow">ЛИЧНОЕ ОБЩЕНИЕ</span><h1>Сообщения</h1><p>Общайся с авторами, читателями и друзьями Biblio.</p></div>
+          <button class="button button--secondary" id="messages-refresh" type="button">Обновить</button>
+        </div>
+        <div class="messages-layout">
+          <aside class="messages-sidebar">
+            <label class="messages-search">Найти участника
+              <input id="messages-user-search" type="search" maxlength="80" placeholder="Имя пользователя…" autocomplete="off">
+            </label>
+            <div class="messages-search-results" id="messages-search-results" hidden></div>
+            <div class="messages-conversations-heading"><h2>Переписки</h2><span id="messages-total"></span></div>
+            <div class="messages-conversations" id="messages-conversations" aria-live="polite"><p class="community-loading">Загружаем переписки…</p></div>
+          </aside>
+          <section class="messages-thread" id="messages-thread" aria-label="Переписка">
+            <div class="messages-empty"><span aria-hidden="true">✉</span><h2>Выбери переписку</h2><p>Открой существующий диалог или найди участника, чтобы начать общение.</p></div>
+          </section>
         </div>
       </section>
 
