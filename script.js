@@ -3934,6 +3934,7 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
 
 let activeMessageUserId = 0;
 let messageSearchTimer = null;
+let messagePollTimer = null;
 function renderMessageAvatar(person) {
   const avatar = createElement("span", "messages-avatar");
   const fallback = String(person.display_name || "B").trim().charAt(0).toLocaleUpperCase("ru") || "B";
@@ -3958,6 +3959,9 @@ async function loadMessagesPage() {
     const result = await api("/api/messages");
     const conversations = Array.isArray(result.conversations) ? result.conversations : [];
     list.replaceChildren(); document.querySelector("#messages-total").textContent = String(conversations.length);
+    const unreadTotal = conversations.reduce((sum, item) => sum + Number(item.unread_count || 0), 0);
+    const navUnread = document.querySelector("#messages-nav-unread");
+    if (navUnread) { navUnread.textContent = unreadTotal > 99 ? "99+" : String(unreadTotal); navUnread.hidden = unreadTotal === 0; }
     if (!conversations.length) list.append(createElement("p", "messages-hint", "Пока нет переписок. Найди участника выше, чтобы написать первым."));
     conversations.forEach((conversation) => {
       const button = createElement("button", "messages-conversation"); button.type = "button";
@@ -3990,6 +3994,7 @@ async function openMessageThread(userId, knownPerson = null) {
     if (!result.messages.length) log.append(createElement("p", "messages-hint messages-first-note", "Напиши " + person.display_name + " первое сообщение."));
     result.messages.forEach((message) => {
       const bubble = createElement("article", "messages-bubble" + (message.is_mine ? " is-mine" : ""));
+      bubble.dataset.messageId = String(message.id);
       bubble.append(createElement("p", "", message.body));
       const date = new Date(message.created_at);
       const timeText = Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ru", { dateStyle: "short", timeStyle: "short" });
@@ -4008,6 +4013,37 @@ async function openMessageThread(userId, knownPerson = null) {
     await loadMessagesPage();
   } catch (error) { thread.replaceChildren(createElement("p", "messages-hint", error.message || "Не удалось открыть переписку.")); }
 }
+
+async function refreshActiveMessageThread() {
+  if (!currentUser || !activeMessageUserId || document.visibilityState !== "visible" || document.body.dataset.page !== "messages") return;
+  const log = document.querySelector(".messages-log");
+  if (!log) return;
+  try {
+    const result = await api("/api/messages/" + activeMessageUserId);
+    const known = new Set(Array.from(log.querySelectorAll("[data-message-id]"), (node) => node.dataset.messageId));
+    let added = false;
+    (result.messages || []).forEach((message) => {
+      if (known.has(String(message.id))) return;
+      const bubble = createElement("article", "messages-bubble" + (message.is_mine ? " is-mine" : ""));
+      bubble.dataset.messageId = String(message.id);
+      bubble.append(createElement("p", "", message.body));
+      const date = new Date(message.created_at);
+      const timeText = Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ru", { dateStyle: "short", timeStyle: "short" });
+      bubble.append(createElement("time", "", timeText));
+      log.append(bubble);
+      added = true;
+    });
+    if (added) log.scrollTop = log.scrollHeight;
+    await loadMessagesPage();
+  } catch (error) {
+    if (!/401|Войди|Сессия истекла/i.test(error.message || "")) showToast(error.message || "Не удалось обновить переписку.");
+  }
+}
+function startMessagePolling() {
+  if (messagePollTimer) window.clearInterval(messagePollTimer);
+  messagePollTimer = window.setInterval(refreshActiveMessageThread, 8000);
+}
+
 async function searchMessageUsers(term) {
   const panel = document.querySelector("#messages-search-results"); if (!panel) return;
   const value = String(term || "").trim(); if (value.length < 2) { panel.hidden = true; panel.replaceChildren(); return; }
@@ -5967,6 +6003,7 @@ async function initialize() {
         const found = await api("/api/users/" + targetUser).catch(() => null);
         if (found?.user) await openMessageThread(targetUser, found.user);
       }
+      if (currentUser) startMessagePolling();
     }
     if (pagePath === "/community") {
       await Promise.all([
