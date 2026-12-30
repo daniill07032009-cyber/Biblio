@@ -95,6 +95,11 @@
       currentCode = "";
       selected = "";
       renderLobby();
+      var authenticated = await loadChessProfile();
+      if (!authenticated) {
+        showLoginRequired();
+        return;
+      }
       await refreshLobby();
       timer = window.setInterval(refreshLobby, 3000);
     }
@@ -156,7 +161,6 @@
         document.querySelectorAll("[data-time-control]").forEach(function (item) { item.classList.toggle("is-selected", item === button); });
       });
     });
-    loadChessProfile();
   }
   async function loadChessProfile() {
     var target = $("#chess-profile");
@@ -164,11 +168,17 @@
     try {
       var result = await request("/api/me");
       var user = result.user;
-      if (!user) return;
+      if (!user) return false;
       var name = user.display_name || user.username || user.name || "Игрок Biblio";
       var avatar = user.avatar_url ? '<img src="' + escapeHtml(user.avatar_url) + '" alt="">' : '<span class="chess-home__avatar">♙</span>';
       target.innerHTML = avatar + '<span><b>' + escapeHtml(name) + '</b><small>Аккаунт Biblio</small></span>';
-    } catch (error) { /* Keep the safe guest label if profile data is unavailable. */ }
+      return true;
+    } catch (error) { return false; }
+  }
+  function showLoginRequired() {
+    var list = $("#chess-room-list"), count = $("#chess-room-count");
+    if (count) count.textContent = "Нужен вход";
+    if (list) list.innerHTML = '<div class="chess-home__empty-state"><span>♟</span><b>Войди в Biblio, чтобы играть</b><p>Создание комнат и просмотр открытых партий доступны после входа в аккаунт.</p><a href="/">Перейти на главную и войти →</a></div>';
   }
   async function refreshLobby() {
     var list = $("#chess-room-list"), count = $("#chess-room-count");
@@ -198,6 +208,12 @@
         });
       });
     } catch (error) {
+      if (error.status === 401) {
+        showLoginRequired();
+        if (timer) window.clearInterval(timer);
+        timer = null;
+        return;
+      }
       if (count) count.textContent = "Недоступно";
       list.innerHTML = '<p class="chess-home__empty">' + escapeHtml(error.message) + '</p>';
     }
