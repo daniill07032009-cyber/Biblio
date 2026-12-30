@@ -4064,3 +4064,440 @@ button:active:not(:disabled):not([aria-disabled="true"]) {
   .club-topic-form-wrap,.club-discussion-panel { padding: 16px; }
   .club-topic-card__top,.club-topic-card__meta { align-items: flex-start; }
 }
+
+
+/* Biblio mobile adaptation: shared layout corrections for phones and compact tablets. */
+html {
+  width: 100%;
+  min-width: 320px;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  width: 100%;
+  min-width: 320px;
+  overflow-x: clip;
+}
+main, main > section, main > article {
+  min-width: 0;
+  max-width: 100%;
+}
+img, video, canvas, iframe, svg {
+  max-width: 100%;
+}
+button, input, select, textarea {
+  min-width: 0;
+}
+:where(.section-wrap, .admin-page, .community-page, .public-profile-page, .settings-page, .reading-library, .achievements-page, .global-search-page, .authors-section) {
+  min-width: 0;
+}
+:where(.section-wrap, .admin-page, .community-page, .public-profile-page, .settings-page, .reading-library, .achievements-page, .global-search-page) {
+  width: min(100% - 36px, 1184px);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  html, body { width: 100%; overflow-x: clip; }
+  body { padding-left: 0 !important; }
+  main { width: 100%; }
+  .announcement {
+    min-height: 34px;
+    height: auto;
+    padding: 7px 12px;
+    gap: 5px 8px;
+    flex-wrap: wrap;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    width: 100%;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 12px;
+    gap: 8px;
+    overflow: visible;
+    background: #15131d;
+    border-bottom: 1px solid var(--line, #302c3b);
+  }
+  .brand { flex: 0 0 auto; gap: 7px; font-size: 20px; }
+  .brand__mark { width: 28px; height: 28px; flex-basis: 28px; font-size: 20px; }
+  .header-actions {
+    display: flex;
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    margin: 0 0 0 auto;
+    padding: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .header-actions > * { flex: 0 0 auto; }
+  .header-actions .account-button {
+    min-height: 36px;
+    max-width: 86px;
+    padding: 0 9px;
+    overflow: hidden;
+    border-radius: 8px;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .header-actions .favorite-link { min-width: 36px; min-height: 36px; padding: 7px; }
+  .header-actions .report-site-button { display: none; }
+  .header-actions .site-settings-button { display: none; }
+  .header-actions .reading-settings-button,
+  .header-actions .cart-button { display: none; }
+  .menu-toggle {
+    display: inline-flex;
+    flex: 0 0 38px;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0;
+    border: 1px solid #393347;
+    border-radius: 9px;
+    background: #201d29;
+    color: #f4f0f7;
+  }
+  .menu-toggle span { display: block; width: 17px; height: 2px; border-radius: 2px; background: currentColor; }
+  .main-nav {
+    position: absolute;
+    top: calc(100% + 1px);
+    right: 0;
+    left: 0;
+    z-index: 101;
+    display: none;
+    max-height: calc(100dvh - 62px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 12px max(16px, env(safe-area-inset-bottom));
+    gap: 4px;
+    border: 1px solid var(--line, #302c3b);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: #15131d;
+    box-shadow: 0 18px 34px #0008;
+  }
+  .main-nav.is-open { display: flex; }
+  .main-nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .search-box { display: none; }
+  .search-box.is-open {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 12px;
+    left: 12px;
+    z-index: 102;
+    display: flex;
+    width: auto;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid #514566;
+    border-radius: 10px;
+    background: #201d29;
+    box-shadow: 0 12px 28px #0007;
+  }
+  .search-box.is-open input { display: block; width: 100%; min-width: 0; font-size: 14px; }
+  .search-box.is-open kbd { display: none; }
+
+  :where(.section-wrap, .admin-page, .community-page, .public-profile-page, .settings-page, .reading-library, .achievements-page, .global-search-page, .authors-section) {
+    width: calc(100% - 28px);
+    max-width: none;
+    margin-right: 14px;
+    margin-left: 14px;
+  }
+  .section-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .section-heading h2, .newsletter h2 { font-size: clamp(23px, 6vw, 29px); }
+  .section-heading > .text-link { margin-top: 5px; }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .hero__copy { width: 100%; max-width: none; margin: 0; padding: 34px 18px 26px; }
+  .hero h1 { margin: 14px 0 12px; font-size: clamp(34px, 9vw, 48px); }
+  .hero__copy > p { max-width: 100%; font-size: 13px; line-height: 1.65; }
+  .hero__buttons { align-items: stretch; flex-wrap: wrap; gap: 10px; }
+  .hero__buttons .button { flex: 1 1 170px; }
+  .reader-note { flex-wrap: wrap; margin-top: 22px; }
+  .hero-art { min-height: 270px; height: 270px; }
+  .hero-art__sun { top: 15px; width: 230px; height: 230px; }
+  .hero-book--back { top: 38px; left: calc(50% - 132px); width: 125px; height: 190px; padding: 14px; }
+  .hero-book--front { top: 48px; left: calc(50% - 8px); width: 132px; height: 198px; padding: 15px; }
+  .hero-book strong, .hero-book--front strong { font-size: 25px; }
+  .hero-book__moon { margin-bottom: 14px; font-size: 24px; }
+  .hero-sticker { top: 13px; right: 7%; }
+  .hero-art__caption { bottom: 13px; }
+  .benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding: 20px 0; }
+  .benefit { align-items: flex-start; gap: 8px; min-width: 0; }
+  .benefit__icon { width: 31px; height: 31px; flex-basis: 31px; }
+  .benefit strong { font-size: 10px; line-height: 1.35; }
+  .benefit small { font-size: 9px; line-height: 1.35; }
+  .genres-section, .popular-section, .authors-section { padding-top: 36px; }
+  .section-heading { margin-bottom: 17px; }
+  .genre-list { gap: 7px; }
+  .genre-chip { min-height: 36px; padding: 0 11px; font-size: 10px; }
+  .book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .book-cover { height: auto; min-height: 190px; aspect-ratio: 2 / 3; }
+  .cover-title { font-size: clamp(18px, 5vw, 24px); }
+  .cover--orbit, .cover--train { padding-left: 15px; }
+  .cover--orbit .cover-title { font-size: clamp(19px, 5vw, 24px); }
+  .cover--train .cover-title { font-size: clamp(17px, 4.6vw, 22px); }
+  .cover--orbit .cover-author, .cover--train .cover-author { left: 15px; }
+  .book-info h3 { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+  .book-info p { line-height: 1.4; }
+  .club-banner {
+    display: grid;
+    min-height: 0;
+    margin-top: 48px;
+    padding: 205px 20px 24px;
+  }
+  .club-banner__art { top: -24px; left: 50%; width: 150px; height: 205px; transform: translateX(-50%) rotate(-7deg); }
+  .club-banner__art span { font-size: 26px; }
+  .club-banner__art b { right: 14px; bottom: 14px; font-size: 28px; }
+  .club-banner__copy { width: 100%; margin: 0; padding: 0; }
+  .club-banner h2 { font-size: clamp(27px, 7vw, 34px); }
+  .club-banner__note { top: 14px; right: 14px; }
+  .authors-section .author-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .author-card { min-width: 0; padding: 10px; gap: 8px; }
+  .author-card strong { overflow-wrap: anywhere; }
+  .author-arrow { display: none; }
+  .newsletter, .newsletter--telegram {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+    width: calc(100% - 28px);
+    margin: 42px 14px 48px;
+    padding: 22px 16px;
+  }
+  .newsletter-form { width: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  .newsletter-form button { padding: 0 10px; }
+  .site-footer {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    min-height: 0;
+    margin: 0;
+    padding: 20px 14px max(20px, env(safe-area-inset-bottom));
+    font-size: 10px;
+    line-height: 1.5;
+  }
+  .site-footer > * { max-width: 100%; }
+
+  .catalog-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px;
+  }
+  .catalog-toolbar label, .catalog-toolbar select { width: 100%; min-width: 0; }
+  .catalog-reset { justify-self: stretch; width: 100%; }
+  .catalog-grid, .catalog-books-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .book-details-dialog, .dialog, .auth-dialog, .chapter-editor-dialog, .library-sort-dialog, .report-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 20px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 16px;
+  }
+  .book-details-dialog { padding: 18px 14px; }
+  .book-details-dialog .book-details-layout,
+  .book-details-dialog .book-modal-layout { grid-template-columns: minmax(0, 1fr); }
+  .book-details-dialog img { max-height: 38dvh; object-fit: contain; }
+  .dialog-close { top: 8px; right: 8px; }
+
+  .settings-page, .reading-library, .achievements-page, .global-search-page, .admin-page, .community-page, .public-profile-page {
+    padding-top: 24px;
+    padding-bottom: 42px;
+  }
+  .settings-page__heading { padding: 18px; }
+  .settings-card, .admin-panel-section, .community-person-card, .community-feed-card, .public-profile-card {
+    min-width: 0;
+  }
+  .settings-form, .settings-grid, .creator-grid, .creator-layout, .library-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-form input, .settings-form select, .settings-form textarea,
+  .settings-card input, .settings-card select, .settings-card textarea,
+  .book-fields input, .book-fields select, .book-fields textarea,
+  .chapter-editor input, .chapter-editor textarea,
+  .auth-dialog input, .auth-dialog select, .auth-dialog textarea {
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  textarea { min-height: 100px; }
+  .button, button.button { min-height: 42px; max-width: 100%; }
+  .dialog-actions, .editor-actions, .hero__buttons, .public-profile-actions {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .dialog-actions .button, .editor-actions .button { flex: 1 1 130px; }
+  .community-grid, .community-feed-list { grid-template-columns: minmax(0, 1fr); }
+  .community-toolbar { align-items: stretch; flex-direction: column; }
+  .community-search { width: 100%; }
+  .public-profile-card { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .public-profile-avatar { width: 88px; height: 88px; flex-basis: 88px; }
+  .public-profile-actions { width: 100%; }
+  .public-profile-actions .button { flex: 1 1 130px; }
+  .public-profile-stats { gap: 7px; }
+  .public-profile-stat { min-width: 0; flex: 1 1 90px; }
+  .community-notification { align-items: flex-start; }
+  .community-notification-copy { min-width: 0; overflow-wrap: anywhere; }
+
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .admin-stat-card { min-width: 0; padding: 12px; }
+  .admin-stat-card strong { font-size: 23px; }
+  .admin-panel-section { padding: 14px; margin: 14px 0; border-radius: 15px; }
+  .admin-result, .admin-report { align-items: stretch; flex-direction: column; }
+  .admin-report-actions, .admin-heading-actions { width: 100%; max-width: none; }
+  .admin-report-actions .button, .admin-heading-actions .button { flex: 1 1 120px; white-space: normal; }
+  .admin-report-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-report-filters button { min-width: 0; padding: 8px 7px; font-size: 11px; }
+  .admin-top-user { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px; }
+  .admin-top-profile { min-width: 0; }
+  .admin-top-identity { min-width: 0; overflow-wrap: anywhere; }
+  .admin-top-metrics { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-left: 36px; }
+  .admin-top-score { grid-column: 1 / -1; padding-left: 36px; text-align: left; }
+
+  .games-page, .games-page__content, .game-catalog-layout, .game-catalog-detail, .game-detail, .game-detail__section,
+  .game-room, .game-room__main, .game-room__sidebar, .game-lobby, .game-lobby__panel,
+  .game-room__panel, .game-room__players, .game-room__chat, .game-room__settings,
+  .dnd-gm-dashboard, .dnd-gm-box, .game-combat, .game-dice, .game-hero-card,
+  .game-spellbook, .game-leaderboard, .game-hero-create-form, .game-room-create {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .game-catalog-layout, .game-room, .game-room__layout, .game-detail__layout,
+  .game-detail__columns, .game-catalog-detail, .dnd-gm-dashboard__columns {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .game-room, .game-room__layout { display: flex; flex-direction: column; }
+  .game-room__sidebar { order: 2; width: 100%; }
+  .game-room__main { order: 1; width: 100%; }
+  .game-detail__header, .game-detail__header-actions, .game-page__cta {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .game-detail__header-actions .button, .game-page__actions .button { width: 100%; }
+  .game-room-create { margin: 16px 0 24px; padding: 16px 13px; }
+  .game-room-create__details, .game-room-create__grid, .game-room__settings-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .game-room-card, .room-card { min-width: 0; }
+  .game-room__chat-messages, .game-chat-messages { max-height: 42dvh; }
+  .game-board-wrap, .chess-board-wrap, .chess-game-board-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .chess-board, .chess-board-grid, .game-board {
+    max-width: min(100%, 440px);
+  }
+  .critical-dnd { grid-template-columns: minmax(0, 1fr) !important; min-height: 0; }
+  .critical-dnd__side { position: sticky; top: 62px; z-index: 20; width: 100%; }
+  .critical-dnd__nav { display: flex; width: 100%; overflow-x: auto; }
+  .critical-dnd__nav button { flex: 1 0 auto; min-width: 56px; }
+  .critical-dnd__content { min-width: 0; padding: 12px; }
+  .critical-dnd__hero { min-height: 0; }
+  .critical-dnd__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnd-gm-dashboard__columns { grid-template-columns: minmax(0, 1fr); }
+  .game-combat__attack-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-spellbook__slots, .game-spellbook__config-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .club-workspace { grid-template-columns: minmax(0, 1fr); }
+  .club-topic-form__row { grid-template-columns: minmax(0, 1fr); }
+  .club-topic-form-wrap, .club-discussion-panel { padding: 14px; }
+  .club-topic-card__top, .club-topic-card__meta { align-items: flex-start; flex-wrap: wrap; }
+  .club-message-card p { overflow-wrap: anywhere; }
+
+  .photographers-photo-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 94dvh;
+    padding: 18px 14px max(14px, env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    transform: none;
+  }
+  .photographers-photo-dialog .photographers-photo-view__visual img { max-width: 100%; max-height: 44dvh; }
+  .photographers-photo-view__layout, .photographers-photo-view__content { grid-template-columns: minmax(0, 1fr); }
+  .photographers-photo-view__actions { flex-wrap: wrap; }
+  .photographers-photo-view__actions .button { flex: 1 1 120px; }
+  .photographer-feed-grid, .photographers-feed-grid, .photographers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+
+  .toast { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; width: auto; max-width: none; text-align: center; }
+  .global-search-filters { align-items: stretch; }
+  .global-search-filter-list { display: flex; flex-wrap: wrap; }
+  .global-search-result--photo { grid-template-columns: 88px minmax(0, 1fr); }
+  .global-search-result--photo > img { width: 88px; height: 76px; }
+}
+
+@media (max-width: 420px) {
+  .site-header { padding-inline: 9px; gap: 5px; }
+  .brand { font-size: 18px; }
+  .brand__mark { width: 25px; height: 25px; flex-basis: 25px; }
+  .header-actions { gap: 2px; }
+  .header-actions .account-button { max-width: 68px; padding-inline: 6px; font-size: 9px; }
+  .menu-toggle { flex-basis: 35px; width: 35px; min-width: 35px; height: 35px; min-height: 35px; }
+  :where(.section-wrap, .admin-page, .community-page, .public-profile-page, .settings-page, .reading-library, .achievements-page, .global-search-page, .authors-section) {
+    width: calc(100% - 24px);
+    margin-right: 12px;
+    margin-left: 12px;
+  }
+  .hero__copy { padding-inline: 15px; }
+  .hero-art { height: 238px; min-height: 238px; }
+  .hero-book--back { left: calc(50% - 120px); width: 112px; height: 170px; }
+  .hero-book--front { left: calc(50% - 5px); width: 116px; height: 174px; }
+  .benefits { gap: 12px 7px; }
+  .benefit__icon { display: none; }
+  .book-grid, .catalog-grid, .catalog-books-grid { gap: 14px 9px; }
+  .book-cover { min-height: 165px; }
+  .authors-section .author-list { grid-template-columns: minmax(0, 1fr); }
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-stat-card span { font-size: 11px; }
+  .admin-stat-card strong { font-size: 21px; }
+  .game-combat__attack-fields { grid-template-columns: minmax(0, 1fr); }
+  .critical-dnd__hero h1 { font-size: clamp(28px, 8vw, 36px); }
+  .critical-dnd__stat { min-width: 0; }
+  .game-spellbook__slots, .game-spellbook__config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .achievement-card { grid-template-columns: 36px minmax(0, 1fr); gap: 8px; }
+  .achievement-card__emblem { width: 35px; height: 35px; }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  body { padding-left: 220px; }
+  .site-header { width: 220px; padding-inline: 14px; }
+  .section-wrap, .admin-page, .community-page, .public-profile-page, .settings-page, .reading-library, .achievements-page, .global-search-page {
+    width: min(calc(100% - 36px), 100%);
+    margin-right: 18px;
+    margin-left: 18px;
+  }
+  .book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .community-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .club-workspace { grid-template-columns: minmax(0, 1fr); }
+}
