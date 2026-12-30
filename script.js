@@ -3737,7 +3737,7 @@ async function renderCommunityNotifications() {
     list.replaceChildren();
     result.notifications.forEach((item) => {
       const row = createElement("a", "community-notification");
-      row.href = item.type === "club_message" ? `/club#topic/${item.target_id}` : `/users/${item.actor.id}`;
+      row.href = item.type === "club_message" ? `/club#topic/${item.target_id}` : item.type === "direct_message" ? "/messages?user=" + item.actor.id : `/users/${item.actor.id}`;
       const avatar = createElement("span", "community-notification-avatar");
       const fallback = item.actor.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
       if (item.actor.avatar_url) {
@@ -3749,7 +3749,7 @@ async function renderCommunityNotifications() {
         image.src = item.actor.avatar_url;
       } else avatar.textContent = fallback;
       const message = createElement("span", "community-notification-copy");
-      const notificationText = item.type === "club_message" ? " ответил(а) в вашей теме книжного клуба" : " подписался на ваш профиль";
+      const notificationText = item.type === "club_message" ? " ответил(а) в вашей теме книжного клуба" : item.type === "direct_message" ? " отправил(а) вам сообщение" : " подписался на ваш профиль";
       message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(notificationText));
       row.append(avatar, message, createElement("time", "", new Date(item.created_at).toLocaleDateString("ru-RU")));
       if (!item.read_at) row.classList.add("is-unread");
@@ -3931,6 +3931,99 @@ function openPublicPhotoViewer(photos, initialIndex = 0) {
   close.focus();
 }
 
+
+let activeMessageUserId = 0;
+let messageSearchTimer = null;
+function renderMessageAvatar(person) {
+  const avatar = createElement("span", "messages-avatar");
+  const fallback = String(person.display_name || "B").trim().charAt(0).toLocaleUpperCase("ru") || "B";
+  if (person.avatar_url) {
+    const image = document.createElement("img"); image.alt = ""; image.loading = "lazy"; image.decoding = "async";
+    image.addEventListener("error", () => { avatar.replaceChildren(); avatar.textContent = fallback; }, { once: true });
+    avatar.append(image); image.src = person.avatar_url;
+  } else avatar.textContent = fallback;
+  return avatar;
+}
+async function loadMessagesPage() {
+  const list = document.querySelector("#messages-conversations");
+  if (!list) return;
+  if (!currentUser) {
+    list.replaceChildren(createElement("p", "messages-hint", "Войди в аккаунт, чтобы пользоваться личными сообщениями."));
+    const thread = document.querySelector("#messages-thread");
+    if (thread) { thread.replaceChildren(); const empty = createElement("div", "messages-empty"); empty.append(createElement("h2", "", "Войди в Biblio"), createElement("p", "", "После входа здесь появятся твои переписки.")); thread.append(empty); }
+    return;
+  }
+  list.replaceChildren(createElement("p", "community-loading", "Загружаем переписки…"));
+  try {
+    const result = await api("/api/messages");
+    const conversations = Array.isArray(result.conversations) ? result.conversations : [];
+    list.replaceChildren(); document.querySelector("#messages-total").textContent = String(conversations.length);
+    if (!conversations.length) list.append(createElement("p", "messages-hint", "Пока нет переписок. Найди участника выше, чтобы написать первым."));
+    conversations.forEach((conversation) => {
+      const button = createElement("button", "messages-conversation"); button.type = "button";
+      button.classList.toggle("is-active", Number(conversation.user.id) === activeMessageUserId);
+      button.append(renderMessageAvatar(conversation.user));
+      const copy = createElement("span", "messages-conversation-copy");
+      const preview = (conversation.last_message.is_mine ? "Вы: " : "") + conversation.last_message.body;
+      copy.append(createElement("strong", "", conversation.user.display_name), createElement("small", "", preview)); button.append(copy);
+      if (conversation.unread_count) button.append(createElement("span", "messages-unread", String(conversation.unread_count)));
+      button.addEventListener("click", () => openMessageThread(conversation.user.id)); list.append(button);
+    });
+  } catch (error) { list.replaceChildren(createElement("p", "messages-hint", error.message || "Не удалось загрузить переписки.")); }
+}
+async function openMessageThread(userId, knownPerson = null) {
+  if (!currentUser) { openDialog("auth-dialog"); return; }
+  const otherId = Number(userId);
+  if (!Number.isInteger(otherId) || otherId <= 0 || otherId === Number(currentUser.id)) return;
+  activeMessageUserId = otherId;
+  const thread = document.querySelector("#messages-thread"); if (!thread) return;
+  thread.replaceChildren(createElement("p", "community-loading", "Открываем переписку…"));
+  try {
+    const result = await api("/api/messages/" + otherId); const person = result.user || knownPerson;
+    thread.replaceChildren();
+    const header = createElement("div", "messages-thread-header");
+    const profile = createElement("a", "messages-thread-person"); profile.href = "/users/" + otherId;
+    profile.append(renderMessageAvatar(person), createElement("strong", "", person.display_name)); header.append(profile);
+    const back = createElement("button", "button button--secondary messages-mobile-back", "← Переписки"); back.type = "button";
+    back.addEventListener("click", () => document.querySelector(".messages-layout")?.classList.remove("has-open-thread")); header.append(back);
+    const log = createElement("div", "messages-log"); log.setAttribute("aria-live", "polite");
+    if (!result.messages.length) log.append(createElement("p", "messages-hint messages-first-note", "Напиши " + person.display_name + " первое сообщение."));
+    result.messages.forEach((message) => {
+      const bubble = createElement("article", "messages-bubble" + (message.is_mine ? " is-mine" : ""));
+      bubble.append(createElement("p", "", message.body));
+      const date = new Date(message.created_at);
+      const timeText = Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ru", { dateStyle: "short", timeStyle: "short" });
+      bubble.append(createElement("time", "", timeText)); log.append(bubble);
+    });
+    const form = createElement("form", "messages-composer");
+    const field = document.createElement("textarea"); field.name = "body"; field.rows = 2; field.maxLength = 2000; field.required = true;
+    field.placeholder = "Напиши сообщение…"; field.setAttribute("aria-label", "Текст сообщения");
+    const send = createElement("button", "button button--primary", "Отправить"); send.type = "submit"; form.append(field, send);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); const body = field.value.trim(); if (!body || send.disabled) return; send.disabled = true;
+      try { await api("/api/messages/" + otherId, { method: "POST", body: JSON.stringify({ body }) }); await openMessageThread(otherId, person); await loadMessagesPage(); }
+      catch (error) { showToast(error.message); } finally { if (send.isConnected) send.disabled = false; }
+    });
+    thread.append(header, log, form); document.querySelector(".messages-layout")?.classList.add("has-open-thread"); log.scrollTop = log.scrollHeight;
+    await loadMessagesPage();
+  } catch (error) { thread.replaceChildren(createElement("p", "messages-hint", error.message || "Не удалось открыть переписку.")); }
+}
+async function searchMessageUsers(term) {
+  const panel = document.querySelector("#messages-search-results"); if (!panel) return;
+  const value = String(term || "").trim(); if (value.length < 2) { panel.hidden = true; panel.replaceChildren(); return; }
+  panel.hidden = false; panel.replaceChildren(createElement("p", "messages-hint", "Ищем участников…"));
+  try {
+    const result = await api("/api/users?limit=8&offset=0&q=" + encodeURIComponent(value)); panel.replaceChildren();
+    const people = (result.users || []).filter((person) => Number(person.id) !== Number(currentUser?.id));
+    if (!people.length) panel.append(createElement("p", "messages-hint", "Никого не нашли."));
+    people.forEach((person) => {
+      const button = createElement("button", "messages-search-person"); button.type = "button";
+      button.append(renderMessageAvatar(person), createElement("strong", "", person.display_name));
+      button.addEventListener("click", () => { panel.hidden = true; document.querySelector("#messages-user-search").value = ""; openMessageThread(person.id, person); }); panel.append(button);
+    });
+  } catch (error) { panel.replaceChildren(createElement("p", "messages-hint", error.message)); }
+}
+
 async function renderPublicProfile() {
   const match = location.pathname.match(/^\/users\/(\d+)$/);
   const content = document.querySelector("#public-profile-content");
@@ -3986,7 +4079,9 @@ async function renderPublicProfile() {
           await renderPublicProfile();
         } catch (error) { showToast(error.message); follow.disabled = false; }
       });
-      actions.append(report, follow);
+      const message = createElement("a", "button button--secondary", "Написать сообщение");
+      message.href = "/messages?user=" + person.id;
+      actions.append(report, follow, message);
       info.append(actions);
     } else info.append(createElement("span", "community-you-label", "Это ваш профиль"));
     card.append(avatar, info);
@@ -4252,6 +4347,7 @@ async function refreshAchievementProgress() {
 function applyPageLayout() {
   const routes = {
     "/community": "community",
+    "/messages": "messages",
     "/search": "search",
     "/": "home",
     "/catalog": "catalog",
@@ -4281,6 +4377,7 @@ function applyPageLayout() {
     library: ["#reading-library", "#my-library", "#library-login-page"],
     settings: ["#settings-page"],
     community: ["#community-page"],
+    messages: ["#messages-page"],
     profile: ["#public-profile-page"],
     search: ["#global-search-page"],
   };
@@ -4322,6 +4419,7 @@ function applyPageLayout() {
     library: "Моя библиотека — Biblio",
     settings: "Настройки — Biblio",
     community: "Сообщество — Biblio",
+    messages: "Сообщения — Biblio",
     profile: "Профиль участника — Biblio",
     search: "Поиск — Biblio",
   };
@@ -5862,6 +5960,14 @@ async function initialize() {
     const gamePageMatch = location.pathname.match(/^\/games\/([a-z0-9-]+)(?:\/play)?\/?$/);
     if (gamePageMatch) await openCatalogGame(decodeURIComponent(gamePageMatch[1]));
     if (currentUser && pagePath === "/library") await refreshMyBooks();
+    if (pagePath === "/messages") {
+      await loadMessagesPage();
+      const targetUser = Number(new URLSearchParams(location.search).get("user") || 0);
+      if (targetUser > 0 && targetUser !== Number(currentUser?.id)) {
+        const found = await api("/api/users/" + targetUser).catch(() => null);
+        if (found?.user) await openMessageThread(targetUser, found.user);
+      }
+    }
     if (pagePath === "/community") {
       await Promise.all([
         renderCommunityPeople(),
@@ -6101,6 +6207,10 @@ document.querySelector("#club-back-to-topics")?.addEventListener("click", () => 
   document.querySelector("#club-discussion-panel").hidden = true;
   selectedClubTopicId = null;
 });
+
+const messagesUserSearch = document.querySelector("#messages-user-search");
+if (messagesUserSearch) messagesUserSearch.addEventListener("input", () => { window.clearTimeout(messageSearchTimer); messageSearchTimer = window.setTimeout(() => searchMessageUsers(messagesUserSearch.value), 240); });
+document.querySelector("#messages-refresh")?.addEventListener("click", async () => { await loadMessagesPage(); if (activeMessageUserId) await openMessageThread(activeMessageUserId); });
 
 const communitySearch = document.querySelector("#community-search");
 if (communitySearch) {
