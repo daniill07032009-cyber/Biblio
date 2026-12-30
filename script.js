@@ -5778,7 +5778,7 @@ function loadPageSpecificAssets(page) {
     chessStyles.href = "/chess-theme.css?v=1";
     document.head.append(chessStyles);
     const chess = document.createElement("script");
-    chess.src = "/chess.js?v=12";
+    chess.src = "/chess.js?v=13";
     chess.async = true;
     window.__biblioChessLoadPromise = new Promise((resolve, reject) => {
       chess.addEventListener("load", resolve, { once: true });
