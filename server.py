@@ -2194,13 +2194,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
             recent = list(db.direct_messages.find({"$or": [{"sender_id": viewer["id"]}, {"recipient_id": viewer["id"]}]}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(500))
             other_ids = list({item["recipient_id"] if item["sender_id"] == viewer["id"] else item["sender_id"] for item in recent})
             people = {person["id"]: person for person in db.users.find({"id": {"$in": other_ids}}, {"id": 1, "display_name": 1, "avatar_url": 1})} if other_ids else {}
+            unread_counts = {item["_id"]: item["total"] for item in db.direct_messages.aggregate([
+                {"$match": {"recipient_id": viewer["id"], "read_at": None}},
+                {"$group": {"_id": "$sender_id", "total": {"$sum": 1}}},
+            ])}
             conversations, seen = [], set()
             for item in recent:
                 other_id = item["recipient_id"] if item["sender_id"] == viewer["id"] else item["sender_id"]
                 if other_id in seen or other_id not in people: continue
                 seen.add(other_id)
                 person = people[other_id]
-                unread_count = db.direct_messages.count_documents({"sender_id": other_id, "recipient_id": viewer["id"], "read_at": None})
+                unread_count = unread_counts.get(other_id, 0)
                 conversations.append({"user": {"id": other_id, "display_name": person.get("display_name", "Участник"), "avatar_url": avatar_public_url(other_id, person.get("avatar_url", ""))},
                     "last_message": {"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]}, "unread_count": unread_count})
             return {"conversations": conversations}, HTTPStatus.OK, []
@@ -3978,12 +3982,13 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 FROM direct_messages m JOIN users u ON u.id = CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END
                 WHERE m.sender_id = ? OR m.recipient_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT 500""",
                 (viewer["id"], viewer["id"], viewer["id"])).fetchall()
+            unread_counts = {item["sender_id"]: item["total"] for item in db.execute("SELECT sender_id, COUNT(*) AS total FROM direct_messages WHERE recipient_id = ? AND read_at IS NULL GROUP BY sender_id", (viewer["id"],)).fetchall()}
             conversations, seen = [], set()
             for item in rows:
                 other_id = item["other_id"]
                 if other_id in seen: continue
                 seen.add(other_id)
-                unread_count = db.execute("SELECT COUNT(*) AS total FROM direct_messages WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (other_id, viewer["id"])).fetchone()["total"]
+                unread_count = unread_counts.get(other_id, 0)
                 conversations.append({"user": {"id": other_id, "display_name": item["other_name"], "avatar_url": avatar_public_url(other_id, item["other_avatar"] or "")},
                     "last_message": {"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]}, "unread_count": unread_count})
             return {"conversations": conversations}, HTTPStatus.OK, []
