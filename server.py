@@ -179,6 +179,9 @@ def initialize_db():
         db.follows.create_index([("follower_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("created_at", DESCENDING)])
         db.notifications.create_index([("recipient_id", ASCENDING), ("read_at", ASCENDING)])
+        db.direct_messages.create_index([("id", ASCENDING)], unique=True)
+        db.direct_messages.create_index([("sender_id", ASCENDING), ("recipient_id", ASCENDING), ("created_at", DESCENDING)])
+        db.direct_messages.create_index([("recipient_id", ASCENDING), ("sender_id", ASCENDING), ("read_at", ASCENDING)])
         db.club_topics.create_index([("updated_at", DESCENDING), ("id", DESCENDING)])
         db.club_messages.create_index([("topic_id", ASCENDING), ("created_at", ASCENDING)])
         db.club_messages.create_index([("user_id", ASCENDING), ("topic_id", ASCENDING)])
@@ -286,6 +289,17 @@ def initialize_db():
             );
             CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(recipient_id, read_at);
+            CREATE TABLE IF NOT EXISTS direct_messages (
+                id INTEGER PRIMARY KEY,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                read_at TEXT,
+                CHECK(sender_id <> recipient_id)
+            );
+            CREATE INDEX IF NOT EXISTS direct_messages_sender_recipient_idx ON direct_messages(sender_id, recipient_id, created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_read_idx ON direct_messages(recipient_id, sender_id, read_at, created_at DESC, id DESC);
             CREATE TABLE IF NOT EXISTS club_topics (
                 id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2068,6 +2082,8 @@ class BiblioHandler(BaseHTTPRequestHandler):
             limit = limits.get((method, path))
             if limit:
                 self.enforce_rate_limit(path, limit[0], limit[1], limit[2])
+            if method == "POST" and re.fullmatch(r"/api/messages/\d+", path):
+                self.enforce_rate_limit("direct-messages", 40, 60, "Слишком часто отправляешь сообщения. Подожди минуту.")
             if method == "POST" and (
                 path == "/api/games/enter"
                 or re.fullmatch(r"/api/games/\d+/join", path)
@@ -2171,6 +2187,53 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_photographers_api(
                 self, db, method, path, query, APIError, True, next_mongo_id, utc_timestamp
             )
+
+        direct_thread_match = re.fullmatch(r"/api/messages/(\d+)", path)
+        if path == "/api/messages" and method == "GET":
+            viewer = self.current_user_mongo(db, required=True)
+            recent = list(db.direct_messages.find({"$or": [{"sender_id": viewer["id"]}, {"recipient_id": viewer["id"]}]}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(500))
+            other_ids = list({item["recipient_id"] if item["sender_id"] == viewer["id"] else item["sender_id"] for item in recent})
+            people = {person["id"]: person for person in db.users.find({"id": {"$in": other_ids}}, {"id": 1, "display_name": 1, "avatar_url": 1})} if other_ids else {}
+            conversations, seen = [], set()
+            for item in recent:
+                other_id = item["recipient_id"] if item["sender_id"] == viewer["id"] else item["sender_id"]
+                if other_id in seen or other_id not in people: continue
+                seen.add(other_id)
+                person = people[other_id]
+                unread_count = db.direct_messages.count_documents({"sender_id": other_id, "recipient_id": viewer["id"], "read_at": None})
+                conversations.append({"user": {"id": other_id, "display_name": person.get("display_name", "Участник"), "avatar_url": avatar_public_url(other_id, person.get("avatar_url", ""))},
+                    "last_message": {"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]}, "unread_count": unread_count})
+            return {"conversations": conversations}, HTTPStatus.OK, []
+        if direct_thread_match and method in ("GET", "POST"):
+            viewer = self.current_user_mongo(db, required=True)
+            other_id = int(direct_thread_match.group(1))
+            if other_id == viewer["id"]: raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя отправить сообщение самому себе.")
+            person = db.users.find_one({"id": other_id}, {"id": 1, "display_name": 1, "avatar_url": 1})
+            if person is None: raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if method == "GET":
+                now = utc_timestamp()
+                db.direct_messages.update_many({"sender_id": other_id, "recipient_id": viewer["id"], "read_at": None}, {"$set": {"read_at": now}})
+                db.notifications.update_many({"recipient_id": viewer["id"], "actor_id": other_id, "type": "direct_message", "read_at": None}, {"$set": {"read_at": now}})
+                try:
+                    limit = min(100, max(1, int((query.get("limit") or ["50"])[0])))
+                    before_id = max(0, int((query.get("before_id") or ["0"])[0]))
+                except (TypeError, ValueError): raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры переписки.")
+                selector = {"$or": [{"sender_id": viewer["id"], "recipient_id": other_id}, {"sender_id": other_id, "recipient_id": viewer["id"]}]}
+                if before_id: selector["id"] = {"$lt": before_id}
+                rows = list(db.direct_messages.find(selector).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(limit))
+                rows.reverse()
+                return {"user": {"id": other_id, "display_name": person.get("display_name", "Участник"), "avatar_url": avatar_public_url(other_id, person.get("avatar_url", ""))},
+                    "messages": [{"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]} for item in rows]}, HTTPStatus.OK, []
+            payload = self.read_json()
+            body = payload.get("body")
+            if not isinstance(body, str): raise APIError(HTTPStatus.BAD_REQUEST, "Напиши текст сообщения.")
+            body = body.strip()
+            if not body or len(body) > 2000: raise APIError(HTTPStatus.BAD_REQUEST, "Сообщение должно содержать от 1 до 2000 символов.")
+            stamp, message_id = utc_timestamp(), next_mongo_id(db, "direct_messages")
+            db.direct_messages.insert_one({"id": message_id, "sender_id": viewer["id"], "recipient_id": other_id, "body": body, "created_at": stamp, "read_at": None})
+            db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": other_id, "actor_id": viewer["id"], "type": "direct_message", "target_id": viewer["id"], "created_at": stamp, "read_at": None})
+            return {"message": {"id": message_id, "body": body, "created_at": stamp, "is_mine": True}}, HTTPStatus.CREATED, []
+
         if path == "/api/club/topics" and method == "GET":
             viewer=self.current_user_mongo(db,required=True)
             try:
@@ -2619,6 +2682,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "type": item["type"],
                         "created_at": item["created_at"],
                         "read_at": item.get("read_at"),
+                        "target_id": item.get("target_id"),
                         "actor": {
                             "id": actor["id"],
                             "display_name": actor["display_name"],
@@ -3906,6 +3970,57 @@ class BiblioHandler(BaseHTTPRequestHandler):
             return dispatch_dnd_solo_story(self, db, method, path, APIError, False)
         if path.startswith("/api/chess/"):
             return dispatch_chess_api(self, db, method, path, APIError, False)
+
+        direct_thread_match = re.fullmatch(r"/api/messages/(\d+)", path)
+        if path == "/api/messages" and method == "GET":
+            viewer = self.current_user(db, required=True)
+            rows = db.execute("""SELECT m.*, u.id AS other_id, u.display_name AS other_name, u.avatar_url AS other_avatar
+                FROM direct_messages m JOIN users u ON u.id = CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END
+                WHERE m.sender_id = ? OR m.recipient_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT 500""",
+                (viewer["id"], viewer["id"], viewer["id"])).fetchall()
+            conversations, seen = [], set()
+            for item in rows:
+                other_id = item["other_id"]
+                if other_id in seen: continue
+                seen.add(other_id)
+                unread_count = db.execute("SELECT COUNT(*) AS total FROM direct_messages WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (other_id, viewer["id"])).fetchone()["total"]
+                conversations.append({"user": {"id": other_id, "display_name": item["other_name"], "avatar_url": avatar_public_url(other_id, item["other_avatar"] or "")},
+                    "last_message": {"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]}, "unread_count": unread_count})
+            return {"conversations": conversations}, HTTPStatus.OK, []
+        if direct_thread_match and method in ("GET", "POST"):
+            viewer = self.current_user(db, required=True)
+            other_id = int(direct_thread_match.group(1))
+            if other_id == viewer["id"]: raise APIError(HTTPStatus.BAD_REQUEST, "Нельзя отправить сообщение самому себе.")
+            person = db.execute("SELECT id, display_name, avatar_url FROM users WHERE id = ?", (other_id,)).fetchone()
+            if person is None: raise APIError(HTTPStatus.NOT_FOUND, "Пользователь не найден.")
+            if method == "GET":
+                now = utc_timestamp()
+                db.execute("UPDATE direct_messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (now, other_id, viewer["id"]))
+                db.execute("UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND actor_id = ? AND type = 'direct_message' AND read_at IS NULL", (now, viewer["id"], other_id))
+                try:
+                    limit = min(100, max(1, int((query.get("limit") or ["50"])[0])))
+                    before_id = max(0, int((query.get("before_id") or ["0"])[0]))
+                except (TypeError, ValueError): raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры переписки.")
+                sql = """SELECT id, sender_id, body, created_at FROM direct_messages
+                    WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))"""
+                params = [viewer["id"], other_id, other_id, viewer["id"]]
+                if before_id: sql += " AND id < ?"; params.append(before_id)
+                sql += " ORDER BY created_at DESC, id DESC LIMIT ?"; params.append(limit)
+                messages = db.execute(sql, params).fetchall()
+                messages.reverse()
+                return {"user": {"id": person["id"], "display_name": person["display_name"], "avatar_url": avatar_public_url(other_id, person["avatar_url"] or "")},
+                    "messages": [{"id": item["id"], "body": item["body"], "created_at": item["created_at"], "is_mine": item["sender_id"] == viewer["id"]} for item in messages]}, HTTPStatus.OK, []
+            payload = self.read_json()
+            body = payload.get("body")
+            if not isinstance(body, str): raise APIError(HTTPStatus.BAD_REQUEST, "Напиши текст сообщения.")
+            body = body.strip()
+            if not body or len(body) > 2000: raise APIError(HTTPStatus.BAD_REQUEST, "Сообщение должно содержать от 1 до 2000 символов.")
+            stamp = utc_timestamp()
+            cursor = db.execute("INSERT INTO direct_messages(sender_id, recipient_id, body, created_at) VALUES(?,?,?,?)", (viewer["id"], other_id, body, stamp))
+            message_id = cursor.lastrowid
+            db.execute("INSERT INTO notifications(recipient_id, actor_id, type, target_id, created_at) VALUES(?, ?, 'direct_message', ?, ?)", (other_id, viewer["id"], viewer["id"], stamp))
+            return {"message": {"id": message_id, "body": body, "created_at": stamp, "is_mine": True}}, HTTPStatus.CREATED, []
+
         if path == "/api/club/topics" and method == "GET":
             viewer=self.current_user(db,required=True)
             try:
@@ -4342,6 +4457,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "type": row["type"],
                 "created_at": row["created_at"],
                 "read_at": row["read_at"],
+                "target_id": row["target_id"] if "target_id" in row.keys() else None,
                 "actor": {
                     "id": row["actor_id"],
                     "display_name": row["display_name"],
@@ -5832,6 +5948,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "/library",
                 "/settings",
                 "/community",
+                "/messages",
                 "/photographers",
                 "/photographers/create",
                 "/admin",
