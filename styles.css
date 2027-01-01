@@ -4556,3 +4556,7 @@ button, input, select, textarea {
 
 
 .messages-nav-unread { display:inline-grid; place-items:center; min-width:17px; height:17px; margin-left:.25rem; padding:0 .25rem; border-radius:99px; background:#8b5cf6; color:#fff; font-size:.65rem; line-height:1; vertical-align:middle; }
+
+
+/* Mixed publication cards in the community feed */
+.community-feed-photo { display:block; width:100%; max-height:420px; aspect-ratio:16/10; object-fit:cover; border-radius:14px; background:rgba(255,255,255,.04); }
