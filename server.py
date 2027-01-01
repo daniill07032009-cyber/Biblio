@@ -2624,9 +2624,12 @@ class BiblioHandler(BaseHTTPRequestHandler):
             ]
             if not followed_ids:
                 return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
-            selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
-            total = db.books.count_documents(selector)
-            books = list(db.books.find(selector).sort("created_at", DESCENDING).skip(offset).limit(limit))
+            book_selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
+            photo_selector = {"user_id": {"$in": followed_ids}, "status": "published"}
+            total = db.books.count_documents(book_selector) + db.photographer_photos.count_documents(photo_selector)
+            fetch_count = min(5050, offset + limit)
+            books = list(db.books.find(book_selector).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(fetch_count))
+            photos = list(db.photographer_photos.find(photo_selector, {"image_data": 0, "thumbnail_data": 0}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(fetch_count))
             authors = {
                 person["id"]: person
                 for person in db.users.find({"id": {"$in": followed_ids}})
@@ -2640,19 +2643,39 @@ class BiblioHandler(BaseHTTPRequestHandler):
                     "type": "book_published",
                     "created_at": book.get("created_at", ""),
                     "book": {
-                        "id": book["id"],
-                        "title": book["title"],
+                        "id": book["id"], "title": book["title"],
                         "author": book.get("author", author["display_name"]),
                         "description": book.get("description", ""),
-                        "genre": book.get("genre", ""),
-                        "age_rating": book.get("age_rating", ""),
+                        "genre": book.get("genre", ""), "age_rating": book.get("age_rating", ""),
                     },
                     "user": {
-                        "id": author["id"],
-                        "display_name": author["display_name"],
+                        "id": author["id"], "display_name": author["display_name"],
                         "avatar_url": avatar_public_url(author["id"], author.get("avatar_url", "")),
                     },
                 })
+            for photo in photos:
+                author = authors.get(photo["user_id"])
+                if not author:
+                    continue
+                photo_id = photo["id"]
+                photo_version = photo.get("updated_at") or photo.get("created_at") or "1"
+                items.append({
+                    "type": "photo_published",
+                    "created_at": photo.get("created_at", ""),
+                    "photo": {
+                        "id": photo_id, "title": photo.get("title", ""),
+                        "description": photo.get("description", ""),
+                        "category": photo.get("category", ""),
+                        "image_url": f"/api/photographers/photos/{photo_id}/image?v={photo_version}",
+                        "thumbnail_url": f"/api/photographers/photos/{photo_id}/image?size=thumb&v={photo_version}",
+                    },
+                    "user": {
+                        "id": author["id"], "display_name": author["display_name"],
+                        "avatar_url": avatar_public_url(author["id"], author.get("avatar_url", "")),
+                    },
+                })
+            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or {}).get("id", 0))), reverse=True)
+            items = items[offset:offset + limit]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
         if method == "POST" and path == "/api/notifications/read":
@@ -4389,6 +4412,7 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 offset = max(0, int((query.get("offset") or ["0"])[0]))
             except (TypeError, ValueError):
                 raise APIError(HTTPStatus.BAD_REQUEST, "Некорректные параметры ленты.")
+            fetch_count = min(5050, offset + limit)
             rows = db.execute(
                 """
                 SELECT books.id, books.title, books.author, books.description, books.genre,
@@ -4398,36 +4422,49 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 JOIN books ON books.owner_id = follows.followed_id
                 JOIN users ON users.id = follows.followed_id
                 WHERE follows.follower_id = ? AND books.status = 'published'
-                ORDER BY books.created_at DESC, books.id DESC
-                LIMIT ? OFFSET ?
+                ORDER BY books.created_at DESC, books.id DESC LIMIT ?
                 """,
-                (viewer["id"], limit, offset),
+                (viewer["id"], fetch_count),
             ).fetchall()
-            total = db.execute(
+            photo_rows = db.execute(
                 """
-                SELECT COUNT(*) AS total
-                FROM follows JOIN books ON books.owner_id = follows.followed_id
-                WHERE follows.follower_id = ? AND books.status = 'published'
+                SELECT p.id, p.user_id, p.title, p.description, p.category, p.created_at, p.updated_at,
+                    u.display_name, u.avatar_url
+                FROM follows f
+                JOIN photographer_photos p ON p.user_id = f.followed_id
+                JOIN users u ON u.id = p.user_id
+                WHERE f.follower_id = ? AND p.status = 'published'
+                ORDER BY p.created_at DESC, p.id DESC LIMIT ?
                 """,
+                (viewer["id"], fetch_count),
+            ).fetchall()
+            total_books = db.execute(
+                "SELECT COUNT(*) total FROM follows JOIN books ON books.owner_id=follows.followed_id WHERE follows.follower_id=? AND books.status='published'",
                 (viewer["id"],),
             ).fetchone()["total"]
+            total_photos = db.execute(
+                "SELECT COUNT(*) total FROM follows JOIN photographer_photos ON photographer_photos.user_id=follows.followed_id WHERE follows.follower_id=? AND photographer_photos.status='published'",
+                (viewer["id"],),
+            ).fetchone()["total"]
+            total = total_books + total_photos
             items = [{
-                "type": "book_published",
-                "created_at": row["created_at"],
-                "book": {
-                    "id": row["id"],
-                    "title": row["title"],
-                    "author": row["author"],
-                    "description": row["description"],
-                    "genre": row["genre"],
-                    "age_rating": row["age_rating"],
-                },
-                "user": {
-                    "id": row["user_id"],
-                    "display_name": row["display_name"],
-                    "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"] if "avatar_url" in row.keys() else ""),
-                },
+                "type": "book_published", "created_at": row["created_at"],
+                "book": {"id": row["id"], "title": row["title"], "author": row["author"],
+                    "description": row["description"], "genre": row["genre"], "age_rating": row["age_rating"]},
+                "user": {"id": row["user_id"], "display_name": row["display_name"],
+                    "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"] or "")},
             } for row in rows]
+            items.extend({
+                "type": "photo_published", "created_at": row["created_at"],
+                "photo": {"id": row["id"], "title": row["title"], "description": row["description"],
+                    "category": row["category"],
+                    "image_url": f"/api/photographers/photos/{row['id']}/image?v={row['updated_at'] or row['created_at'] or '1'}",
+                    "thumbnail_url": f"/api/photographers/photos/{row['id']}/image?size=thumb&v={row['updated_at'] or row['created_at'] or '1'}"},
+                "user": {"id": row["user_id"], "display_name": row["display_name"],
+                    "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"] or "")},
+            } for row in photo_rows)
+            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or {}).get("id", 0))), reverse=True)
+            items = items[offset:offset + limit]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
         if method == "POST" and path == "/api/notifications/read":
