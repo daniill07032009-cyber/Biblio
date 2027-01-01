@@ -5150,3 +5150,27 @@ body {
   .auth-panel__secure { font-size:7px; }
   .auth-dialog--redesigned h2 { font-size:28px; }
 }
+
+/* Final specificity guard: legacy auth-locked selectors must not override the new dialog. */
+.auth-locked #auth-dialog.auth-dialog--redesigned {
+  position:fixed; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  width:min(920px,calc(100vw - 40px)); max-width:920px;
+  max-height:min(760px,calc(100dvh - 32px)); margin:0; padding:0;
+  overflow:auto; border:1px solid #403452; border-radius:25px;
+  background:#171321; color:#f5f0fc;
+  box-shadow:0 35px 120px #000b,0 0 100px #9a79dc1c;
+}
+.auth-locked #auth-dialog.auth-dialog--redesigned::backdrop {
+  background:#08060dcc; backdrop-filter:blur(12px);
+}
+@media (max-width:760px) {
+  .auth-locked #auth-dialog.auth-dialog--redesigned {
+    width:calc(100vw - 20px); max-width:500px;
+    max-height:calc(100dvh - 20px); padding:0; border-radius:19px;
+  }
+}
+@media (max-width:420px) {
+  .auth-locked #auth-dialog.auth-dialog--redesigned {
+    width:calc(100vw - 16px); max-height:calc(100dvh - 16px);
+  }
+}
