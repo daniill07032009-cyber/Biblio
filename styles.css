@@ -4744,3 +4744,45 @@ dialog#auth-dialog[open]::backdrop {
   dialog#auth-dialog[open] .auth-intro { margin-bottom: 12px; }
   dialog#auth-dialog[open] .auth-tabs { margin-block: 12px; }
 }
+
+
+/* Test 2 — center the authentication dialogs against the visible viewport. */
+body.auth-locked dialog.auth-dialog[open] {
+  display: block !important;
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  inset: auto !important;
+  margin: 0 !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(460px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  height: auto !important;
+  max-height: calc(100dvh - 32px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+  overscroll-behavior: contain;
+}
+body.auth-locked dialog.auth-dialog[open] form {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  body.auth-locked dialog.auth-dialog[open] {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+    padding: 24px 20px !important;
+    border-radius: 20px !important;
+  }
+}
+@media (max-height: 620px) {
+  body.auth-locked dialog.auth-dialog[open] {
+    max-height: calc(100dvh - 16px) !important;
+    padding-top: 18px !important;
+    padding-bottom: 18px !important;
+  }
+}
