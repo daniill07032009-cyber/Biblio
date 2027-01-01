@@ -4560,3 +4560,10 @@ button, input, select, textarea {
 
 /* Mixed publication cards in the community feed */
 .community-feed-photo { display:block; width:100%; max-height:420px; aspect-ratio:16/10; object-fit:cover; border-radius:14px; background:rgba(255,255,255,.04); }
+
+
+/* Community activity feed: achievements and follows */
+.community-feed-achievement { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--border, rgba(255,255,255,.1)); border-radius:14px; background:rgba(151,111,255,.08); }
+.community-feed-achievement-icon { display:grid; place-items:center; flex:0 0 48px; width:48px; height:48px; border-radius:14px; background:rgba(151,111,255,.16); color:var(--accent, #b69aff); font-size:24px; }
+.community-feed-achievement-copy { display:grid; gap:4px; min-width:0; }
+.community-feed-achievement-copy small { color:var(--muted, #a6a0b4); }
