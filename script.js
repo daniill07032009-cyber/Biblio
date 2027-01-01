@@ -3687,12 +3687,35 @@ async function renderCommunityFeed() {
         image.src = item.user.avatar_url;
       } else avatar.textContent = fallback;
       const isPhoto = item.type === "photo_published" && item.photo;
+      const isAchievement = item.type === "achievement_unlocked" && item.achievement;
+      const isFollow = item.type === "user_followed" && item.target_user;
+      const activityLabel = isPhoto ? "опубликовал(а) новую фотографию" : isAchievement ? "получил(а) достижение" : isFollow ? "подписался(ась) на пользователя" : "опубликовал(а) новую книгу";
       const author = createElement("span", "community-feed-author-copy");
-      author.append(createElement("strong", "", item.user.display_name),
-        createElement("small", "", isPhoto ? "опубликовал(а) новую фотографию" : "опубликовал(а) новую книгу"));
+      author.append(createElement("strong", "", item.user.display_name), createElement("small", "", activityLabel));
       head.append(avatar, author);
       const actions = createElement("div", "community-feed-actions");
-      if (isPhoto) {
+      if (isAchievement) {
+        const achievement = item.achievement;
+        const panel = createElement("div", "community-feed-achievement");
+        const symbol = createElement("span", "community-feed-achievement-icon", achievement.icon || "✦");
+        const copy = createElement("span", "community-feed-achievement-copy");
+        copy.append(createElement("strong", "", achievement.title || "Достижение"));
+        if (achievement.description) copy.append(createElement("small", "", achievement.description));
+        if (achievement.points) copy.append(createElement("small", "", "+" + achievement.points + " очков"));
+        panel.append(symbol, copy);
+        const open = createElement("a", "button button--secondary", "Профиль автора");
+        open.href = "/users/" + item.user.id;
+        actions.append(open); card.append(head, panel, actions);
+      } else if (isFollow) {
+        const sentence = createElement("p", "community-feed-description");
+        sentence.append(document.createTextNode("Теперь подписан(а) на "));
+        const target = createElement("a", "text-link", item.target_user.display_name);
+        target.href = "/users/" + item.target_user.id;
+        sentence.append(target, document.createTextNode("."));
+        const open = createElement("a", "button button--secondary", "Открыть профиль");
+        open.href = "/users/" + item.user.id;
+        actions.append(open); card.append(head, sentence, actions);
+      } else if (isPhoto) {
         const photo = item.photo;
         const image = document.createElement("img");
         image.className = "community-feed-photo";
@@ -3756,7 +3779,7 @@ async function renderCommunityNotifications() {
     list.replaceChildren();
     result.notifications.forEach((item) => {
       const row = createElement("a", "community-notification");
-      row.href = item.type === "club_message" ? `/club#topic/${item.target_id}` : item.type === "direct_message" ? "/messages?user=" + item.actor.id : `/users/${item.actor.id}`;
+      row.href = item.type === "club_message" ? `/club#topic/${item.target_id}` : item.type === "direct_message" ? "/messages?user=" + item.actor.id : item.type === "achievement_unlocked" ? "/achievements" : `/users/${item.actor.id}`;
       const avatar = createElement("span", "community-notification-avatar");
       const fallback = item.actor.display_name.trim().charAt(0).toLocaleUpperCase("ru") || "B";
       if (item.actor.avatar_url) {
@@ -3768,7 +3791,7 @@ async function renderCommunityNotifications() {
         image.src = item.actor.avatar_url;
       } else avatar.textContent = fallback;
       const message = createElement("span", "community-notification-copy");
-      const notificationText = item.type === "club_message" ? " ответил(а) в вашей теме книжного клуба" : item.type === "direct_message" ? " отправил(а) вам сообщение" : " подписался на ваш профиль";
+      const notificationText = item.type === "club_message" ? " ответил(а) в вашей теме книжного клуба" : item.type === "direct_message" ? " отправил(а) вам сообщение" : item.type === "achievement_unlocked" ? " получил(а) новое достижение" : " подписался на ваш профиль";
       message.append(createElement("strong", "", item.actor.display_name), document.createTextNode(notificationText));
       row.append(avatar, message, createElement("time", "", new Date(item.created_at).toLocaleDateString("ru-RU")));
       if (!item.read_at) row.classList.add("is-unread");
