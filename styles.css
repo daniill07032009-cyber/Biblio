@@ -4699,3 +4699,48 @@ body.auth-locked dialog.auth-dialog::backdrop {
   body.auth-locked .auth-intro { margin-bottom: 12px; }
   body.auth-locked .auth-tabs { margin: 12px 0; }
 }
+
+
+/* Registration dialog positioning fix — independent of legacy dialog rules. */
+dialog#auth-dialog[open] {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  transform: none !important;
+  width: min(460px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  height: max-content;
+  max-height: calc(100dvh - 32px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  box-sizing: border-box;
+  padding: 32px !important;
+  border-radius: 24px;
+  animation: auth-dialog-fade .18s ease-out both !important;
+}
+@keyframes auth-dialog-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+dialog#auth-dialog[open]::backdrop {
+  background: rgba(6,4,12,.9);
+  backdrop-filter: blur(14px);
+}
+@media (max-width: 520px) {
+  dialog#auth-dialog[open] {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+    padding: 25px 20px !important;
+    border-radius: 20px;
+  }
+}
+@media (max-height: 620px) {
+  dialog#auth-dialog[open] {
+    max-height: calc(100dvh - 16px) !important;
+    padding-block: 18px !important;
+  }
+  dialog#auth-dialog[open] .auth-brand { margin-bottom: 12px; }
+  dialog#auth-dialog[open] .auth-intro { margin-bottom: 12px; }
+  dialog#auth-dialog[open] .auth-tabs { margin-block: 12px; }
+}
