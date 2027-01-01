@@ -4961,6 +4961,7 @@ authForm.addEventListener("submit", async (event) => {
       return;
     }
     currentUser = result.user;
+    document.body.classList.remove("auth-locked");
     updateAccountUI();
     if (currentUser) {
       try {
@@ -5000,6 +5001,7 @@ emailVerificationForm.addEventListener("submit", async (event) => {
       body: JSON.stringify({ email: pendingVerificationEmail, code }),
     });
     currentUser = result.user;
+    document.body.classList.remove("auth-locked");
     pendingVerificationEmail = "";
     closeDialog(emailVerificationDialog);
     updateAccountUI();
@@ -6000,6 +6002,13 @@ async function initialize() {
       publicPageDataPromise,
     ]);
     currentUser = result.user;
+    if (currentUser) {
+      document.body.classList.remove("auth-locked");
+    } else {
+      document.body.classList.add("auth-locked");
+      setAuthMode("login");
+      if (!authDialog.open) openDialog("auth-dialog");
+    }
     updateAccountUI();
     const adminNavLink = document.querySelector("#admin-panel-link");
     if (adminNavLink) {
