@@ -18,11 +18,11 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=52" />
+    <link rel="stylesheet" href="/styles.css?v=53" />
     <link rel="stylesheet" href="/reader-refresh.css?v=15" />
-    <script src="/script.js?v=65" defer></script>
+    <script src="/script.js?v=66" defer></script>
   </head>
-  <body>
+  <body class="auth-locked">
     <header class="site-header" id="top">
       <a class="brand" href="/" aria-label="Biblio — на главную">
         <span class="brand__mark" aria-hidden="true">b</span>
@@ -779,8 +779,10 @@
     <dialog class="dialog auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
       <button class="dialog-close" id="auth-close" type="button" aria-label="Закрыть" data-close>×</button>
       <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <span class="eyebrow">Добро пожаловать в Biblio</span>
-      <h2 id="auth-title">Войти в аккаунт</h2>
+      <div class="auth-brand"><span class="auth-brand__mark">b</span><span>biblio</span><small>ТВОЁ ПРОСТРАНСТВО ИСТОРИЙ</small></div>
+      <span class="eyebrow">Твоя следующая глава начинается здесь</span>
+      <h2 id="auth-title">Войти в Biblio</h2>
+      <p class="auth-intro">Читай, создавай книги и находи людей, которым близки твои истории.</p>
       <div class="auth-tabs" role="group" aria-label="Вход или регистрация">
         <button class="is-active" type="button" data-auth-mode="login">Вход</button>
         <button type="button" data-auth-mode="register">Регистрация</button>
