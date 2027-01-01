@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=55" />
+    <link rel="stylesheet" href="/styles.css?v=56" />
     <link rel="stylesheet" href="/reader-refresh.css?v=15" />
     <script src="/script.js?v=66" defer></script>
   </head>
@@ -240,36 +240,29 @@
         <div id="public-profile-social-list" class="community-grid" hidden></div>
       </section>
 
-      <section class="hero" aria-labelledby="hero-title">
+      <section class="hero hero--new" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <span class="eyebrow"><span class="eyebrow__dot"></span> Твоя следующая любимая книга</span>
-          <h1 id="hero-title">Истории,<br />которые <em>остаются.</em></h1>
-          <p>Открывай новые миры, находи близких по духу авторов и читай в своём ритме.</p>
+          <span class="eyebrow"><span class="eyebrow__dot"></span> Цифровое пространство для историй</span>
+          <h1 id="hero-title">Твоя история.<br /><em>Твой мир.</em></h1>
+          <p>Biblio объединяет читателей, авторов и фотографов. Открывай новые книги, создавай собственные истории и находи людей, с которыми совпадает настроение.</p>
           <div class="hero__buttons">
-            <a class="button button--primary" href="/catalog">Выбрать книгу <span aria-hidden="true">↗</span></a>
-            <a class="text-link" href="/catalog">Исследовать жанры <span aria-hidden="true">→</span></a>
+            <a class="button button--primary" href="/catalog">Открыть каталог <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="/authors">Познакомиться с авторами <span aria-hidden="true">→</span></a>
           </div>
-          <div class="reader-note">
-            <span><strong id="registered-account-count">—</strong> аккаунтов зарегистрировано</span>
+          <div class="hero-proof">
+            <div class="hero-proof__avatars" aria-hidden="true"><span>Б</span><span>А</span><span>К</span><span>✦</span></div>
+            <span><strong id="registered-account-count">—</strong><small>участников уже в Biblio</small></span>
           </div>
         </div>
-
-        <div class="hero-art" aria-label="Иллюстрация книжного сообщества Biblio">
-          <div class="hero-art__sun"></div>
-          <div class="hero-sticker"><span>книги<br />авторов</span><b>✳</b></div>
-          <div class="hero-book hero-book--back">
-            <span class="hero-book__ornament">✳</span>
-            <small>пространство для идей</small>
-            <strong>BIBLIO</strong>
-            <span class="hero-book__author">ТВОЯ ИСТОРИЯ</span>
-          </div>
-          <div class="hero-book hero-book--front">
-            <span class="hero-book__moon">◒</span>
-            <small>читай и публикуй</small>
-            <strong>Истории<br />авторов</strong>
-            <span class="hero-book__author">КНИЖНОЕ СООБЩЕСТВО</span>
-          </div>
-          <div class="hero-art__caption"><span>ОТ АВТОРОВ</span><i></i><span>Публикации сообщества</span></div>
+        <div class="hero-art hero-art--new" aria-label="Визуальная композиция из книг">
+          <div class="hero-art__orb hero-art__orb--one"></div>
+          <div class="hero-art__orb hero-art__orb--two"></div>
+          <div class="hero-art__grid"></div>
+          <div class="hero-float-note hero-float-note--top"><span class="hero-float-note__icon">✧</span><span><b>Твоя библиотека</b><small>Собирай любимое</small></span></div>
+          <div class="hero-cover hero-cover--violet"><span class="hero-cover__symbol">✳</span><small>ИСТОРИЯ № 001</small><strong>За<br />гранью<br />страниц</strong><i>BIBLIO EDITION</i></div>
+          <div class="hero-cover hero-cover--amber"><span class="hero-cover__symbol">◒</span><small>НОВАЯ ГЛАВА</small><strong>Место<br />для света</strong><i>КНИЖНОЕ СООБЩЕСТВО</i></div>
+          <div class="hero-float-note hero-float-note--bottom"><span class="hero-float-note__pulse"></span><span><b>Читай. Пиши. Делись.</b><small>Всё начинается с тебя</small></span></div>
+          <span class="hero-art__orbit-label">READ · CREATE · CONNECT</span>
         </div>
       </section>
 
@@ -776,24 +769,35 @@
         <p id="report-message" role="status"></p>
       </form>
     </dialog>
-    <dialog class="dialog auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+    <dialog class="dialog auth-dialog auth-dialog--redesigned" id="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-intro">
       <button class="dialog-close" id="auth-close" type="button" aria-label="Закрыть" data-close>×</button>
-      <button class="dialog-back" type="button" data-back hidden>← Назад</button>
-      <div class="auth-brand"><span class="auth-brand__mark">b</span><span>biblio</span><small>ТВОЁ ПРОСТРАНСТВО ИСТОРИЙ</small></div>
-      <span class="eyebrow">Твоя следующая глава начинается здесь</span>
-      <h2 id="auth-title">Войти в Biblio</h2>
-      <p class="auth-intro">Читай, создавай книги и находи людей, которым близки твои истории.</p>
-      <div class="auth-tabs" role="group" aria-label="Вход или регистрация">
-        <button class="is-active" type="button" data-auth-mode="login">Вход</button>
-        <button type="button" data-auth-mode="register">Регистрация</button>
+      <div class="auth-layout">
+        <aside class="auth-visual" aria-hidden="true">
+          <div class="auth-visual__glow"></div>
+          <div class="auth-visual__brand"><span class="auth-brand__mark">b</span><span>biblio</span></div>
+          <div class="auth-visual__book"><span>ТВОЯ СЛЕДУЮЩАЯ ГЛАВА</span><strong>Истории<br />начинаются<br /><em>здесь.</em></strong><i>✳</i></div>
+          <div class="auth-visual__bottom"><span>ЧИТАЙ · СОЗДАВАЙ · ОБЩАЙСЯ</span><small>Пространство, где каждая история находит своего читателя.</small></div>
+        </aside>
+        <div class="auth-panel">
+          <button class="dialog-back" type="button" data-back hidden>← Назад</button>
+          <div class="auth-panel__top"><span class="auth-kicker"><i></i> ТВОЁ ПРОСТРАНСТВО ИСТОРИЙ</span><span class="auth-panel__secure">● Защищённый вход</span></div>
+          <span class="eyebrow">Рады видеть тебя в Biblio</span>
+          <h2 id="auth-title">Войти в аккаунт</h2>
+          <p class="auth-intro" id="auth-intro">Продолжай читать, сохраняй любимое и делись собственными историями.</p>
+          <div class="auth-tabs" role="group" aria-label="Вход или регистрация">
+            <button class="is-active" type="button" data-auth-mode="login">Вход</button>
+            <button type="button" data-auth-mode="register">Создать аккаунт</button>
+          </div>
+          <form id="auth-form">
+            <label id="auth-name-field" hidden>Твоё имя<input name="display_name" maxlength="60" autocomplete="name" placeholder="Как тебя называть?" /></label>
+            <label>Email<input name="email" type="email" maxlength="254" autocomplete="email" placeholder="name@example.com" required /></label>
+            <label>Пароль<input name="password" type="password" minlength="8" maxlength="256" autocomplete="current-password" placeholder="Не менее 8 символов" required /></label>
+            <button class="button button--primary" id="auth-submit" type="submit">Войти в Biblio <span aria-hidden="true">↗</span></button>
+          </form>
+          <p class="auth-note"><span aria-hidden="true">✦</span> Твои книги, профиль и прогресс чтения будут сохранены в одном месте.</p>
+          <p class="auth-switch-hint">Нажимая «Создать аккаунт», ты присоединяешься к сообществу Biblio.</p>
+        </div>
       </div>
-      <form id="auth-form">
-        <label id="auth-name-field" hidden>Как к тебе обращаться?<input name="display_name" maxlength="60" autocomplete="name" /></label>
-        <label>Email<input name="email" type="email" maxlength="254" autocomplete="email" required /></label>
-        <label>Пароль<input name="password" type="password" minlength="8" maxlength="256" autocomplete="current-password" required /></label>
-        <button class="button button--primary" id="auth-submit" type="submit">Войти</button>
-      </form>
-      <p class="auth-note">Книги, профиль и черновики сохраняются в твоём аккаунте.</p>
     </dialog>
     <dialog class="dialog auth-dialog email-verification-dialog" id="email-verification-dialog" aria-labelledby="email-verification-title">
       <button class="dialog-close" type="button" aria-label="Закрыть" data-close>×</button>
