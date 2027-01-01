@@ -3686,18 +3686,37 @@ async function renderCommunityFeed() {
         avatar.append(image);
         image.src = item.user.avatar_url;
       } else avatar.textContent = fallback;
+      const isPhoto = item.type === "photo_published" && item.photo;
       const author = createElement("span", "community-feed-author-copy");
-      author.append(createElement("strong", "", item.user.display_name), createElement("small", "", "опубликовал(а) новую книгу"));
+      author.append(createElement("strong", "", item.user.display_name),
+        createElement("small", "", isPhoto ? "опубликовал(а) новую фотографию" : "опубликовал(а) новую книгу"));
       head.append(avatar, author);
-      const title = createElement("h3", "", item.book.title);
-      const description = createElement("p", "community-feed-description", item.book.description || "Автор пока не добавил описание.");
-      const meta = createElement("div", "community-feed-meta");
-      [item.book.genre, item.book.age_rating].filter(Boolean).forEach((value) => meta.append(createElement("span", "", value)));
       const actions = createElement("div", "community-feed-actions");
-      const read = createElement("a", "button button--primary", "Открыть книгу");
-      read.href = `/catalog#book/${item.book.id}`;
-      actions.append(read);
-      card.append(head, title, description, meta, actions);
+      if (isPhoto) {
+        const photo = item.photo;
+        const image = document.createElement("img");
+        image.className = "community-feed-photo";
+        image.src = photo.thumbnail_url || photo.image_url;
+        image.alt = photo.title || "Новая фотография";
+        image.loading = "lazy"; image.decoding = "async";
+        image.addEventListener("error", () => image.remove(), { once: true });
+        const title = createElement("h3", "", photo.title || "Новая фотография");
+        const description = createElement("p", "community-feed-description", photo.description || "Новая работа фотографа сообщества Biblio.");
+        const open = createElement("a", "button button--primary", "Открыть портфолио");
+        open.href = `/photographers#photographer/${item.user.id}`;
+        actions.append(open);
+        card.append(head, image, title, description, actions);
+      } else {
+        const book = item.book || {};
+        const title = createElement("h3", "", book.title || "Новая книга");
+        const description = createElement("p", "community-feed-description", book.description || "Автор пока не добавил описание.");
+        const meta = createElement("div", "community-feed-meta");
+        [book.genre, book.age_rating].filter(Boolean).forEach((value) => meta.append(createElement("span", "", value)));
+        const read = createElement("a", "button button--primary", "Открыть книгу");
+        read.href = `/catalog#book/${book.id}`;
+        actions.append(read);
+        card.append(head, title, description, meta, actions);
+      }
       list.append(card);
     });
     if (!result.items.length) {
