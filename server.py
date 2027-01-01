@@ -2357,7 +2357,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             for item in ACHIEVEMENT_CATALOG:
              if not item.get("enabled") or item["id"] in unlocked_ids or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
              result=db.user_achievements.update_one({"user_id":uid,"achievement_id":item["id"]},{"$setOnInsert":{"user_id":uid,"achievement_id":item["id"],"unlocked_at":utc_timestamp()}},upsert=True)
-             if result.upserted_id is not None: newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
+             if result.upserted_id is not None:
+              newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
+              db.notifications.insert_one({"id": next_mongo_id(db, "notifications"), "recipient_id": uid, "actor_id": uid, "type": "achievement_unlocked", "target_id": item["id"], "created_at": utc_timestamp(), "read_at": None})
             docs=list(db.user_achievements.find({"user_id":uid})); unlocked={int(x["achievement_id"]):x.get("unlocked_at") for x in docs}; achievements=[]
             for item in ACHIEVEMENT_CATALOG:
              available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
@@ -2626,14 +2628,17 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 return {"items": [], "total": 0, "limit": limit, "offset": offset}, HTTPStatus.OK, []
             book_selector = {"owner_id": {"$in": followed_ids}, "status": "published"}
             photo_selector = {"user_id": {"$in": followed_ids}, "status": "published"}
-            total = db.books.count_documents(book_selector) + db.photographer_photos.count_documents(photo_selector)
+            achievement_selector = {"user_id": {"$in": followed_ids}}
+            follow_events_selector = {"recipient_id": {"$in": followed_ids}, "type": "new_follower"}
             fetch_count = min(5050, offset + limit)
             books = list(db.books.find(book_selector).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(fetch_count))
             photos = list(db.photographer_photos.find(photo_selector, {"image_data": 0, "thumbnail_data": 0}).sort([("created_at", DESCENDING), ("id", DESCENDING)]).limit(fetch_count))
-            authors = {
-                person["id"]: person
-                for person in db.users.find({"id": {"$in": followed_ids}})
-            }
+            achievements = list(db.user_achievements.find(achievement_selector).sort("unlocked_at", DESCENDING).limit(fetch_count))
+            follow_events = list(db.notifications.find(follow_events_selector).sort("created_at", DESCENDING).limit(fetch_count))
+            total = db.books.count_documents(book_selector) + db.photographer_photos.count_documents(photo_selector) + db.user_achievements.count_documents(achievement_selector) + db.notifications.count_documents(follow_events_selector)
+            related_ids = list(set(followed_ids + [x.get("actor_id") for x in follow_events]))
+            authors = {person["id"]: person for person in db.users.find({"id": {"$in": related_ids}})}
+            achievement_catalog = {int(item["id"]): item for item in ACHIEVEMENT_CATALOG}
             items = []
             for book in books:
                 author = authors.get(book["owner_id"])
@@ -2674,7 +2679,24 @@ class BiblioHandler(BaseHTTPRequestHandler):
                         "avatar_url": avatar_public_url(author["id"], author.get("avatar_url", "")),
                     },
                 })
-            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or {}).get("id", 0))), reverse=True)
+            for achievement in achievements:
+                author = authors.get(achievement["user_id"])
+                definition = achievement_catalog.get(int(achievement.get("achievement_id", 0)))
+                if author and definition:
+                    items.append({
+                        "type": "achievement_unlocked", "created_at": achievement.get("unlocked_at", ""),
+                        "achievement": {"id": definition["id"], "title": definition.get("title", "Достижение"), "description": definition.get("description", ""), "points": definition.get("points", 0), "icon": definition.get("icon", "")},
+                        "user": {"id": author["id"], "display_name": author["display_name"], "avatar_url": avatar_public_url(author["id"], author.get("avatar_url", ""))},
+                    })
+            for event in follow_events:
+                actor = authors.get(event.get("actor_id")); target_user = authors.get(event.get("recipient_id"))
+                if actor and target_user:
+                    items.append({
+                        "type": "user_followed", "created_at": event.get("created_at", ""),
+                        "user": {"id": actor["id"], "display_name": actor["display_name"], "avatar_url": avatar_public_url(actor["id"], actor.get("avatar_url", ""))},
+                        "target_user": {"id": target_user["id"], "display_name": target_user["display_name"]},
+                    })
+            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or item.get("achievement") or {}).get("id", item.get("user", {}).get("id", 0)))), reverse=True)
             items = items[offset:offset + limit]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
@@ -4146,7 +4168,9 @@ class BiblioHandler(BaseHTTPRequestHandler):
             for item in ACHIEVEMENT_CATALOG:
              if not item.get("enabled") or item["id"] in unlocked_ids or item["metric"] not in metrics or int(metrics[item["metric"]])<int(item["target"]): continue
              cur=db.execute("INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,item["id"],utc_timestamp()))
-             if cur.rowcount: newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
+             if cur.rowcount:
+              newly.append(item["id"]); unlocked_ids.add(item["id"]); metrics["unlocked_count"]+=1
+              db.execute("INSERT INTO notifications (recipient_id, actor_id, type, target_id) VALUES (?, ?, 'achievement_unlocked', ?)", (uid, uid, item["id"]))
             rows=db.execute("SELECT achievement_id,unlocked_at FROM user_achievements WHERE user_id=?",(uid,)).fetchall(); unlocked={int(x["achievement_id"]):x["unlocked_at"] for x in rows}; achievements=[]
             for item in ACHIEVEMENT_CATALOG:
              available=bool(item.get("enabled")) and item["metric"] in metrics; current=max(0,int(metrics.get(item["metric"],0))) if available else None; target=int(item["target"]); done=item["id"] in unlocked
@@ -4438,6 +4462,26 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 """,
                 (viewer["id"], fetch_count),
             ).fetchall()
+            achievement_rows = db.execute(
+                """
+                SELECT ua.user_id, ua.achievement_id, ua.unlocked_at, u.display_name, u.avatar_url
+                FROM follows f JOIN user_achievements ua ON ua.user_id = f.followed_id
+                JOIN users u ON u.id = ua.user_id
+                WHERE f.follower_id = ? ORDER BY ua.unlocked_at DESC LIMIT ?
+                """, (viewer["id"], fetch_count),
+            ).fetchall()
+            follow_rows = db.execute(
+                """
+                SELECT n.actor_id, n.recipient_id, n.created_at,
+                    actor.display_name AS actor_name, actor.avatar_url AS actor_avatar,
+                    target.display_name AS target_name
+                FROM follows f JOIN notifications n ON n.recipient_id = f.followed_id
+                JOIN users actor ON actor.id = n.actor_id
+                JOIN users target ON target.id = n.recipient_id
+                WHERE f.follower_id = ? AND n.type = 'new_follower'
+                ORDER BY n.created_at DESC LIMIT ?
+                """, (viewer["id"], fetch_count),
+            ).fetchall()
             total_books = db.execute(
                 "SELECT COUNT(*) total FROM follows JOIN books ON books.owner_id=follows.followed_id WHERE follows.follower_id=? AND books.status='published'",
                 (viewer["id"],),
@@ -4446,7 +4490,10 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "SELECT COUNT(*) total FROM follows JOIN photographer_photos ON photographer_photos.user_id=follows.followed_id WHERE follows.follower_id=? AND photographer_photos.status='published'",
                 (viewer["id"],),
             ).fetchone()["total"]
-            total = total_books + total_photos
+            total_achievements = db.execute("SELECT COUNT(*) total FROM follows JOIN user_achievements ON user_achievements.user_id=follows.followed_id WHERE follows.follower_id=?", (viewer["id"],)).fetchone()["total"]
+            total_follows = db.execute("SELECT COUNT(*) total FROM follows f JOIN notifications n ON n.recipient_id=f.followed_id WHERE f.follower_id=? AND n.type='new_follower'", (viewer["id"],)).fetchone()["total"]
+            total = total_books + total_photos + total_achievements + total_follows
+            achievement_catalog = {int(item["id"]): item for item in ACHIEVEMENT_CATALOG}
             items = [{
                 "type": "book_published", "created_at": row["created_at"],
                 "book": {"id": row["id"], "title": row["title"], "author": row["author"],
@@ -4463,7 +4510,20 @@ class BiblioHandler(BaseHTTPRequestHandler):
                 "user": {"id": row["user_id"], "display_name": row["display_name"],
                     "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"] or "")},
             } for row in photo_rows)
-            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or {}).get("id", 0))), reverse=True)
+            for row in achievement_rows:
+                definition = achievement_catalog.get(int(row["achievement_id"]))
+                if definition:
+                    items.append({
+                        "type": "achievement_unlocked", "created_at": row["unlocked_at"],
+                        "achievement": {"id": definition["id"], "title": definition.get("title", "Достижение"), "description": definition.get("description", ""), "points": definition.get("points", 0), "icon": definition.get("icon", "")},
+                        "user": {"id": row["user_id"], "display_name": row["display_name"], "avatar_url": avatar_public_url(row["user_id"], row["avatar_url"] or "")},
+                    })
+            items.extend({
+                "type": "user_followed", "created_at": row["created_at"],
+                "user": {"id": row["actor_id"], "display_name": row["actor_name"], "avatar_url": avatar_public_url(row["actor_id"], row["actor_avatar"] or "")},
+                "target_user": {"id": row["recipient_id"], "display_name": row["target_name"]},
+            } for row in follow_rows)
+            items.sort(key=lambda item: (item.get("created_at", ""), int((item.get("book") or item.get("photo") or item.get("achievement") or {}).get("id", item.get("user", {}).get("id", 0)))), reverse=True)
             items = items[offset:offset + limit]
             return {"items": items, "total": total, "limit": limit, "offset": offset}, HTTPStatus.OK, []
 
